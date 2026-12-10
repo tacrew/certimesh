@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the Lean checker on tests/*.obj and compare with tests/expected.json.
+"""Run the Lean checker on tests/*.obj and tests/*.msh and compare with tests/expected.json.
 Usage: scripts/run_tests.py [--large]   (--large also times a 100 000-face torus)"""
 import json, os, subprocess, sys, tempfile, time
 
@@ -8,6 +8,7 @@ EXE = os.path.join(ROOT, "lean", ".lake", "build", "bin", "meshcheck")
 if "--rust" in sys.argv:
     EXE = os.path.join(ROOT, "rust", "target", "release", "meshcheck-rs")
 CHECKS = ["indices", "degenerate", "edges", "orientation", "watertight", "self_intersection"]
+TET_CHECKS = ["indices", "volume", "faces", "orientation", "boundary"]
 
 def get(obj, path):
     for k in path.split("."):
@@ -20,7 +21,11 @@ def main():
     for name, exp in expected.items():
         if name.startswith("_"):
             continue
-        p = subprocess.run([EXE, "--json", os.path.join(ROOT, "tests", name + ".obj")],
+        if name.endswith(".msh") and "--rust" in sys.argv:
+            continue  # the Rust version does not read MSH yet
+        file = name if name.endswith(".msh") else name + ".obj"
+        checks = TET_CHECKS if name.endswith(".msh") else CHECKS
+        p = subprocess.run([EXE, "--json", os.path.join(ROOT, "tests", file)],
                            capture_output=True, text=True)
         problems = []
         if p.returncode != exp["exit"]:
@@ -30,7 +35,7 @@ def main():
             if "error" not in out:
                 problems.append("no error reported")
         else:
-            got = [out["checks"][c]["ok"] for c in CHECKS]
+            got = [out["checks"][c]["ok"] for c in checks]
             if got != exp["checks"]:
                 problems.append(f"verdicts {got}, expected {exp['checks']}")
             if out["ok"] != all(exp["checks"]):

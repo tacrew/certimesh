@@ -559,5 +559,251 @@
  },
  "quad": {
   "exit": 2
+ },
+ "_comment_tets": "Entries named *.msh are tetrahedral meshes: 'checks' = [indices, volume, faces, orientation, boundary]; numbers are Gmsh tags; boundary faces are [element tag, face 1-4].",
+ "tet_single.msh": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "checks.boundary.faces": 4
+ },
+ "tet_pair.msh": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "checks.boundary.faces": 6,
+  "tetrahedra": 2
+ },
+ "tet_v41.msh": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "checks.boundary.faces": 6,
+  "nodes": 5
+ },
+ "tet_inverted.msh": {
+  "exit": 1,
+  "checks": [
+   true,
+   false,
+   true,
+   false,
+   false
+  ],
+  "checks.volume.inverted_tets": [
+   2
+  ],
+  "checks.orientation.same_side_faces": [
+   {
+    "face": [
+     2,
+     3,
+     4
+    ],
+    "tets": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ "tet_flat.msh": {
+  "exit": 1,
+  "checks": [
+   true,
+   false,
+   true,
+   true,
+   false
+  ],
+  "checks.volume.flat_tets": [
+   1
+  ]
+ },
+ "tet_three_on_face.msh": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   false,
+   false,
+   false
+  ],
+  "checks.faces.shared_by_3_or_more": [
+   {
+    "face": [
+     2,
+     3,
+     4
+    ],
+    "tets": [
+     1,
+     2,
+     3
+    ]
+   }
+  ],
+  "checks.boundary.self_intersections": []
+ },
+ "tet_same_side.msh": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   false,
+   false
+  ],
+  "checks.orientation.same_side_faces": [
+   {
+    "face": [
+     1,
+     3,
+     2
+    ],
+    "tets": [
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ "tet_edge_touch.msh": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   false
+  ],
+  "checks.boundary.non_manifold_edges": [
+   {
+    "edge": [
+     1,
+     2
+    ],
+    "faces": [
+     [
+      1,
+      3
+     ],
+     [
+      1,
+      4
+     ],
+     [
+      2,
+      3
+     ],
+     [
+      2,
+      4
+     ]
+    ]
+   }
+  ],
+  "checks.boundary.self_intersections": []
+ },
+ "tet_hanging.msh": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   false
+  ]
+ },
+ "tet_unknown_node.msh": {
+  "exit": 1,
+  "checks": [
+   false,
+   true,
+   true,
+   true,
+   true
+  ],
+  "checks.indices.out_of_range_tets": [
+   2
+  ]
+ },
+ "tet_repeated_node.msh": {
+  "exit": 1,
+  "checks": [
+   false,
+   true,
+   true,
+   true,
+   true
+  ],
+  "checks.indices.repeated_node_tets": [
+   2
+  ]
+ },
+ "tet_unused_node.msh": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "warnings.unused_nodes": [
+   5
+  ]
+ },
+ "gmsh_ball_v41.msh": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "tetrahedra": 679
+ },
+ "gmsh_box_v22.msh": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "tetrahedra": 624
+ },
+ "tet_hex.msh": {
+  "exit": 2
+ },
+ "tet_binary.msh": {
+  "exit": 2
+ },
+ "tet_v3.msh": {
+  "exit": 2
+ },
+ "tet_dup_node.msh": {
+  "exit": 2
+ },
+ "tet_unclosed.msh": {
+  "exit": 2
  }
 }

@@ -73,8 +73,8 @@ theorem directedEdges_nodup {f : Face} (h : f.Distinct) : f.directedEdges.Nodup 
 
 /-- Each listed face contributes each of its distinct keys once, so the numbers paired with any
 key are distinct. -/
-theorem entries_flatMap_nodup {κ : Type} [BEq κ] [LawfulBEq κ] (xs : List (Face × ℕ))
-    (g : Face → List κ) (hk : (xs.map Prod.snd).Nodup) (hg : ∀ x ∈ xs, (g x.1).Nodup) (e : κ) :
+theorem entries_flatMap_nodup {α κ : Type} [BEq κ] [LawfulBEq κ] (xs : List (α × ℕ))
+    (g : α → List κ) (hk : (xs.map Prod.snd).Nodup) (hg : ∀ x ∈ xs, (g x.1).Nodup) (e : κ) :
     (entries (xs.flatMap fun x => (g x.1).map (·, x.2)) e).Nodup := by
   induction xs with
   | nil => simp [entries]

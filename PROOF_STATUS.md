@@ -26,6 +26,13 @@ theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔ m.Watertight ∧ m.No
 依存する公理は Lean 標準の3つだけ（`lean/Tools/Axioms.lean` で確認）:
 `propext`, `Classical.choice`, `Quot.sound`。
 
+## フェーズ5：四面体メッシュ（Lean のみ）
+
+`theorem tetCheck_correct (m : TetMesh) : (tetCheck m).Correct m`（`Proofs/Tet.lean`）。
+仕様は `Spec/Tet.lean`：T1 番号、T2 体積正、T3 面を3つ以上の四面体が共有しない、
+T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検査1〜6をすべて通る（証明済みの `check` を再利用）。
+入力は Gmsh MSH 2.x / 4.1 ASCII（`Parse/Msh.lean`、信頼部分）。Rust 版は未対応。
+
 ## ファイル
 
 - `Proofs/SpecLemmas.lean`：仕様だけについての補題。各判定 ⇔ 違反集合が空。

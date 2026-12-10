@@ -5,3 +5,6 @@ import MeshCheck.Spec.Report
 import MeshCheck.Check.Check
 import MeshCheck.Parse.Obj
 import MeshCheck.Proofs.Main
+import MeshCheck.Spec.Tet
+import MeshCheck.Check.Tet
+import MeshCheck.Proofs.Tet

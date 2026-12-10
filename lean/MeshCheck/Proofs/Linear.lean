@@ -1,9 +1,5 @@
+import MeshCheck.Proofs.Tactics
 import MeshCheck.Check.Linear
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Ring
 
 /-!
 # `Lin.feasible` decides satisfiability exactly

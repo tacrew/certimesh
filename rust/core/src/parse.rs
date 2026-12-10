@@ -25,7 +25,7 @@ pub struct Mesh {
 }
 
 /// Decimal text `[+-]digits[.digits][(e|E)[+-]digits]` → nearest double. Errors as in Lean.
-fn parse_double(s: &str) -> Result<f64, String> {
+pub(crate) fn parse_double(s: &str) -> Result<f64, String> {
     let b = s.as_bytes();
     let mut i = 0;
     if i < b.len() && (b[i] == b'+' || b[i] == b'-') {

@@ -1,0 +1,20 @@
+$MeshFormat
+2.2 0 8
+$EndMeshFormat
+$Comments
+written by scripts/make_tet_tests.py
+$EndComments
+$Nodes
+6
+1 0 0 0
+2 1.0 0 0
+3 0 1.0 0
+4 0 0 1.0
+9 0.5 -1.0 0
+10 0.5 0 -1.0
+$EndNodes
+$Elements
+2
+1 4 2 1 1 1 2 3 4
+2 4 2 1 1 1 2 9 10
+$EndElements

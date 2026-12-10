@@ -1,12 +1,15 @@
-import MeshCheck.Check.Check
+import MeshCheck.Check.Tet
 import MeshCheck.Parse.Obj
+import MeshCheck.Parse.Msh
 import Lean.Data.Json
 
 /-!
-# CLI: `lake exe meshcheck [--json] model.obj`
+# CLI: `lake exe meshcheck [--json] model.obj` (surface) or `model.msh` (tetrahedra)
 
 Exit code: 0 = OK, 1 = NG, 2 = the input could not be read.
-The verdicts and lists come straight from `check` (proved); this file only formats them.
+The verdicts and lists come straight from `check` / `tetCheck` (proved); this file only formats
+them. For tet meshes it also renames: vertex numbers to Gmsh node tags, tet numbers to element
+tags, boundary face numbers to (element tag, face 1–4 of `Tet.faces`).
 -/
 
 open MeshCheck Spec Check Parse Lean
@@ -77,7 +80,126 @@ def reportText (path : String) (m : Mesh) (r : Report) : String := Id.run do
   out := out ++ s!"result: {verdict r.ok}\n"
   return out
 
-def usage : String := "usage: meshcheck [--json] model.obj"
+/-! ## Tetrahedral meshes -/
+
+/-- How to name things in a tet report. -/
+structure Names where
+  node : ℕ → ℕ
+  tet : ℕ → ℕ
+  /-- A boundary face (1-based surface face number) as `(element tag, face 1–4)`. -/
+  bface : ℕ → ℕ × ℕ
+
+def mkNames (msh : Msh) (origins : List (ℕ × ℕ)) : Names :=
+  let o := origins.toArray
+  let tag (a : Array ℕ) (i : ℕ) := if i = 0 then 0 else a.getD (i - 1) 0
+  { node := tag msh.nodeTags
+    tet := tag msh.tetTags
+    bface := fun j => let (k, i) := if j = 0 then (0, 0) else o.getD (j - 1) (0, 0)
+      (tag msh.tetTags k, i) }
+
+def tripleList (x : ℕ × ℕ × ℕ) : List ℕ := [x.1, x.2.1, x.2.2]
+
+def tetReportJson (path : String) (msh : Msh) (nm : Names) (r : TetReport) : Json :=
+  let s := r.surface
+  let tets (l : List ℕ) := toJson (l.map nm.tet)
+  let faceTets (l : List ((ℕ × ℕ × ℕ) × List ℕ)) := Json.arr (l.map fun x => Json.mkObj [
+    ("face", toJson ((tripleList x.1).map nm.node)), ("tets", tets x.2)]).toArray
+  let bf (j : ℕ) := let (t, i) := nm.bface j; toJson [t, i]
+  let edges (l : List ((ℕ × ℕ) × List ℕ)) := Json.arr (l.map fun x => Json.mkObj [
+    ("edge", toJson [nm.node x.1.1, nm.node x.1.2]),
+    ("faces", Json.arr (x.2.map bf).toArray)]).toArray
+  Json.mkObj [
+    ("file", toJson path),
+    ("kind", toJson "tetrahedra"),
+    ("nodes", toJson msh.mesh.vertices.length),
+    ("tetrahedra", toJson msh.mesh.tets.length),
+    ("ok", toJson r.ok),
+    ("checks", Json.mkObj [
+      ("indices", Json.mkObj [("ok", toJson r.check1),
+        ("out_of_range_tets", tets r.outOfRange),
+        ("repeated_node_tets", tets r.repeatedIndex)]),
+      ("volume", Json.mkObj [("ok", toJson r.check2),
+        ("flat_tets", tets r.flat), ("inverted_tets", tets r.inverted)]),
+      ("faces", Json.mkObj [("ok", toJson r.check3),
+        ("shared_by_3_or_more", faceTets r.nonConforming)]),
+      ("orientation", Json.mkObj [("ok", toJson r.check4),
+        ("same_side_faces", faceTets r.misoriented)]),
+      ("boundary", Json.mkObj [("ok", toJson r.check5),
+        ("faces", toJson r.boundary.length),
+        ("degenerate_faces", Json.arr (s.degenerate.map bf).toArray),
+        ("open_edges", edges (s.boundary.map fun x => (sorted x.1, x.2))),
+        ("non_manifold_edges", edges (s.nonManifold.map fun x => (sorted x.1, x.2))),
+        ("misoriented_edges", edges s.misoriented),
+        ("self_intersections", Json.arr (s.selfIntersections.map fun d =>
+          Json.arr #[bf d.1, bf d.2]).toArray)])]),
+    ("warnings", Json.mkObj [
+      ("unused_nodes", toJson (r.isolated.map nm.node)),
+      ("no_tets", toJson msh.mesh.tets.isEmpty)])]
+
+def tetReportText (path : String) (msh : Msh) (nm : Names) (r : TetReport) : String := Id.run do
+  let s := r.surface
+  let tets (l : List ℕ) := showList l fun k => toString (nm.tet k)
+  let face (x : ℕ × ℕ × ℕ) := "-".intercalate ((tripleList x).map fun i => toString (nm.node i))
+  let faceTets (x : (ℕ × ℕ × ℕ) × List ℕ) := s!"{face x.1} (tets {x.2.map nm.tet})"
+  let bf (j : ℕ) := let (t, i) := nm.bface j; s!"tet {t} face {i}"
+  let edge (e : ℕ × ℕ) (fs : List ℕ) :=
+    s!"{nm.node e.1}-{nm.node e.2} ({", ".intercalate (fs.map bf)})"
+  let mut out := s!"{path}: {msh.mesh.vertices.length} nodes, {msh.mesh.tets.length} tetrahedra
+"
+  out := out ++ s!"[{verdict r.check1}] T1. node numbers
+"
+  unless r.outOfRange.isEmpty do
+    out := out ++ s!"       unknown node: tets {tets r.outOfRange}
+"
+  unless r.repeatedIndex.isEmpty do
+    out := out ++ s!"       repeated node: tets {tets r.repeatedIndex}
+"
+  out := out ++ s!"[{verdict r.check2}] T2. positive volumes
+"
+  unless r.flat.isEmpty do
+    out := out ++ s!"       flat (volume 0): tets {tets r.flat}
+"
+  unless r.inverted.isEmpty do
+    out := out ++ s!"       inverted (volume < 0): tets {tets r.inverted}
+"
+  out := out ++ s!"[{verdict r.check3}] T3. no face shared by 3+ tets
+"
+  unless r.nonConforming.isEmpty do
+    out := out ++ s!"       faces: {showList r.nonConforming faceTets}
+"
+  out := out ++ s!"[{verdict r.check4}] T4. tets on a common face lie on opposite sides
+"
+  unless r.misoriented.isEmpty do
+    out := out ++ s!"       faces: {showList r.misoriented faceTets}
+"
+  out := out ++ s!"[{verdict r.check5}] T5. boundary surface ({r.boundary.length} faces) closed, consistent, no self-intersections
+"
+  unless s.degenerate.isEmpty do
+    out := out ++ s!"       degenerate faces: {showList s.degenerate bf}
+"
+  unless s.boundary.isEmpty do
+    out := out ++ s!"       open edges: {showList s.boundary fun x => edge (sorted x.1) x.2}
+"
+  unless s.nonManifold.isEmpty do
+    out := out ++ s!"       non-manifold edges: {showList s.nonManifold fun x => edge (sorted x.1) x.2}
+"
+  unless s.misoriented.isEmpty do
+    out := out ++ s!"       misoriented edges: {showList s.misoriented fun x => edge x.1 x.2}
+"
+  unless s.selfIntersections.isEmpty do
+    out := out ++ s!"       intersecting faces: {showList s.selfIntersections fun d => s!"{bf d.1} and {bf d.2}"}
+"
+  unless r.isolated.isEmpty do
+    out := out ++ s!"warning: unused nodes: {showList r.isolated fun i => toString (nm.node i)}
+"
+  if msh.mesh.tets.isEmpty then
+    out := out ++ "warning: the mesh has no tetrahedra
+"
+  out := out ++ s!"result: {verdict r.ok}
+"
+  return out
+
+def usage : String := "usage: meshcheck [--json] model.obj|model.msh"
 
 def main (args : List String) : IO UInt32 := do
   let (json, files) := (args.contains "--json", args.filter (· != "--json"))
@@ -87,6 +209,15 @@ def main (args : List String) : IO UInt32 := do
     else IO.eprintln s!"{path}: error: {msg}"
     return 2
   let text ← try IO.FS.readFile path catch e => return ← fail (toString e)
+  if path.endsWith ".msh" then
+    match parseMsh text with
+    | .error e => return ← fail e
+    | .ok msh =>
+      let (r, origins) := tetCheckFrom msh.mesh
+      let nm := mkNames msh origins
+      IO.print (if json then (tetReportJson path msh nm r).pretty ++ "\n"
+        else tetReportText path msh nm r)
+      return if r.ok then 0 else 1
   match parseObj text with
   | .error e => fail e
   | .ok m =>

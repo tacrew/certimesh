@@ -1,10 +1,6 @@
+import MeshCheck.Proofs.Tactics
 import MeshCheck.Proofs.Linear
 import MeshCheck.Check.Intersect
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Positivity
 
 /-!
 # Geometry of one pair of faces
