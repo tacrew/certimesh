@@ -23,14 +23,17 @@ namespace MeshCheck.Parse
 
 open Spec
 
-/-- The vertex number of one `f` item, given how many vertices have been read so far. -/
+/-- The vertex number of one `f` item, given how many vertices have been read so far.
+The number must be `-?[0-9]+`. -/
 def faceIndex (nv : ℕ) (item : String) : Except String ℕ := do
   let v := (item.splitOn "/").headD ""
-  match v.toInt? with
-  | none => throw s!"bad face item: {item}"
-  | some i =>
-    if 0 ≤ i then return i.toNat
-    else return (nv + 1 + i).toNat  -- toNat maps ≤ 0 to 0
+  let (neg, ds) := match v.toList with
+    | '-' :: r => (true, r)
+    | r => (false, r)
+  if ds.isEmpty || !ds.all Char.isDigit then throw s!"bad face item: {item}"
+  let i : ℕ := (String.ofList ds).toNat!
+  if !neg then return i
+  else return nv + 1 - i  -- natural subtraction: a result ≤ 0 becomes 0
 
 structure State where
   vertices : Array Point := #[]

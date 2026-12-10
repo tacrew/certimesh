@@ -1,0 +1,115 @@
+//! Python module `meshcheck`.
+//!
+//! ```python
+//! import meshcheck
+//! r = meshcheck.check(vertices, faces, base=0)   # sequences of (x, y, z) and (a, b, c)
+//! r = meshcheck.check_obj("model.obj")
+//! r["ok"], r["checks"]["degenerate"]["faces"]
+//! ```
+//! The result is the dict of `meshcheck --json`. With `base=0`, vertex and face numbers in the
+//! result are 0-based too; otherwise they are 1-based as in OBJ.
+
+use meshcheck_core::{Index, Mesh, check as check_mesh, parse_obj};
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::types::PyAny;
+use serde_json::Value;
+
+/// Subtract `by` from every vertex/face number in a report JSON.
+fn rebase(v: &mut Value, by: u64) {
+    if by == 0 {
+        return;
+    }
+    let shift = |a: &mut Value| {
+        if let Some(arr) = a.as_array_mut() {
+            for x in arr {
+                if let Some(n) = x.as_u64() {
+                    *x = Value::from(n - by);
+                }
+            }
+        }
+    };
+    let c = &mut v["checks"];
+    shift(&mut c["indices"]["out_of_range_faces"]);
+    shift(&mut c["indices"]["repeated_index_faces"]);
+    shift(&mut c["degenerate"]["faces"]);
+    for key in [
+        ("edges", "boundary"),
+        ("edges", "non_manifold"),
+        ("orientation", "edges"),
+    ] {
+        if let Some(list) = c[key.0][key.1].as_array_mut() {
+            for e in list {
+                shift(&mut e["edge"]);
+                shift(&mut e["faces"]);
+            }
+        }
+    }
+    shift(&mut v["warnings"]["isolated_vertices"]);
+}
+
+fn to_py(py: Python<'_>, v: &Value) -> PyResult<Py<PyAny>> {
+    let json = py.import("json")?;
+    Ok(json.call_method1("loads", (v.to_string(),))?.unbind())
+}
+
+/// Check a mesh: `vertices` = sequence of (x, y, z) floats, `faces` = sequence of (a, b, c)
+/// vertex numbers counted from `base` (0 or 1).
+#[pyfunction]
+#[pyo3(signature = (vertices, faces, base = 0))]
+fn check(
+    py: Python<'_>,
+    vertices: Vec<[f64; 3]>,
+    faces: Vec<[i64; 3]>,
+    base: i64,
+) -> PyResult<Py<PyAny>> {
+    if base != 0 && base != 1 {
+        return Err(PyValueError::new_err("base must be 0 or 1"));
+    }
+    if let Some(i) = vertices
+        .iter()
+        .position(|p| p.iter().any(|x| !x.is_finite()))
+    {
+        return Err(PyValueError::new_err(format!(
+            "vertex {}: coordinate is not finite",
+            i as i64 + base
+        )));
+    }
+    let shift = 1 - base;
+    let mesh = Mesh {
+        vertices: vertices.iter().map(|p| p.map(|x| x + 0.0)).collect(),
+        faces: faces
+            .iter()
+            .map(|f| {
+                f.map(|i| {
+                    if i + shift < 0 {
+                        Index::N(0)
+                    } else {
+                        Index::N((i + shift) as u128)
+                    }
+                })
+            })
+            .collect(),
+    };
+    let report = py.detach(|| check_mesh(&mesh));
+    let mut v = report.to_json("");
+    rebase(&mut v, shift as u64);
+    to_py(py, &v)
+}
+
+/// Check an OBJ file. Raises ValueError if it cannot be read. Numbers are 1-based.
+#[pyfunction]
+fn check_obj(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
+    let text = std::fs::read_to_string(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let mesh = parse_obj(&text).map_err(PyValueError::new_err)?;
+    let report = py.detach(|| check_mesh(&mesh));
+    to_py(py, &report.to_json(path))
+}
+
+#[pymodule]
+#[pyo3(name = "meshcheck")]
+fn meshcheck(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(check, m)?)?;
+    m.add_function(wrap_pyfunction!(check_obj, m)?)?;
+    Ok(())
+}

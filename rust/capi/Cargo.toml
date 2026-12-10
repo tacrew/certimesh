@@ -1,0 +1,13 @@
+[package]
+name = "meshcheck-capi"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "meshcheck"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+meshcheck-core = { path = "../core" }
+serde_json = "1"

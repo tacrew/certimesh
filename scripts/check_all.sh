@@ -1,13 +1,27 @@
 #!/bin/sh
-# Build, check the proofs' axioms, and run every test. Usage: scripts/check_all.sh [--large]
+# Build everything, check the proofs' axioms, and run every test.
+# Usage: scripts/check_all.sh [--large]
 set -e
 cd "$(dirname "$0")/.."
+ROOT=$(pwd)
 export PATH="$HOME/.elan/bin:$PATH"
 (cd lean && lake build && lake build meshcheck binary64dump)
 echo "== axioms (expect only propext, Classical.choice, Quot.sound)"
 (cd lean && lake env lean Tools/Axioms.lean)
 if grep -rnw "sorry\|admit\|axiom" lean/MeshCheck; then echo "found sorry/admit/axiom"; exit 1; fi
-echo "== mesh tests"
+echo "== mesh tests (Lean)"
 python3 scripts/run_tests.py "$@"
 echo "== decimal -> double rounding vs Python"
 python3 scripts/test_binary64.py 20000
+echo "== Rust"
+(cd rust && cargo build --release -q && cargo test -q --release 2>&1 | grep "test result" | grep -v " 0 passed" && cargo clippy -q --release --all-targets -- -D warnings)
+echo "== Lean vs Rust"
+python3 scripts/difftest.py 2000 --seed "$(date +%s)"
+echo "== C API"
+cc -Wall -o rust/target/smoke rust/capi/examples/smoke.c -Irust/capi/include -Lrust/target/release -l:libmeshcheck.a -lm -lpthread -ldl
+(cd rust/capi/examples && "$ROOT/rust/target/smoke")
+echo "== Python"
+if [ ! -x .venv/bin/maturin ]; then python3 -m venv .venv && .venv/bin/pip -q install maturin numpy; fi
+(cd rust/python && "$ROOT/.venv/bin/maturin" build -q --release -o "$ROOT/rust/target/wheels" >/dev/null)
+.venv/bin/pip -q install --force-reinstall --no-deps rust/target/wheels/meshcheck-*.whl
+.venv/bin/python rust/python/tests/test_meshcheck.py

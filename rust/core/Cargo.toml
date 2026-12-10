@@ -1,0 +1,10 @@
+[package]
+name = "meshcheck-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+num-bigint = "0.5"
+num-traits = "0.2"
+serde_json = { version = "1", features = ["preserve_order"] }

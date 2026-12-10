@@ -1,0 +1,13 @@
+[package]
+name = "meshcheck-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "meshcheck-rs"
+path = "src/main.rs"
+
+[dependencies]
+meshcheck-core = { path = "../core" }
+serde_json = "1"
