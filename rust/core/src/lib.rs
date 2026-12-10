@@ -1,4 +1,4 @@
-//! Fast implementation of the meshcheck phase-1 checks.
+//! Fast implementation of the meshcheck checks (1–6).
 //!
 //! The specification and the proved reference implementation are in `lean/`. This crate must
 //! give exactly the same answers; `scripts/difftest.py` compares the two on many inputs.
@@ -7,6 +7,7 @@
 
 pub mod check;
 pub mod exact;
+pub mod intersect;
 pub mod parse;
 
 pub use check::{Report, check};

@@ -81,6 +81,13 @@ fn report_text(path: &str, r: &Report) -> String {
         );
     }
     out += &format!("[{}] 5. watertight\n", verdict(r.check5()));
+    out += &format!("[{}] 6. no self-intersections\n", verdict(r.check6()));
+    if !r.self_intersections.is_empty() {
+        out += &format!(
+            "       intersecting faces: {}\n",
+            show_list(&r.self_intersections, |d| format!("{} and {}", d.0, d.1))
+        );
+    }
     if !r.isolated.is_empty() {
         out += &format!(
             "warning: isolated vertices: {}\n",

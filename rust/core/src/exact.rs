@@ -1,10 +1,10 @@
-//! Exact test of whether a cross product is the zero vector.
+//! Exact geometric predicates on doubles: a floating-point filter, then big integers.
 
-use num_bigint::BigInt;
+use num_bigint::{BigInt, Sign};
 use num_traits::Zero;
 
 /// `m · 2^e` with `m` an integer, exactly equal to the finite double `x`.
-fn decompose(x: f64) -> (i64, i32) {
+pub fn decompose(x: f64) -> (i64, i32) {
     if x == 0.0 {
         return (0, 0);
     }
@@ -68,6 +68,105 @@ pub fn cross_is_zero(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> bool {
         .all(|&(i, j)| det_is_zero([q[i], p[i], r[j], p[j], q[j], p[j], r[i], p[i]]))
 }
 
+/// Doubles as integers `m · 2^(e - emin)`, scaled by a common power of two.
+fn scaled(v: &[f64]) -> Vec<BigInt> {
+    let parts: Vec<(i64, i32)> = v.iter().map(|&x| decompose(x)).collect();
+    let emin = parts
+        .iter()
+        .filter(|p| p.0 != 0)
+        .map(|p| p.1)
+        .min()
+        .unwrap_or(0);
+    parts
+        .iter()
+        .map(|&(m, e)| BigInt::from(m) << (e - emin).max(0) as usize)
+        .collect()
+}
+
+fn sign(x: &BigInt) -> i32 {
+    match x.sign() {
+        Sign::Minus => -1,
+        Sign::NoSign => 0,
+        Sign::Plus => 1,
+    }
+}
+
+/// Sign of `(b - a) × (c - a)` in the plane: 1 when `a, b, c` turn left.
+pub fn orient2d(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> i32 {
+    orient2d_filter(a, b, c).unwrap_or_else(|| {
+        let v = [b[0], a[0], c[1], a[1], b[1], a[1], c[0], a[0]];
+        let n = scaled(&v);
+        sign(&((&n[0] - &n[1]) * (&n[2] - &n[3]) - (&n[4] - &n[5]) * (&n[6] - &n[7])))
+    })
+}
+
+/// `orient2d` when the floating-point filter alone can tell, else `None`.
+pub fn orient2d_filter(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> Option<i32> {
+    let v = [b[0], a[0], c[1], a[1], b[1], a[1], c[0], a[0]];
+    if v.iter().all(|&x| tame(x)) {
+        let left = (v[0] - v[1]) * (v[2] - v[3]);
+        let right = (v[4] - v[5]) * (v[6] - v[7]);
+        let det = left - right;
+        let eps = f64::EPSILON / 2.0;
+        let bound = (3.0 + 16.0 * eps) * eps * (left.abs() + right.abs());
+        if det > bound {
+            return Some(1);
+        }
+        if -det > bound {
+            return Some(-1);
+        }
+    }
+    None
+}
+
+/// In range for the orient3d filter: 0 or 2^-250 ≤ |x| ≤ 2^250 (products of three differences
+/// neither underflow nor overflow).
+fn tame3(x: f64) -> bool {
+    x == 0.0 || (x.abs() >= f64::powi(2.0, -250) && x.abs() <= f64::powi(2.0, 250))
+}
+
+/// Sign of `det[b - a, c - a, d - a]`: 1 when `d` is on the side of the plane `a b c` that
+/// `(b - a) × (c - a)` points to.
+pub fn orient3d(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> i32 {
+    orient3d_filter(a, b, c, d).unwrap_or_else(|| orient3d_exact([a, b, c, d]))
+}
+
+/// `orient3d` when the floating-point filter alone can tell, else `None`.
+pub fn orient3d_filter(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> Option<i32> {
+    let all = [a, b, c, d];
+    if all.iter().flatten().all(|&x| tame3(x)) {
+        let (bx, by, bz) = (b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        let (cx, cy, cz) = (c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+        let (dx, dy, dz) = (d[0] - a[0], d[1] - a[1], d[2] - a[2]);
+        let (m1, m2) = (cy * dz, cz * dy);
+        let (m3, m4) = (cz * dx, cx * dz);
+        let (m5, m6) = (cx * dy, cy * dx);
+        let det = bx * (m1 - m2) + by * (m3 - m4) + bz * (m5 - m6);
+        let perm = (m1.abs() + m2.abs()) * bx.abs()
+            + (m3.abs() + m4.abs()) * by.abs()
+            + (m5.abs() + m6.abs()) * bz.abs();
+        // o3derrboundA = (7 + 56 eps) eps
+        let eps = f64::EPSILON / 2.0;
+        let bound = (7.0 + 56.0 * eps) * eps * perm;
+        if det > bound {
+            return Some(1);
+        }
+        if -det > bound {
+            return Some(-1);
+        }
+    }
+    None
+}
+
+fn orient3d_exact(all: [[f64; 3]; 4]) -> i32 {
+    let n = scaled(&all.concat());
+    let d3 = |i: usize, j: usize| &n[3 * i + j] - &n[j];
+    let (bx, by, bz) = (d3(1, 0), d3(1, 1), d3(1, 2));
+    let (cx, cy, cz) = (d3(2, 0), d3(2, 1), d3(2, 2));
+    let (dx, dy, dz) = (d3(3, 0), d3(3, 1), d3(3, 2));
+    sign(&(bx * (&cy * &dz - &cz * &dy) + by * (&cz * &dx - &cx * &dz) + bz * (cx * dy - cy * dx)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,5 +197,46 @@ mod tests {
         let q = [1e-300, 2e-300, 0.0];
         let r = [2e-300, 3e-300, 0.0];
         assert!(!cross_is_zero(p, q, r));
+    }
+
+    #[test]
+    fn orient_signs() {
+        assert_eq!(orient2d([0.0, 0.0], [1.0, 0.0], [0.0, 1.0]), 1);
+        assert_eq!(orient2d([0.0, 0.0], [0.0, 1.0], [1.0, 0.0]), -1);
+        assert_eq!(orient2d([0.0, 0.0], [1.0, 1.0], [3.0, 3.0]), 0);
+        // the float determinant is 0 here; exactly it is not
+        assert_eq!(
+            orient2d(
+                [0.0, 0.0],
+                [1.0000000000000004, 1.0000000000000002],
+                [1.0000000000000002, 1.0]
+            ),
+            -1
+        );
+        let o = [0.0, 0.0, 0.0];
+        let (x, y) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        assert_eq!(orient3d(o, x, y, [0.3, 0.3, 1.0]), 1);
+        assert_eq!(orient3d(o, x, y, [0.3, 0.3, -1e-300]), -1);
+        assert_eq!(orient3d(o, x, y, [5.0, 7.0, 0.0]), 0);
+        assert_eq!(orient3d(o, x, y, [0.3, 0.3, f64::powi(2.0, -1074)]), 1);
+        assert_eq!(
+            orient3d(
+                [0.1, 0.2, 0.3],
+                [0.4, 0.5, 0.6],
+                [0.7, 0.8, 0.9],
+                [1.0, 1.1, 1.2]
+            ),
+            orient3d_slow()
+        );
+    }
+
+    fn orient3d_slow() -> i32 {
+        let n = scaled(&[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2]);
+        let d = |i: usize, j: usize| &n[3 * i + j] - &n[j];
+        sign(
+            &(d(1, 0) * (d(2, 1) * d(3, 2) - d(2, 2) * d(3, 1))
+                + d(1, 1) * (d(2, 2) * d(3, 0) - d(2, 0) * d(3, 2))
+                + d(1, 2) * (d(2, 0) * d(3, 1) - d(2, 1) * d(3, 0))),
+        )
     }
 }

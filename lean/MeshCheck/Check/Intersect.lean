@@ -1,0 +1,222 @@
+module
+
+public import MeshCheck.Check.Checker
+public import MeshCheck.Check.Linear
+public import MeshCheck.Spec.Intersect
+
+@[expose] public section
+
+/-!
+# Check 6: self-intersections
+
+1. Collect the proper faces (pass checks 1 and 2) with their corner positions.
+2. Put their bounding boxes in a bounding-volume hierarchy; for each face, the tree returns
+   exactly the faces whose boxes overlap its box (proved, whatever shape the tree has).
+3. For each such pair, decide `Intersect` exactly:
+   * try a few linear functions as certificates that the faces do not meet outside their
+     shared part (any valid certificate is a proof);
+   * otherwise decide a small linear program per non-shared corner (`Lin.feasible`).
+-/
+
+namespace MeshCheck.Check
+
+open Spec
+
+/-! ## Points -/
+
+def dot (u v : Point) : ℚ := u.x * v.x + u.y * v.y + u.z * v.z
+
+def Point.neg (u : Point) : Point := ⟨-u.x, -u.y, -u.z⟩
+
+/-- A point with integer coordinates, for fast exact arithmetic. -/
+structure IPoint where
+  x : ℤ
+  y : ℤ
+  z : ℤ
+
+def IPoint.toPoint (p : IPoint) : Point := ⟨p.x, p.y, p.z⟩
+def IPoint.sub (p q : IPoint) : IPoint := ⟨p.x - q.x, p.y - q.y, p.z - q.z⟩
+def IPoint.neg (p : IPoint) : IPoint := ⟨-p.x, -p.y, -p.z⟩
+def icross (u v : IPoint) : IPoint :=
+  ⟨u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x⟩
+def idot (u v : IPoint) : ℤ := u.x * v.x + u.y * v.y + u.z * v.z
+
+/-- The point, if its coordinates are integers. -/
+def _root_.MeshCheck.Spec.Point.toIPoint? (p : Point) : Option IPoint :=
+  if p.x.den = 1 ∧ p.y.den = 1 ∧ p.z.den = 1 then some ⟨p.x.num, p.y.num, p.z.num⟩ else none
+
+/-- All coordinates multiplied by `s`. -/
+def scaleMesh (s : ℚ) (m : Mesh) : Mesh :=
+  { m with vertices := m.vertices.map fun p => ⟨s * p.x, s * p.y, s * p.z⟩ }
+
+/-- A power of two that makes every coordinate of a mesh read from doubles an integer. -/
+def intScale (m : Mesh) : ℚ :=
+  2 ^ m.vertices.foldl (fun e p => max e (max (Nat.log2 p.x.den) (max (Nat.log2 p.y.den)
+    (Nat.log2 p.z.den)))) 0
+
+/-! ## Boxes and the tree -/
+
+/-- An axis-aligned box `[lo, hi]`. -/
+structure Box where
+  lo : Point
+  hi : Point
+
+def Box.overlaps (b c : Box) : Bool :=
+  b.lo.x ≤ c.hi.x && c.lo.x ≤ b.hi.x && b.lo.y ≤ c.hi.y && c.lo.y ≤ b.hi.y &&
+    b.lo.z ≤ c.hi.z && c.lo.z ≤ b.hi.z
+
+def Box.union (b c : Box) : Box :=
+  ⟨⟨min b.lo.x c.lo.x, min b.lo.y c.lo.y, min b.lo.z c.lo.z⟩,
+    ⟨max b.hi.x c.hi.x, max b.hi.y c.hi.y, max b.hi.z c.hi.z⟩⟩
+
+/-- `b` lies inside `c`. -/
+def Box.Sub (b c : Box) : Prop :=
+  c.lo.x ≤ b.lo.x ∧ c.lo.y ≤ b.lo.y ∧ c.lo.z ≤ b.lo.z ∧
+    b.hi.x ≤ c.hi.x ∧ b.hi.y ≤ c.hi.y ∧ b.hi.z ≤ c.hi.z
+
+def triBox (p q r : Point) : Box :=
+  ⟨⟨min p.x (min q.x r.x), min p.y (min q.y r.y), min p.z (min q.z r.z)⟩,
+    ⟨max p.x (max q.x r.x), max p.y (max q.y r.y), max p.z (max q.z r.z)⟩⟩
+
+inductive Tree (α : Type) where
+  | leaf (items : List (Box × α))
+  | node (box : Box) (l r : Tree α)
+
+namespace Tree
+
+variable {α : Type}
+
+def items : Tree α → List (Box × α)
+  | leaf xs => xs
+  | node _ l r => l.items ++ r.items
+
+/-- Every item lies inside the box of each node above it. -/
+def WF : Tree α → Prop
+  | leaf _ => True
+  | node b l r => (∀ x ∈ l.items ++ r.items, x.1.Sub b) ∧ l.WF ∧ r.WF
+
+/-- The items whose boxes overlap `q`. -/
+def query (q : Box) : Tree α → List α
+  | leaf xs => (xs.filter fun x => q.overlaps x.1).map Prod.snd
+  | node b l r => if q.overlaps b then l.query q ++ r.query q else []
+
+def boxOf : List (Box × α) → Box
+  | [] => ⟨⟨0, 0, 0⟩, ⟨0, 0, 0⟩⟩
+  | x :: xs => xs.foldl (fun b y => b.union y.1) x.1
+
+/-- Twice the centre of a box along an axis (0, 1, 2). -/
+def centre2 (b : Box) : Fin 3 → ℚ
+  | 0 => b.lo.x + b.hi.x
+  | 1 => b.lo.y + b.hi.y
+  | 2 => b.lo.z + b.hi.z
+
+def longestAxis (b : Box) : Fin 3 :=
+  let dx := b.hi.x - b.lo.x
+  let dy := b.hi.y - b.lo.y
+  let dz := b.hi.z - b.lo.z
+  if dy ≤ dx && dz ≤ dx then 0 else if dz ≤ dy then 1 else 2
+
+/-- Split at the median along the longest axis until at most 8 items remain. -/
+def build (xs : List (Box × α)) : Tree α :=
+  if h : xs.length ≤ 8 then leaf xs
+  else
+    let b := boxOf xs
+    let ax := longestAxis b
+    let s := ((xs.map fun x => (centre2 x.1 ax, x)).mergeSort fun u v => decide (u.1 ≤ v.1)).map
+      Prod.snd
+    node b (build (s.take (s.length / 2))) (build (s.drop (s.length / 2)))
+termination_by xs.length
+decreasing_by
+  all_goals simp only [List.length_take, List.length_drop, List.length_map, List.length_mergeSort, List.length_attach]
+  all_goals omega
+
+end Tree
+
+/-! ## Faces to compare -/
+
+/-- A face that passes checks 1 and 2, with its number and corner positions. -/
+structure GoodFace where
+  k : ℕ
+  f : Face
+  p : Point
+  q : Point
+  r : Point
+  /-- The corners as integer points, if they are. -/
+  ints : Option (IPoint × IPoint × IPoint)
+  /-- Certificate directions `y` with offsets `c` such that `y · z + c ≥ 0` at the corners. -/
+  dirs : List (IPoint × ℤ)
+
+def GoodFace.box (g : GoodFace) : Box := triBox g.p g.q g.r
+
+/-- The normal and the in-plane side normals, both ways, each with the offset that makes
+`y · z + c ≥ 0` on the triangle (0 at its lowest corner). -/
+def certDirs (p q r : IPoint) : List (IPoint × ℤ) :=
+  let n := icross (q.sub p) (r.sub p)
+  let ds := [n, icross n (q.sub p), icross n (r.sub q), icross n (p.sub r)]
+  (ds ++ ds.map IPoint.neg).map fun y => (y, -(min (idot y p) (min (idot y q) (idot y r))))
+
+def mkGoodFace (k : ℕ) (f : Face) (p q r : Point) : GoodFace :=
+  let ints := match p.toIPoint?, q.toIPoint?, r.toIPoint? with
+    | some a, some b, some c => some (a, b, c)
+    | _, _, _ => none
+  ⟨k, f, p, q, r, ints, match ints with
+    | some (a, b, c) => certDirs a b c
+    | none => []⟩
+
+def goodFaces (m : Mesh) : List GoodFace :=
+  let n := m.vertices.length
+  let vs := m.vertices.toArray
+  (numbered m).filterMap fun x =>
+    if indexValid n x.1 && !degenerate vs x.1 then
+      match vertexAt vs x.1.a, vertexAt vs x.1.b, vertexAt vs x.1.c with
+      | some p, some q, some r => some (mkGoodFace x.2 x.1 p q r)
+      | _, _, _ => none
+    else none
+
+def hasCorner (f : Face) (i : ℕ) : Bool := i == f.a || i == f.b || i == f.c
+
+/-! ## One pair -/
+
+/-- A direction of `g₂` (with its offset) is a certificate: `y · z + c` is ≤ 0 at the corners
+of `g₁` and < 0 at those `g₂` does not share, while it is ≥ 0 on `g₂`. Then the faces meet
+only in the shared part. -/
+def certOk (g₁ g₂ : GoodFace) : Bool :=
+  match g₁.ints with
+  | none => false
+  | some (p, q, r) =>
+    let ok (y : IPoint) (c : ℤ) (z : IPoint) (i : ℕ) : Bool :=
+      if hasCorner g₂.f i then idot y z + c ≤ 0 else idot y z + c < 0
+    g₂.dirs.any fun d => ok d.1 d.2 p g₁.f.a && ok d.1 d.2 q g₁.f.b && ok d.1 d.2 r g₁.f.c
+
+/-- The linear program for corner `i` (0, 1, 2) of `g₁`: variables `λ₀ λ₁ λ₂ μ₀ μ₁ μ₂ ≥ 0`
+with `Σλ = Σμ`, `Σ λ·corner(g₁) = Σ μ·corner(g₂)` and `λᵢ = 1`. Feasible exactly when the
+faces share a point whose weight on corner `i` of `g₁` is positive. -/
+def lp (g₁ g₂ : GoodFace) (i : Fin 3) : List (Lin 6) :=
+  let e (j : Fin 6) : Vector ℚ 6 := Vector.ofFn fun l => if l = j then 1 else 0
+  let coord (c : Point → ℚ) : Lin 6 :=
+    ⟨#v[c g₁.p, c g₁.q, c g₁.r, -c g₂.p, -c g₂.q, -c g₂.r], 0, true⟩
+  (List.finRange 6).map (fun j => ⟨e j, 0, false⟩) ++
+    [⟨#v[1, 1, 1, -1, -1, -1], 0, true⟩, coord Point.x, coord Point.y, coord Point.z,
+      ⟨e (Fin.castLE (by omega) i), -1, true⟩]
+
+def intersects (g₁ g₂ : GoodFace) : Bool :=
+  if certOk g₁ g₂ then false
+  else
+    (!hasCorner g₂.f g₁.f.a && Lin.feasible (lp g₁ g₂ 0)) ||
+    (!hasCorner g₂.f g₁.f.b && Lin.feasible (lp g₁ g₂ 1)) ||
+    (!hasCorner g₂.f g₁.f.c && Lin.feasible (lp g₁ g₂ 2))
+
+/-! ## All pairs -/
+
+/-- Pairs `(k₁, k₂)`, `k₁ < k₂`, of intersecting proper faces, sorted. -/
+def selfIntersectionsOf (m : Mesh) : List (ℕ × ℕ) :=
+  let gs := goodFaces m
+  let tree := Tree.build (gs.map fun g => (g.box, g))
+  gs.flatMap fun g₁ =>
+    (((tree.query g₁.box).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
+      GoodFace.k).mergeSort.map (g₁.k, ·)
+
+/-- Check 6. Coordinates are first scaled to integers (scaling changes no answer). -/
+def selfIntersections (m : Mesh) : List (ℕ × ℕ) := selfIntersectionsOf (scaleMesh (intScale m) m)
+
+end MeshCheck.Check

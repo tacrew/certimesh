@@ -1,8 +1,7 @@
 import MeshCheck.Spec.Mesh
 import MeshCheck.Spec.Checks
+import MeshCheck.Spec.Intersect
 import MeshCheck.Spec.Report
-import MeshCheck.Check.Checker
+import MeshCheck.Check.Check
 import MeshCheck.Parse.Obj
-import MeshCheck.Proofs.SpecLemmas
-import MeshCheck.Proofs.Group
-import MeshCheck.Proofs.Checker
+import MeshCheck.Proofs.Main

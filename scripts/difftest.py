@@ -43,7 +43,42 @@ def bad_line(r):
                      "v 1e 0 0", "v 0x10 0 0", "v 1_0 0 0", "v 1 2 3 \\", "f 1 2", "f 1 2 3 4", "f 1 2 3\\",
                      "f a 2 3", "f 1_0 2 3", "f +1 2 3", "f /1 2 3", "f 1.5 2 3", "f 1 2 3 4 5"])
 
+def geometry(r):
+    """Small meshes built to touch, overlap, share corners and lie in common planes (check 6)."""
+    grid = r.choice([[0, 1, 2], [0, 0.5, 1], [0, 1, 3, 0.1]])
+    flat = r.random() < 0.4
+    pts = []
+    for _ in range(r.randrange(3, 9)):
+        p = [r.choice(grid) for _ in range(3)]
+        if flat: p[2] = 0
+        pts.append(p)
+    if r.random() < 0.3:  # the same position under another number
+        pts.append(list(r.choice(pts)))
+    if r.random() < 0.5:  # a point inside or just off a triangle of earlier points
+        a, b, c = r.sample(pts, 3)
+        w = [r.random() for _ in range(3)]; t = sum(w)
+        x = [sum(w[i] * q[j] for i, q in enumerate((a, b, c))) / t for j in range(3)]
+        x = [Fraction(v).limit_denominator(16) for v in x]
+        off = r.choice([0, 0, 2.0 ** -r.randrange(1, 70), -2.0 ** -r.randrange(1, 70), 0.1, 1e-17])
+        pts.append([float(v) for v in x[:2]] + [float(x[2]) + off])
+    sc = r.choice([1, 1, 1, 1e-300, 1e200, 0.1, 2.0 ** -1060])
+    lines = ["v " + " ".join(repr(float(c) * sc) for c in p) for p in pts]
+    n = len(pts)
+    faces = []
+    for _ in range(r.randrange(2, 7)):
+        if faces and r.random() < 0.5:  # share an edge or a corner with an earlier face
+            f = list(r.choice(faces))
+            f[r.randrange(3)] = r.randrange(1, n + 1)
+            if r.random() < 0.5: f[r.randrange(3)] = r.randrange(1, n + 1)
+        else:
+            f = [r.randrange(1, n + 1) for _ in range(3)]
+        faces.append(f)
+    lines += ["f %d %d %d" % tuple(f) for f in faces]
+    return "\n".join(lines) + "\n"
+
 def obj(r):
+    if r.random() < 0.4:
+        return geometry(r)
     lines, nv = [], 0
     for _ in range(r.randrange(0, 12)):
         k = r.randrange(10)
@@ -114,15 +149,18 @@ def main():
         return out
     with ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
         bad = [x for res in ex.map(compare, paths) for x in res]
-    stats = {}
+    stats, si = {}, {}
     for p in paths:
         c, o = run(RUST, p)
         stats[c] = stats.get(c, 0) + 1
+        if c != 2:
+            k = "self-intersecting" if o["checks"]["self_intersection"]["pairs"] else "none"
+            si[k] = si.get(k, 0) + 1
     for path, mode, a, b in bad[:10]:
         print("MISMATCH", path, "json" if mode else "text")
         print("  lean:", json.dumps(a)[:600])
         print("  rust:", json.dumps(b)[:600])
-    print(f"{len(paths)} files, exit codes {dict(sorted(stats.items()))}, {len(bad)} mismatches")
+    print(f"{len(paths)} files, exit codes {dict(sorted(stats.items()))}, check 6 {si}, {len(bad)} mismatches")
     sys.exit(1 if bad else 0)
 
 if __name__ == "__main__":

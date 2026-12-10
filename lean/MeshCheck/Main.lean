@@ -1,4 +1,4 @@
-import MeshCheck.Check.Checker
+import MeshCheck.Check.Check
 import MeshCheck.Parse.Obj
 import Lean.Data.Json
 
@@ -31,7 +31,9 @@ def reportJson (path : String) (m : Mesh) (r : Report) : Json :=
         ("non_manifold", Json.arr (r.nonManifold.map fun x => edgeJson (sorted x.1) x.2).toArray)]),
       ("orientation", Json.mkObj [("ok", toJson r.check4),
         ("edges", Json.arr (r.misoriented.map fun x => edgeJson x.1 x.2).toArray)]),
-      ("watertight", Json.mkObj [("ok", toJson r.check5)])]),
+      ("watertight", Json.mkObj [("ok", toJson r.check5)]),
+      ("self_intersection", Json.mkObj [("ok", toJson r.check6),
+        ("pairs", toJson (r.selfIntersections.map fun d => [d.1, d.2]))])]),
     ("warnings", Json.mkObj [
       ("isolated_vertices", toJson r.isolated),
       ("no_faces", toJson m.faces.isEmpty)])]
@@ -65,6 +67,9 @@ def reportText (path : String) (m : Mesh) (r : Report) : String := Id.run do
   unless r.misoriented.isEmpty do
     out := out ++ s!"       directed edge walked by 2+ faces: {showList r.misoriented fun x => showEdge x.1 x.2}\n"
   out := out ++ s!"[{verdict r.check5}] 5. watertight\n"
+  out := out ++ s!"[{verdict r.check6}] 6. no self-intersections\n"
+  unless r.selfIntersections.isEmpty do
+    out := out ++ s!"       intersecting faces: {showList r.selfIntersections fun d => s!"{d.1} and {d.2}"}\n"
   unless r.isolated.isEmpty do
     out := out ++ s!"warning: isolated vertices: {showList r.isolated toString}\n"
   if m.faces.isEmpty then

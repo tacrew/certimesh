@@ -1,6 +1,6 @@
 module
 
-public import MeshCheck.Spec.Checks
+public import MeshCheck.Spec.Intersect
 
 @[expose] public section
 
@@ -28,6 +28,7 @@ structure Report where
   boundary : List (Sym2 ℕ × List ℕ)
   nonManifold : List (Sym2 ℕ × List ℕ)
   misoriented : List ((ℕ × ℕ) × List ℕ)
+  selfIntersections : List (ℕ × ℕ)
   isolated : List ℕ
 
 namespace Report
@@ -41,8 +42,9 @@ def check2 : Bool := r.degenerate.isEmpty
 def check3 : Bool := r.boundary.isEmpty && r.nonManifold.isEmpty
 def check4 : Bool := r.misoriented.isEmpty
 def check5 : Bool := r.check1 && r.check2 && r.check3 && r.check4 && r.boundary.isEmpty
+def check6 : Bool := r.selfIntersections.isEmpty
 /-- The overall verdict (OK / NG). Isolated vertices are a warning and do not count. -/
-def ok : Bool := r.check5
+def ok : Bool := r.check5 && r.check6
 
 end Report
 
@@ -64,6 +66,8 @@ def Report.Correct (r : Report) (m : Mesh) : Prop :=
   (r.check3 = true ↔ m.EdgeManifold) ∧
   (r.check4 = true ↔ m.OrientationConsistent) ∧
   (r.check5 = true ↔ m.Watertight) ∧
+  (r.check6 = true ↔ m.NoSelfIntersection) ∧
+  (r.ok = true ↔ m.Watertight ∧ m.NoSelfIntersection) ∧
   -- places
   ListsExactly r.outOfRange m.outOfRangeFaces ∧
   ListsExactly r.repeatedIndex m.repeatedIndexFaces ∧
@@ -71,6 +75,7 @@ def Report.Correct (r : Report) (m : Mesh) : Prop :=
   ListsWithFaces r.boundary m.boundaryEdges m.facesOn ∧
   ListsWithFaces r.nonManifold m.nonManifoldEdges m.facesOn ∧
   ListsWithFaces r.misoriented m.misorientedEdges m.facesAlong ∧
+  ListsExactly r.selfIntersections m.selfIntersections ∧
   ListsExactly r.isolated m.isolatedVertices
 
 end MeshCheck.Spec

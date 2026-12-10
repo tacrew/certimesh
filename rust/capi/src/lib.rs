@@ -140,6 +140,7 @@ pub unsafe extern "C" fn mc_report_check(r: *const McReport, check: c_int) -> c_
         3 => rep.check3() as c_int,
         4 => rep.check4() as c_int,
         5 => rep.check5() as c_int,
+        6 => rep.check6() as c_int,
         _ => -1,
     }
 }

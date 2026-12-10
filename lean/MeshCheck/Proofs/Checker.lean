@@ -2,9 +2,9 @@ import MeshCheck.Proofs.SpecLemmas
 import MeshCheck.Proofs.Group
 
 /-!
-# The main theorem: `check` is correct
+# Checks 1–5 and the warning are computed exactly
 
-    theorem check_correct (m : Mesh) : (check m).Correct m
+Lemmas for the main theorem (`Proofs/Main.lean`).
 -/
 
 namespace MeshCheck.Check
@@ -193,75 +193,5 @@ theorem isEmpty_iff {α : Type} {l : List α} {s : Set α} (h : ListsExactly l s
 theorem isEmpty_iff' {α : Type} {l : List (α × List ℕ)} {s : Set α} {F : α → Set ℕ}
     (h : ListsWithFaces l s F) : l.isEmpty = true ↔ s = ∅ := by
   rw [← isEmpty_iff h.1]; simp
-
-/-! ## The main theorem -/
-
-theorem check_correct : (check m).Correct m := by
-  -- the lists
-  have h_oor : ListsExactly (check m).outOfRange m.outOfRangeFaces := by
-    have h := facesWhere_spec m fun f => !allInRange m.vertices.length f
-    have hs : {k | ∃ f, m.face k = some f ∧ (!allInRange m.vertices.length f) = true} =
-        m.outOfRangeFaces := by
-      ext k; simp [outOfRangeFaces, Bool.eq_false_iff, allInRange_iff]
-    rw [hs] at h; exact h
-  have h_rep : ListsExactly (check m).repeatedIndex m.repeatedIndexFaces := by
-    have h := facesWhere_spec m fun f => !distinct f
-    have hs : {k | ∃ f, m.face k = some f ∧ (!distinct f) = true} = m.repeatedIndexFaces := by
-      ext k; simp [repeatedIndexFaces, Bool.eq_false_iff, distinct_iff]
-    rw [hs] at h; exact h
-  have h_deg : ListsExactly (check m).degenerate m.degenerateFaces := by
-    have h := facesWhere_spec m fun f =>
-      indexValid m.vertices.length f && degenerate m.vertices.toArray f
-    have hs : {k | ∃ f, m.face k = some f ∧
-        (indexValid m.vertices.length f && degenerate m.vertices.toArray f) = true} =
-        m.degenerateFaces := by
-      ext k; simp [degenerateFaces, indexValid_iff, degenerate_iff]
-    rw [hs] at h; exact h
-  have hnd_s : ∀ e, (entries (sides m.vertices.length m) e).Nodup :=
-    entries_flatMap_nodup _ Face.edges (good_snd_nodup m)
-      fun x hx => edges_nodup (mem_good_distinct m hx)
-  have hnd_d : ∀ d, (entries (directedSides m.vertices.length m) d).Nodup :=
-    entries_flatMap_nodup _ Face.directedEdges (good_snd_nodup m)
-      fun x hx => directedEdges_nodup (mem_good_distinct m hx)
-  have h_bnd : ListsWithFaces (check m).boundary m.boundaryEdges m.facesOn := by
-    have := listsWithFaces_groups (sides m.vertices.length m) m.facesOn (fun _ _ => mem_sides m) hnd_s
-      (fun n => n == 1) rfl
-      (fun x y => pairLe (sorted x.1) (sorted y.1))
-    have hs : {e | (fun n => n == 1) (m.facesOn e).ncard = true} = m.boundaryEdges := by
-      ext e; simp [boundaryEdges]
-    rw [hs] at this; exact this
-  have h_nm : ListsWithFaces (check m).nonManifold m.nonManifoldEdges m.facesOn := by
-    have := listsWithFaces_groups (sides m.vertices.length m) m.facesOn (fun _ _ => mem_sides m) hnd_s
-      (fun n => decide (3 ≤ n)) rfl
-      (fun x y => pairLe (sorted x.1) (sorted y.1))
-    have hs : {e | (fun n => decide (3 ≤ n)) (m.facesOn e).ncard = true} = m.nonManifoldEdges := by
-      ext e; simp [nonManifoldEdges]
-    rw [hs] at this; exact this
-  have h_mis : ListsWithFaces (check m).misoriented m.misorientedEdges m.facesAlong := by
-    have := listsWithFaces_groups (directedSides m.vertices.length m) m.facesAlong
-      (fun _ _ => mem_directedSides m) hnd_d (fun n => decide (2 ≤ n)) rfl
-      (fun x y => pairLe x.1 y.1)
-    have hs : {d | (fun n => decide (2 ≤ n)) (m.facesAlong d).ncard = true} =
-        m.misorientedEdges := by
-      ext d; simp [misorientedEdges]
-    rw [hs] at this; exact this
-  -- the verdicts
-  have v1 : (check m).check1 = true ↔ m.IndicesValid := by
-    rw [indicesValid_iff, ← isEmpty_iff h_oor, ← isEmpty_iff h_rep, Report.check1,
-      Bool.and_eq_true]
-  have v2 : (check m).check2 = true ↔ m.NoDegenerateFaces := by
-    rw [noDegenerateFaces_iff, ← isEmpty_iff h_deg, Report.check2]
-  have v3 : (check m).check3 = true ↔ m.EdgeManifold := by
-    rw [edgeManifold_iff, ← isEmpty_iff' h_bnd, ← isEmpty_iff' h_nm, Report.check3,
-      Bool.and_eq_true]
-  have v4 : (check m).check4 = true ↔ m.OrientationConsistent := by
-    rw [orientationConsistent_iff, ← isEmpty_iff' h_mis, Report.check4]
-  have v5 : (check m).check5 = true ↔ m.Watertight := by
-    rw [Watertight, Report.check5, ← v1, ← v2, ← v3, ← v4, ← isEmpty_iff' h_bnd]
-    simp only [Bool.and_eq_true, and_assoc]
-  exact ⟨v1, v2, v3, v4, v5, h_oor, h_rep, h_deg, h_bnd, h_nm, h_mis, isolated_spec m⟩
-
-/-- Soundness and completeness of the overall verdict, spelled out. -/
-theorem check_ok_iff : (check m).ok = true ↔ m.Watertight := (check_correct m).2.2.2.2.1
 
 end MeshCheck.Check

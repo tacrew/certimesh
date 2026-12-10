@@ -94,6 +94,28 @@ def main():
     write("no_faces", [(0,0,0),(1,0,0),(0,1,0)], [], "three vertices, no faces")
     write("double_sided", [(0,0,0),(1,0,0),(0,1,0)], [(1,2,3),(1,3,2)],
           "one triangle twice, opposite ways: a closed zero-thickness sheet (QUESTIONS.md Q4)")
+    # --- check 6: self-intersection ---
+    A = [(0,0,0),(1,0,0),(0,1,0),(0,0,1)]
+    shift = lambda P, d: [tuple(a + b for a, b in zip(p, d)) for p in P]
+    TET2 = TET_F + [tuple(i + 4 for i in f) for f in TET_F]
+    write("si_apart", A + shift(A, (2,0,0)), TET2, "two tetrahedra 1 apart: no self-intersection")
+    write("si_touch_vertex", A + shift(A, (1,0,0)), TET2,
+          "two tetrahedra touching at the point (1,0,0), which is vertex 2 and vertex 5 (different numbers):\n"
+          "every face at vertex 2 (faces 1,2,3) meets every face at vertex 5 (faces 5,6,8)")
+    write("si_overlap", A + shift(A, (0.25,0.25,0.25)), TET2, "two overlapping tetrahedra")
+    write("si_fold", [(0,0,0),(1,0,0),(0,1,0),(0.25,0.25,0)], [(1,2,3),(2,1,4)],
+          "two faces on the side 1-2, the second folded flat onto the first")
+    write("si_bowtie", [(0,0,0),(2,1,0),(2,-1,0),(1,2,0),(1,-2,0)], [(1,2,3),(1,4,5)],
+          "two flat faces sharing vertex 1 that overlap beyond it")
+    write("si_vertex_only", [(0,0,0),(1,0,0),(0,1,0),(-1,0,0),(0,-1,0)], [(1,2,3),(1,4,5)],
+          "two flat faces sharing only vertex 1: allowed")
+    e = 2.0 ** -60
+    write("si_near_miss", [(0,0,0),(1,0,0),(0,1,0),(0.2,0.2,e),(0.3,0.2,1),(0.2,0.3,1)], [(1,2,3),(4,5,6)],
+          "a face whose lowest corner is 2^-60 above another face: no intersection")
+    write("si_touch", [(0,0,0),(1,0,0),(0,1,0),(0.2,0.2,0),(0.3,0.2,1),(0.2,0.3,1)], [(1,2,3),(4,5,6)],
+          "a face whose corner touches the inside of another face: intersection")
+    dent = list(CUBE_V); dent[6] = (0.5, 0.5, -0.5)
+    write("si_cube_dent", dent, CUBE_F, "cube with vertex 7 pushed through the bottom")
     with open(os.path.join(OUT, "obj_syntax.obj"), "w") as f:
         f.write("# tetrahedron written with the other OBJ forms the parser accepts\n"
                 "mtllib x.mtl\no tet\n"

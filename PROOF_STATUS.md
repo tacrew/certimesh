@@ -1,12 +1,13 @@
 # 証明の状況
 
-フェーズ1の証明はすべて完了。`sorry` は残っていない。独自の `axiom` もない。
+フェーズ1（検査1〜5）とフェーズ3（検査6：自己交差）の証明はすべて完了。`sorry` は残っていない。
+独自の `axiom` もない。
 
-主定理（`lean/MeshCheck/Proofs/Checker.lean`）:
+主定理（`lean/MeshCheck/Proofs/Main.lean`）:
 
 ```lean
 theorem check_correct (m : Mesh) : (check m).Correct m
-theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔ m.Watertight
+theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔ m.Watertight ∧ m.NoSelfIntersection
 ```
 
 `Report.Correct`（`lean/MeshCheck/Spec/Report.lean`）は次をすべて含む。
@@ -17,7 +18,9 @@ theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔ m.Watertight
 | 2. 退化面なし | `check2 ↔ NoDegenerateFaces` | 退化面 |
 | 3. 辺の多様体性 | `check3 ↔ EdgeManifold` | 境界辺、非多様体辺（それぞれ辺上の面番号つき） |
 | 4. 向きの一貫性 | `check4 ↔ OrientationConsistent` | 2回以上たどられる有向辺（面番号つき） |
-| 5. 水密性 | `check5 ↔ Watertight`（全体判定 `ok`） | — |
+| 5. 水密性 | `check5 ↔ Watertight` | — |
+| 6. 自己交差なし | `check6 ↔ NoSelfIntersection` | 交差する面の組 `(k₁, k₂)` |
+| 全体 | `ok ↔ Watertight ∧ NoSelfIntersection` | — |
 | 警告：孤立頂点 | — | 孤立頂点 |
 
 依存する公理は Lean 標準の3つだけ（`lean/Tools/Axioms.lean` で確認）:
@@ -28,8 +31,22 @@ theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔ m.Watertight
 - `Proofs/SpecLemmas.lean`：仕様だけについての補題。各判定 ⇔ 違反集合が空。
   `Watertight` の「境界辺0本」は `EdgeManifold` から従う（`watertight_iff`）。
 - `Proofs/Group.lean`：ハッシュマップによる辺のグループ化（`group`, `groups`）の正しさ。
-- `Proofs/Checker.lean`：面番号の対応、Bool 判定と仕様の一致、辺の面リストに重複がないこと
-  （面の3辺が互いに異なることから）、主定理。
+- `Proofs/Checker.lean`：検査1〜5と警告。面番号の対応、Bool 判定と仕様の一致、
+  辺の面リストに重複がないこと（面の3辺が互いに異なることから）。
+- `Proofs/Linear.lean`：線形制約の厳密な実行可能性判定（代入と Fourier–Motzkin 消去）
+  `Lin.feasible cs = true ↔ ∃ x, Sat cs x`。
+- `Proofs/Geometry.lean`：交差の仕様を座標の言葉に直す（`intersect_iff`）。重心座標の一意性
+  （非退化な面）、分離する一次関数による「交わらない」証明書の健全性（`not_meets_of_cert`）、
+  「共有部分の外で交わる ⇔ 共有していない角ごとの線形計画のどれかが実行可能」（`meets_iff_lp`）。
+- `Proofs/Tree.lean`：包含ボックスと BVH。どんな形の木でも、整合した木への問い合わせは箱が重なる
+  要素をちょうど返し（`query_eq`）、`build` は整合した木を作り要素を並べ替えるだけ
+  （`build_wf`, `build_items_perm`）。三角形はその包含ボックスに入る（`triBox_contains`）。
+  よって候補の取りこぼしはない。
+- `Proofs/Intersect.lean`：整数証明書の健全性（`certOk_sound`）、1組の判定の正しさ
+  （`intersects_iff`）、比べる面の集合（`mem_goodFaces`）、組の一覧の完全一致と重複なし
+  （`selfIntersectionsOf_spec`）、座標を2の冪倍しても答えが変わらないこと
+  （`scale_selfIntersections`）、それらをまとめた `selfIntersections_spec`。
+- `Proofs/Main.lean`：主定理。
 
 ## 確認方法
 

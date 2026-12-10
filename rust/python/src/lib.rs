@@ -45,6 +45,11 @@ fn rebase(v: &mut Value, by: u64) {
             }
         }
     }
+    if let Some(list) = c["self_intersection"]["pairs"].as_array_mut() {
+        for d in list {
+            shift(d);
+        }
+    }
     shift(&mut v["warnings"]["isolated_vertices"]);
 }
 

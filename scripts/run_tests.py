@@ -5,7 +5,9 @@ import json, os, subprocess, sys, tempfile, time
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 EXE = os.path.join(ROOT, "lean", ".lake", "build", "bin", "meshcheck")
-CHECKS = ["indices", "degenerate", "edges", "orientation", "watertight"]
+if "--rust" in sys.argv:
+    EXE = os.path.join(ROOT, "rust", "target", "release", "meshcheck-rs")
+CHECKS = ["indices", "degenerate", "edges", "orientation", "watertight", "self_intersection"]
 
 def get(obj, path):
     for k in path.split("."):

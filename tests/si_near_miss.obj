@@ -1,0 +1,9 @@
+# a face whose lowest corner is 2^-60 above another face: no intersection
+v 0 0 0
+v 1.0 0 0
+v 0 1.0 0
+v 0.2 0.2 8.673617379884035e-19
+v 0.3 0.2 1.0
+v 0.2 0.3 1.0
+f 1 2 3
+f 4 5 6

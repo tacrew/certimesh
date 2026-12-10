@@ -31,7 +31,7 @@ mc_report *mc_check_mesh(const double *xyz, size_t nverts, const uint64_t *faces
 /* 1 = OK, 0 = NG, -1 = the input could not be read (see mc_report_error). */
 int mc_report_ok(const mc_report *r);
 
-/* Verdict of check 1..5 (1 = OK, 0 = NG), -1 on error or a bad number. */
+/* Verdict of check 1..6 (1 = OK, 0 = NG), -1 on error or a bad number. */
 int mc_report_check(const mc_report *r, int check);
 
 /* The error message, or NULL if the input was read. */

@@ -11,6 +11,9 @@ echo "== axioms (expect only propext, Classical.choice, Quot.sound)"
 if grep -rnw "sorry\|admit\|axiom" lean/MeshCheck; then echo "found sorry/admit/axiom"; exit 1; fi
 echo "== mesh tests (Lean)"
 python3 scripts/run_tests.py "$@"
+echo "== mesh tests (Rust)"
+(cd rust && cargo build --release -q)
+python3 scripts/run_tests.py --rust
 echo "== decimal -> double rounding vs Python"
 python3 scripts/test_binary64.py 20000
 echo "== Rust"

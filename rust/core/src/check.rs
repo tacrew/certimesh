@@ -1,7 +1,8 @@
-//! The five checks and the warnings, with the same results and order as `check` in
+//! The six checks and the warnings, with the same results and order as `check` in
 //! `lean/MeshCheck/Check/Checker.lean`.
 
 use crate::exact::cross_is_zero;
+use crate::intersect::{Tri, self_intersections};
 use crate::parse::{Index, Mesh};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -25,6 +26,8 @@ pub struct Report {
     pub non_manifold: Vec<EdgeFaces>,
     /// Directed edges walked by two or more faces.
     pub misoriented: Vec<EdgeFaces>,
+    /// Pairs `(k₁, k₂)`, `k₁ < k₂`, of proper faces that meet outside their shared part.
+    pub self_intersections: Vec<(usize, usize)>,
     pub isolated: Vec<usize>,
 }
 
@@ -44,8 +47,11 @@ impl Report {
     pub fn check5(&self) -> bool {
         self.check1() && self.check2() && self.check3() && self.check4() && self.boundary.is_empty()
     }
+    pub fn check6(&self) -> bool {
+        self.self_intersections.is_empty()
+    }
     pub fn ok(&self) -> bool {
-        self.check5()
+        self.check5() && self.check6()
     }
 
     /// The same JSON as `meshcheck --json` (Lean), given the file name.
@@ -68,6 +74,8 @@ impl Report {
                           "non_manifold": edges(&self.non_manifold)},
                 "orientation": {"ok": self.check4(), "edges": edges(&self.misoriented)},
                 "watertight": {"ok": self.check5()},
+                "self_intersection": {"ok": self.check6(), "pairs": self.self_intersections
+                    .iter().map(|&(a, b)| json!([a, b])).collect::<Vec<_>>()},
             },
             "warnings": {"isolated_vertices": self.isolated, "no_faces": self.faces == 0},
         })
@@ -103,6 +111,7 @@ pub fn check(m: &Mesh) -> Report {
     };
     // valid faces as 1-based vertex numbers
     let mut valid: Vec<(usize, [usize; 3])> = Vec::with_capacity(m.faces.len());
+    let mut proper: Vec<Tri> = Vec::with_capacity(m.faces.len());
     for (i, f) in m.faces.iter().enumerate() {
         let k = i + 1;
         let pos = f.clone().map(|x| x.position(n));
@@ -116,8 +125,15 @@ pub fn check(m: &Mesh) -> Report {
         }
         if in_range && distinct {
             let [a, b, c] = pos.map(Option::unwrap);
-            if cross_is_zero(m.vertices[a], m.vertices[b], m.vertices[c]) {
+            let p = [m.vertices[a], m.vertices[b], m.vertices[c]];
+            if cross_is_zero(p[0], p[1], p[2]) {
                 r.degenerate.push(k);
+            } else {
+                proper.push(Tri {
+                    k,
+                    v: [a + 1, b + 1, c + 1],
+                    p,
+                });
             }
             valid.push((k, [a + 1, b + 1, c + 1]));
         }
@@ -134,6 +150,7 @@ pub fn check(m: &Mesh) -> Report {
         valid.iter().flat_map(|(k, f)| sides(f).map(|d| (d, *k))),
         |c| c >= 2,
     );
+    r.self_intersections = self_intersections(&proper);
     let used: HashSet<&Index> = m.faces.iter().flatten().collect();
     r.isolated = (1..=n)
         .filter(|&i| !used.contains(&Index::N(i as u128)))

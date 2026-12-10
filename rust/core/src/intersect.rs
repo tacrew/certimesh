@@ -1,0 +1,368 @@
+//! Check 6: pairs of proper faces that meet outside their shared part.
+//!
+//! Same answers as `lean/MeshCheck/Check/Intersect.lean`, by a different route:
+//!
+//! 1. A bounding-volume tree gives every pair of proper faces whose bounding boxes overlap
+//!    (closed boxes, compared exactly: min and max of doubles are exact).
+//! 2. For each pair, try separating half-spaces whose signs are decided exactly (floating-point
+//!    filter, then big integers): the plane of one face, and the vertical slabs through the
+//!    sides of one face projected on a coordinate plane. A half-space that holds the reference
+//!    face (≥ 0), has the other face's shared corners on its boundary or beyond (≤ 0) and its
+//!    unshared corners strictly beyond (< 0) shows that the faces meet only in the hull of the
+//!    shared corners, which is the shared part. Tried both ways round. For faces with exactly
+//!    one shared vertex `v`, also: in a projection on a coordinate plane where neither face
+//!    flattens, their angles at `v` do not overlap. Then the projections meet only at `v`,
+//!    and since the projection is one-to-one on each face, so do the faces.
+//! 3. Otherwise decide, per unshared corner `i` of the first face, the linear program of the
+//!    Lean code (`λ, μ ≥ 0`, `Σλ = Σμ`, `Σλ·p = Σμ·q`, `λᵢ = 1`) exactly, by elimination with
+//!    integer coefficients.
+
+use crate::exact::{decompose, orient2d, orient2d_filter, orient3d, orient3d_filter};
+use num_bigint::BigInt;
+use num_integer::Integer;
+use num_traits::{One, Signed, Zero};
+
+pub type P = [f64; 3];
+
+/// A proper face: number (1-based), vertex numbers (1-based) and corner positions.
+#[derive(Clone, Debug)]
+pub struct Tri {
+    pub k: usize,
+    pub v: [usize; 3],
+    pub p: [P; 3],
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Bx {
+    lo: P,
+    hi: P,
+}
+
+impl Bx {
+    fn of(t: &Tri) -> Bx {
+        let mut b = Bx {
+            lo: t.p[0],
+            hi: t.p[0],
+        };
+        for q in &t.p[1..] {
+            b.add(&Bx { lo: *q, hi: *q });
+        }
+        b
+    }
+    fn add(&mut self, o: &Bx) {
+        for a in 0..3 {
+            self.lo[a] = self.lo[a].min(o.lo[a]);
+            self.hi[a] = self.hi[a].max(o.hi[a]);
+        }
+    }
+    fn overlaps(&self, o: &Bx) -> bool {
+        (0..3).all(|a| self.lo[a] <= o.hi[a] && o.lo[a] <= self.hi[a])
+    }
+}
+
+enum Node {
+    Leaf(Vec<usize>),
+    Inner(Bx, Box<Node>, Box<Node>),
+}
+
+fn build(boxes: &[Bx], mut ids: Vec<usize>) -> Node {
+    if ids.len() <= 8 {
+        return Node::Leaf(ids);
+    }
+    let mut b = boxes[ids[0]];
+    for &i in &ids[1..] {
+        b.add(&boxes[i]);
+    }
+    let ext = |a: usize| b.hi[a] - b.lo[a];
+    let ax = if ext(1) <= ext(0) && ext(2) <= ext(0) {
+        0
+    } else if ext(2) <= ext(1) {
+        1
+    } else {
+        2
+    };
+    let mid = ids.len() / 2;
+    let key = |i: &usize| boxes[*i].lo[ax] + boxes[*i].hi[ax];
+    ids.select_nth_unstable_by(mid, |a, b| key(a).total_cmp(&key(b)));
+    let right = ids.split_off(mid);
+    Node::Inner(
+        b,
+        Box::new(build(boxes, ids)),
+        Box::new(build(boxes, right)),
+    )
+}
+
+fn query(n: &Node, boxes: &[Bx], q: &Bx, out: &mut Vec<usize>) {
+    match n {
+        Node::Leaf(ids) => out.extend(ids.iter().filter(|&&i| q.overlaps(&boxes[i]))),
+        Node::Inner(b, l, r) => {
+            if q.overlaps(b) {
+                query(l, boxes, q, out);
+                query(r, boxes, q, out);
+            }
+        }
+    }
+}
+
+/// `(k₁, k₂)`, `k₁ < k₂`, sorted, for every pair of faces that intersect.
+pub fn self_intersections(tris: &[Tri]) -> Vec<(usize, usize)> {
+    let boxes: Vec<Bx> = tris.iter().map(Bx::of).collect();
+    let tree = build(&boxes, (0..tris.len()).collect());
+    let mut out = Vec::new();
+    let mut cand = Vec::new();
+    for (i, t) in tris.iter().enumerate() {
+        cand.clear();
+        query(&tree, &boxes, &boxes[i], &mut cand);
+        for &j in &cand {
+            let u = &tris[j];
+            if t.k < u.k && intersects(t, u) {
+                out.push((t.k, u.k));
+            }
+        }
+    }
+    out.sort_unstable();
+    out
+}
+
+fn shared(a: &Tri, b: &Tri) -> [bool; 3] {
+    a.v.map(|i| b.v.contains(&i))
+}
+
+/// `t` and `u` (proper, distinct numbers) meet at a point outside their shared part.
+pub fn intersects(t: &Tri, u: &Tri) -> bool {
+    let st = shared(t, u);
+    let su = shared(u, t);
+    // cheap first: floating-point filters only, then exact signs
+    if separated(t, &st, u, false)
+        || separated(u, &su, t, false)
+        || cones_apart(t, &st, u, false)
+        || separated(t, &st, u, true)
+        || separated(u, &su, t, true)
+        || cones_apart(t, &st, u, true)
+    {
+        return false;
+    }
+    (0..3).any(|i| !st[i] && lp_feasible(t, u, i))
+}
+
+/// A separating half-space as in the module comment, holding `b`, with `a`'s corners beyond.
+/// With `exact` false, signs the floating-point filter cannot tell count as 0 (no answer).
+fn separated(a: &Tri, sa: &[bool; 3], b: &Tri, exact: bool) -> bool {
+    let o3 = |d: P| {
+        if exact {
+            orient3d(b.p[0], b.p[1], b.p[2], d)
+        } else {
+            orient3d_filter(b.p[0], b.p[1], b.p[2], d).unwrap_or(0)
+        }
+    };
+    let o2 = |x, y, z| o2(x, y, z, exact);
+    // the plane of b: every unshared corner of a strictly on one side
+    // (shared corners are corners of b, so exactly on the plane)
+    let s: Vec<i32> = (0..3).filter(|&i| !sa[i]).map(|i| o3(a.p[i])).collect();
+    if s.iter().all(|&x| x == 1) || s.iter().all(|&x| x == -1) {
+        return true;
+    }
+    // vertical slabs through the sides of b, projected along each axis
+    for drop in 0..3 {
+        let pr = |p: &P| project(drop, p);
+        let bp = b.p.map(|p| pr(&p));
+        let w = match o2(bp[0], bp[1], bp[2]) {
+            Some(w) if w != 0 => w,
+            _ => continue,
+        };
+        for e in 0..3 {
+            let (u, v) = (bp[e], bp[(e + 1) % 3]);
+            // b is on side w (its third corner); a's corners must be on side -w
+            if (0..3).all(|i| match o2(u, v, pr(&a.p[i])) {
+                Some(x) if sa[i] => x * w <= 0,
+                Some(x) => x * w < 0,
+                None => false,
+            }) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Sign of `orient2d`, or `None` when only the filter is asked and it cannot tell. A point at
+/// either end of the line is exactly on it.
+fn o2(x: [f64; 2], y: [f64; 2], z: [f64; 2], exact: bool) -> Option<i32> {
+    if z == x || z == y {
+        Some(0)
+    } else if exact {
+        Some(orient2d(x, y, z))
+    } else {
+        orient2d_filter(x, y, z)
+    }
+}
+
+fn project(drop: usize, p: &P) -> [f64; 2] {
+    match drop {
+        0 => [p[1], p[2]],
+        1 => [p[2], p[0]],
+        _ => [p[0], p[1]],
+    }
+}
+
+/// `t` and `u` share exactly one vertex, and in some projection on a coordinate plane in
+/// which neither face flattens, their angles at that vertex meet only in the vertex.
+fn cones_apart(t: &Tri, st: &[bool; 3], u: &Tri, exact: bool) -> bool {
+    if st.iter().filter(|&&x| x).count() != 1 {
+        return false;
+    }
+    let i = st.iter().position(|&x| x).unwrap();
+    let j = u.v.iter().position(|&x| x == t.v[i]).unwrap();
+    for drop in 0..3 {
+        let v = project(drop, &t.p[i]);
+        let (a, b) = (
+            project(drop, &t.p[(i + 1) % 3]),
+            project(drop, &t.p[(i + 2) % 3]),
+        );
+        let (c, d) = (
+            project(drop, &u.p[(j + 1) % 3]),
+            project(drop, &u.p[(j + 2) % 3]),
+        );
+        let (Some(wt), Some(wu)) = (o2(v, a, b, exact), o2(v, c, d, exact)) else {
+            continue;
+        };
+        if wt == 0 || wu == 0 {
+            continue;
+        }
+        // r in the closed angle from p to q (turning by s): Some(true/false), or None
+        let inside = |p, q, s: i32, r| -> Option<bool> {
+            Some(o2(v, p, r, exact)? * s >= 0 && o2(v, r, q, exact)? * s >= 0)
+        };
+        let apart = [
+            inside(a, b, wt, c),
+            inside(a, b, wt, d),
+            inside(c, d, wu, a),
+            inside(c, d, wu, b),
+        ];
+        if apart.iter().all(|&x| x == Some(false)) {
+            return true;
+        }
+    }
+    false
+}
+
+/// `Σ a_j x_j + b (= 0 | ≥ 0)` with integer coefficients.
+#[derive(Clone, Debug)]
+struct Lin {
+    a: [BigInt; 6],
+    b: BigInt,
+    eq: bool,
+}
+
+impl Lin {
+    /// `s·self + t·o`, divided by the gcd of the coefficients (`s, t` > 0 for inequalities).
+    fn comb(&self, s: &BigInt, o: &Lin, t: &BigInt, eq: bool) -> Lin {
+        let a: [BigInt; 6] = std::array::from_fn(|j| s * &self.a[j] + t * &o.a[j]);
+        let b = s * &self.b + t * &o.b;
+        let g = a.iter().fold(b.abs(), |g, x| g.gcd(x));
+        if g.is_zero() || g.is_one() {
+            Lin { a, b, eq }
+        } else {
+            Lin {
+                a: a.map(|x| x / &g),
+                b: b / &g,
+                eq,
+            }
+        }
+    }
+}
+
+/// Some `x ∈ ℚ⁶` satisfies all constraints (Fourier–Motzkin with substitution).
+fn feasible(mut cs: Vec<Lin>) -> bool {
+    for k in 0..6 {
+        if let Some(pos) = cs.iter().position(|c| c.eq && !c.a[k].is_zero()) {
+            let mut e = cs.swap_remove(pos);
+            if e.a[k].is_negative() {
+                e.a.iter_mut().for_each(|x| *x = -&*x);
+                e.b = -&e.b;
+            }
+            // c ← e.a[k]·c − c.a[k]·e : e.a[k] > 0 keeps the kind of c
+            cs = cs
+                .iter()
+                .map(|c| c.comb(&e.a[k], &e, &-&c.a[k], c.eq))
+                .collect();
+        } else {
+            let (mut keep, mut pos, mut neg) = (Vec::new(), Vec::new(), Vec::new());
+            for c in cs {
+                if c.eq || c.a[k].is_zero() {
+                    keep.push(c);
+                } else if c.a[k].is_positive() {
+                    pos.push(c);
+                } else {
+                    neg.push(c);
+                }
+            }
+            for p in &pos {
+                for q in &neg {
+                    keep.push(p.comb(&-&q.a[k], q, &p.a[k], false));
+                }
+            }
+            cs = keep;
+        }
+    }
+    cs.iter().all(|c| {
+        if c.eq {
+            c.b.is_zero()
+        } else {
+            !c.b.is_negative()
+        }
+    })
+}
+
+/// The linear program for corner `i` of `t`, with all 18 coordinates scaled to integers.
+fn lp_feasible(t: &Tri, u: &Tri, i: usize) -> bool {
+    let vals: Vec<(i64, i32)> =
+        t.p.iter()
+            .chain(u.p.iter())
+            .flatten()
+            .map(|&x| decompose(x))
+            .collect();
+    let emin = vals
+        .iter()
+        .filter(|p| p.0 != 0)
+        .map(|p| p.1)
+        .min()
+        .unwrap_or(0);
+    let n: Vec<BigInt> = vals
+        .iter()
+        .map(|&(m, e)| BigInt::from(m) << (e - emin).max(0) as usize)
+        .collect();
+    // n[3*c + axis], c = 0..2 corners of t, 3..5 corners of u
+    let z = || BigInt::zero();
+    let unit = |j: usize| -> [BigInt; 6] {
+        std::array::from_fn(|l| if l == j { BigInt::one() } else { z() })
+    };
+    let mut cs: Vec<Lin> = (0..6)
+        .map(|j| Lin {
+            a: unit(j),
+            b: z(),
+            eq: false,
+        })
+        .collect();
+    cs.push(Lin {
+        a: std::array::from_fn(|l| if l < 3 { BigInt::one() } else { -BigInt::one() }),
+        b: z(),
+        eq: true,
+    });
+    for axis in 0..3 {
+        cs.push(Lin {
+            a: std::array::from_fn(|l| {
+                let v = &n[3 * l + axis];
+                if l < 3 { v.clone() } else { -v }
+            }),
+            b: z(),
+            eq: true,
+        });
+    }
+    cs.push(Lin {
+        a: unit(i),
+        b: -BigInt::one(),
+        eq: true,
+    });
+    feasible(cs)
+}

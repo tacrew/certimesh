@@ -15,3 +15,6 @@ lean_exe meshcheck where
 
 lean_exe binary64dump where
   root := `Tools.Binary64Dump
+
+lean_exe profile where
+  root := `Tools.Profile

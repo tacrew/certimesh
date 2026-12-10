@@ -1,0 +1,9 @@
+# a face whose corner touches the inside of another face: intersection
+v 0 0 0
+v 1.0 0 0
+v 0 1.0 0
+v 0.2 0.2 0
+v 0.3 0.2 1.0
+v 0.2 0.3 1.0
+f 1 2 3
+f 4 5 6

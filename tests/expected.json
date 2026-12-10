@@ -1,29 +1,563 @@
 {
-  "_comment": "Hand-written expectations. 'exit': 0 OK, 1 NG, 2 input error. 'checks': verdicts [indices, degenerate, edges, orientation, watertight]. Other keys are JSON paths compared exactly.",
-  "cube":        {"exit": 0, "checks": [true, true, true, true, true], "warnings.isolated_vertices": []},
-  "tetra":       {"exit": 0, "checks": [true, true, true, true, true]},
-  "icosphere":   {"exit": 0, "checks": [true, true, true, true, true], "faces": 320, "vertices": 162},
-  "cube_hole":   {"exit": 1, "checks": [true, true, false, true, false],
-                  "checks.edges.boundary": [{"edge": [2, 6], "faces": [5]}, {"edge": [2, 7], "faces": [11]}, {"edge": [6, 7], "faces": [3]}],
-                  "checks.edges.non_manifold": []},
-  "cube_flipped": {"exit": 1, "checks": [true, true, true, false, false],
-                  "checks.orientation.edges": [{"edge": [5, 7], "faces": [3, 4]}, {"edge": [6, 5], "faces": [3, 6]}, {"edge": [7, 6], "faces": [3, 12]}]},
-  "nonmanifold": {"exit": 1, "checks": [true, true, false, false, false],
-                  "checks.edges.non_manifold": [{"edge": [1, 2], "faces": [1, 2, 3]}],
-                  "checks.edges.boundary": [{"edge": [1, 3], "faces": [1]}, {"edge": [1, 4], "faces": [2]}, {"edge": [1, 5], "faces": [3]},
-                                            {"edge": [2, 3], "faces": [1]}, {"edge": [2, 4], "faces": [2]}, {"edge": [2, 5], "faces": [3]}],
-                  "checks.orientation.edges": [{"edge": [1, 2], "faces": [1, 3]}]},
-  "degenerate":  {"exit": 1, "checks": [true, false, true, true, false], "checks.degenerate.faces": [1]},
-  "near_degenerate_float_zero": {"exit": 0, "checks": [true, true, true, true, true], "checks.degenerate.faces": []},
-  "near_degenerate_exact_zero": {"exit": 1, "checks": [true, false, true, true, false], "checks.degenerate.faces": [1]},
-  "bad_indices": {"exit": 1, "checks": [false, true, false, true, false],
-                  "checks.indices.out_of_range_faces": [2, 5], "checks.indices.repeated_index_faces": [4],
-                  "checks.edges.boundary": [{"edge": [1, 2], "faces": [1]}, {"edge": [1, 3], "faces": [1]},
-                                            {"edge": [2, 4], "faces": [3]}, {"edge": [3, 4], "faces": [3]}]},
-  "isolated":    {"exit": 0, "checks": [true, true, true, true, true], "warnings.isolated_vertices": [5]},
-  "no_faces":    {"exit": 0, "checks": [true, true, true, true, true], "warnings.no_faces": true, "warnings.isolated_vertices": [1, 2, 3]},
-  "double_sided": {"exit": 0, "checks": [true, true, true, true, true]},
-  "obj_syntax":  {"exit": 0, "checks": [true, true, true, true, true], "vertices": 4, "faces": 4},
-  "bom":         {"exit": 0, "checks": [true, true, true, true, true], "vertices": 4},
-  "quad":        {"exit": 2}
+ "_comment": "Hand-written expectations. 'exit': 0 OK, 1 NG, 2 input error. 'checks': verdicts [indices, degenerate, edges, orientation, watertight, self_intersection]. Other keys are JSON paths compared exactly.",
+ "cube": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "warnings.isolated_vertices": [],
+  "checks.self_intersection.pairs": []
+ },
+ "tetra": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ]
+ },
+ "icosphere": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "faces": 320,
+  "vertices": 162
+ },
+ "cube_hole": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   false,
+   true,
+   false,
+   true
+  ],
+  "checks.edges.boundary": [
+   {
+    "edge": [
+     2,
+     6
+    ],
+    "faces": [
+     5
+    ]
+   },
+   {
+    "edge": [
+     2,
+     7
+    ],
+    "faces": [
+     11
+    ]
+   },
+   {
+    "edge": [
+     6,
+     7
+    ],
+    "faces": [
+     3
+    ]
+   }
+  ],
+  "checks.edges.non_manifold": []
+ },
+ "cube_flipped": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   false,
+   false,
+   true
+  ],
+  "checks.orientation.edges": [
+   {
+    "edge": [
+     5,
+     7
+    ],
+    "faces": [
+     3,
+     4
+    ]
+   },
+   {
+    "edge": [
+     6,
+     5
+    ],
+    "faces": [
+     3,
+     6
+    ]
+   },
+   {
+    "edge": [
+     7,
+     6
+    ],
+    "faces": [
+     3,
+     12
+    ]
+   }
+  ]
+ },
+ "nonmanifold": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   false,
+   false,
+   false,
+   true
+  ],
+  "checks.edges.non_manifold": [
+   {
+    "edge": [
+     1,
+     2
+    ],
+    "faces": [
+     1,
+     2,
+     3
+    ]
+   }
+  ],
+  "checks.edges.boundary": [
+   {
+    "edge": [
+     1,
+     3
+    ],
+    "faces": [
+     1
+    ]
+   },
+   {
+    "edge": [
+     1,
+     4
+    ],
+    "faces": [
+     2
+    ]
+   },
+   {
+    "edge": [
+     1,
+     5
+    ],
+    "faces": [
+     3
+    ]
+   },
+   {
+    "edge": [
+     2,
+     3
+    ],
+    "faces": [
+     1
+    ]
+   },
+   {
+    "edge": [
+     2,
+     4
+    ],
+    "faces": [
+     2
+    ]
+   },
+   {
+    "edge": [
+     2,
+     5
+    ],
+    "faces": [
+     3
+    ]
+   }
+  ],
+  "checks.orientation.edges": [
+   {
+    "edge": [
+     1,
+     2
+    ],
+    "faces": [
+     1,
+     3
+    ]
+   }
+  ],
+  "checks.self_intersection.pairs": []
+ },
+ "degenerate": {
+  "exit": 1,
+  "checks": [
+   true,
+   false,
+   true,
+   true,
+   false,
+   false
+  ],
+  "checks.degenerate.faces": [
+   1
+  ],
+  "checks.self_intersection.pairs": [
+   [
+    2,
+    4
+   ],
+   [
+    3,
+    4
+   ]
+  ]
+ },
+ "near_degenerate_float_zero": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "checks.degenerate.faces": [],
+  "checks.self_intersection.pairs": []
+ },
+ "near_degenerate_exact_zero": {
+  "exit": 1,
+  "checks": [
+   true,
+   false,
+   true,
+   true,
+   false,
+   false
+  ],
+  "checks.degenerate.faces": [
+   1
+  ],
+  "checks.self_intersection.pairs": [
+   [
+    2,
+    4
+   ],
+   [
+    3,
+    4
+   ]
+  ]
+ },
+ "bad_indices": {
+  "exit": 1,
+  "checks": [
+   false,
+   true,
+   false,
+   true,
+   false,
+   true
+  ],
+  "checks.indices.out_of_range_faces": [
+   2,
+   5
+  ],
+  "checks.indices.repeated_index_faces": [
+   4
+  ],
+  "checks.edges.boundary": [
+   {
+    "edge": [
+     1,
+     2
+    ],
+    "faces": [
+     1
+    ]
+   },
+   {
+    "edge": [
+     1,
+     3
+    ],
+    "faces": [
+     1
+    ]
+   },
+   {
+    "edge": [
+     2,
+     4
+    ],
+    "faces": [
+     3
+    ]
+   },
+   {
+    "edge": [
+     3,
+     4
+    ],
+    "faces": [
+     3
+    ]
+   }
+  ]
+ },
+ "isolated": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "warnings.isolated_vertices": [
+   5
+  ]
+ },
+ "no_faces": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "warnings.no_faces": true,
+  "warnings.isolated_vertices": [
+   1,
+   2,
+   3
+  ]
+ },
+ "double_sided": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "checks.self_intersection.pairs": []
+ },
+ "obj_syntax": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 4,
+  "faces": 4
+ },
+ "bom": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 4
+ },
+ "si_apart": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "checks.self_intersection.pairs": []
+ },
+ "si_touch_vertex": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   false
+  ],
+  "checks.self_intersection.pairs": [
+   [
+    1,
+    5
+   ],
+   [
+    1,
+    6
+   ],
+   [
+    1,
+    8
+   ],
+   [
+    2,
+    5
+   ],
+   [
+    2,
+    6
+   ],
+   [
+    2,
+    8
+   ],
+   [
+    3,
+    5
+   ],
+   [
+    3,
+    6
+   ],
+   [
+    3,
+    8
+   ]
+  ]
+ },
+ "si_overlap": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   false
+  ]
+ },
+ "si_fold": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   false,
+   true,
+   false,
+   false
+  ],
+  "checks.self_intersection.pairs": [
+   [
+    1,
+    2
+   ]
+  ]
+ },
+ "si_bowtie": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   false,
+   true,
+   false,
+   false
+  ],
+  "checks.self_intersection.pairs": [
+   [
+    1,
+    2
+   ]
+  ]
+ },
+ "si_vertex_only": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   false,
+   true,
+   false,
+   true
+  ],
+  "checks.self_intersection.pairs": []
+ },
+ "si_near_miss": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   false,
+   true,
+   false,
+   true
+  ],
+  "checks.self_intersection.pairs": []
+ },
+ "si_touch": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   false,
+   true,
+   false,
+   false
+  ],
+  "checks.self_intersection.pairs": [
+   [
+    1,
+    2
+   ]
+  ]
+ },
+ "si_cube_dent": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   false
+  ]
+ },
+ "quad": {
+  "exit": 2
+ }
 }

@@ -31,6 +31,15 @@ def test_obj_files():
     r = meshcheck.check_obj(os.path.join(ROOT, "tests", "near_degenerate_exact_zero.obj"))
     assert r["checks"]["degenerate"]["faces"] == [1]
 
+def test_self_intersection_zero_based():
+    # a second tetrahedron through the first
+    W = V + [(0.25, 0.25, 0.25), (1.25, 0.25, 0.25), (0.25, 1.25, 0.25), (0.25, 0.25, 1.25)]
+    r = meshcheck.check(W, TET + [tuple(i + 4 for i in f) for f in TET])
+    assert not r["ok"] and not r["checks"]["self_intersection"]["ok"]
+    assert r["checks"]["watertight"]["ok"]
+    pairs = r["checks"]["self_intersection"]["pairs"]
+    assert pairs and all(0 <= a < 4 <= b < 8 for a, b in pairs)
+
 def test_errors():
     for bad in [lambda: meshcheck.check([(float("nan"), 0, 0)], []),
                 lambda: meshcheck.check(V, TET, base=2),
