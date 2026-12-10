@@ -244,7 +244,7 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             1,
             "repeated_vertex",
             format!(
-                "{} the same vertex twice{}",
+                "{} the same vertex twice (for STL: two corners at exactly the same position, a zero-length edge){}",
                 count(r.repeated_index.len(), "face uses", "faces use"),
                 nums("faces", &r.repeated_index)
             ),
@@ -620,6 +620,26 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
                     "shell {} ({} faces, around {}) encloses a negative volume ({}): it is inside out, \
                      unless it is meant as a cavity inside another shell",
                     s, sh_faces[s], show(&pt(sh_box[s].centre())), num(sh_vol[s]))}));
+            }
+        }
+        // an outward shell inside another one's box may be a solid within a solid (hidden inside)
+        let inside = |a: &Bbox, b: &Bbox| (0..3).all(|i| b.lo[i] <= a.lo[i] && a.hi[i] <= b.hi[i]);
+        if nshells <= 2000 {
+            for k in 1..=nshells {
+                let Some(j) = (1..=nshells).find(|&j| {
+                    j != k
+                        && sh_vol[k] > 0.0
+                        && sh_vol[j] > 0.0
+                        && inside(&sh_box[k], &sh_box[j])
+                        && !inside(&sh_box[j], &sh_box[k])
+                }) else {
+                    continue;
+                };
+                warnings.push(json!({"kind": "nested_shell", "shell": k, "within": j, "message": format!(
+                    "shell {} ({} faces, around {}) lies within the bounding box of shell {}; if it is inside \
+                     that solid it is hidden internal geometry (a solid within a solid, not a cavity: both face \
+                     outward)",
+                    k, sh_faces[k], show(&pt(sh_box[k].centre())), j)}));
             }
         }
     }
