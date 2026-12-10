@@ -1,7 +1,8 @@
 //! `meshcheck-rs [--json] model.obj`: same output and exit codes as the Lean CLI.
 
 use meshcheck_core::check::EdgeFaces;
-use meshcheck_core::{Report, check, parse_obj};
+use meshcheck_core::tet::{Key, Names};
+use meshcheck_core::{Msh, Report, TetReport, check, parse_msh, parse_obj, tet_check};
 use std::process::ExitCode;
 
 const LIMIT: usize = 20;
@@ -101,12 +102,129 @@ fn report_text(path: &str, r: &Report) -> String {
     out
 }
 
+fn tet_report_text(path: &str, msh: &Msh, nm: &Names, r: &TetReport) -> String {
+    let s = &r.surface;
+    let tets = |l: &[usize]| show_list(l, |&k| nm.tet(k).to_string());
+    let face = |f: &Key| {
+        f.iter()
+            .map(|&i| nm.node(i).to_string())
+            .collect::<Vec<_>>()
+            .join("-")
+    };
+    let face_tets = |x: &(Key, Vec<usize>)| {
+        format!(
+            "{} (tets [{}])",
+            face(&x.0),
+            x.1.iter()
+                .map(|&k| nm.tet(k).to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    };
+    let bf = |j: usize| {
+        let (t, i) = nm.bface(j);
+        format!("tet {t} face {i}")
+    };
+    let edge = |x: &EdgeFaces| {
+        format!(
+            "{}-{} ({})",
+            nm.node(x.edge.0),
+            nm.node(x.edge.1),
+            x.faces
+                .iter()
+                .map(|&j| bf(j))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    };
+    let mut out = format!(
+        "{path}: {} nodes, {} tetrahedra\n",
+        msh.vertices.len(),
+        msh.tets.len()
+    );
+    out += &format!("[{}] T1. node numbers\n", verdict(r.check1()));
+    if !r.out_of_range.is_empty() {
+        out += &format!("       unknown node: tets {}\n", tets(&r.out_of_range));
+    }
+    if !r.repeated_index.is_empty() {
+        out += &format!("       repeated node: tets {}\n", tets(&r.repeated_index));
+    }
+    out += &format!("[{}] T2. positive volumes\n", verdict(r.check2()));
+    if !r.flat.is_empty() {
+        out += &format!("       flat (volume 0): tets {}\n", tets(&r.flat));
+    }
+    if !r.inverted.is_empty() {
+        out += &format!("       inverted (volume < 0): tets {}\n", tets(&r.inverted));
+    }
+    out += &format!("[{}] T3. no face shared by 3+ tets\n", verdict(r.check3()));
+    if !r.non_conforming.is_empty() {
+        out += &format!(
+            "       faces: {}\n",
+            show_list(&r.non_conforming, face_tets)
+        );
+    }
+    out += &format!(
+        "[{}] T4. tets on a common face lie on opposite sides\n",
+        verdict(r.check4())
+    );
+    if !r.misoriented.is_empty() {
+        out += &format!("       faces: {}\n", show_list(&r.misoriented, face_tets));
+    }
+    out += &format!(
+        "[{}] T5. boundary surface ({} faces) closed, consistent, no self-intersections\n",
+        verdict(r.check5()),
+        r.boundary.len()
+    );
+    if !s.degenerate.is_empty() {
+        out += &format!(
+            "       degenerate faces: {}\n",
+            show_list(&s.degenerate, |&j| bf(j))
+        );
+    }
+    if !s.boundary.is_empty() {
+        out += &format!("       open edges: {}\n", show_list(&s.boundary, edge));
+    }
+    if !s.non_manifold.is_empty() {
+        out += &format!(
+            "       non-manifold edges: {}\n",
+            show_list(&s.non_manifold, edge)
+        );
+    }
+    if !s.misoriented.is_empty() {
+        out += &format!(
+            "       misoriented edges: {}\n",
+            show_list(&s.misoriented, edge)
+        );
+    }
+    if !s.self_intersections.is_empty() {
+        out += &format!(
+            "       intersecting faces: {}\n",
+            show_list(&s.self_intersections, |d| format!(
+                "{} and {}",
+                bf(d.0),
+                bf(d.1)
+            ))
+        );
+    }
+    if !r.isolated.is_empty() {
+        out += &format!(
+            "warning: unused nodes: {}\n",
+            show_list(&r.isolated, |&i| nm.node(i).to_string())
+        );
+    }
+    if msh.tets.is_empty() {
+        out += "warning: the mesh has no tetrahedra\n";
+    }
+    out += &format!("result: {}\n", verdict(r.ok()));
+    out
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let json = args.iter().any(|a| a == "--json");
     let files: Vec<&String> = args.iter().filter(|a| *a != "--json").collect();
     let [path] = files[..] else {
-        eprintln!("usage: meshcheck-rs [--json] model.obj");
+        eprintln!("usage: meshcheck-rs [--json] model.obj|model.msh");
         return ExitCode::from(2);
     };
     let fail = |msg: String| {
@@ -124,6 +242,27 @@ fn main() -> ExitCode {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
+    if path.ends_with(".msh") {
+        return match parse_msh(&text) {
+            Err(e) => fail(e),
+            Ok(msh) => {
+                let r = tet_check(&msh);
+                let nm = Names {
+                    msh: &msh,
+                    origins: &r.origins,
+                };
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&r.to_json(path, &nm)).unwrap()
+                    );
+                } else {
+                    print!("{}", tet_report_text(path, &msh, &nm, &r));
+                }
+                ExitCode::from(if r.ok() { 0 } else { 1 })
+            }
+        };
+    }
     match parse_obj(&text) {
         Err(e) => fail(e),
         Ok(m) => {

@@ -8,7 +8,11 @@
 pub mod check;
 pub mod exact;
 pub mod intersect;
+pub mod msh;
 pub mod parse;
+pub mod tet;
 
 pub use check::{Report, check};
+pub use msh::{Msh, parse_msh};
 pub use parse::{Index, Mesh, parse_obj};
+pub use tet::{TetReport, tet_check};

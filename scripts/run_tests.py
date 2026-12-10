@@ -21,8 +21,6 @@ def main():
     for name, exp in expected.items():
         if name.startswith("_"):
             continue
-        if name.endswith(".msh") and "--rust" in sys.argv:
-            continue  # the Rust version does not read MSH yet
         file = name if name.endswith(".msh") else name + ".obj"
         checks = TET_CHECKS if name.endswith(".msh") else CHECKS
         p = subprocess.run([EXE, "--json", os.path.join(ROOT, "tests", file)],

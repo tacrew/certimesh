@@ -76,6 +76,88 @@ def geometry(r):
     lines += ["f %d %d %d" % tuple(f) for f in faces]
     return "\n".join(lines) + "\n"
 
+def vol6(p, q, r_, s_):
+    F = Fraction
+    u = [F(q[i]) - F(p[i]) for i in range(3)]
+    v = [F(r_[i]) - F(p[i]) for i in range(3)]
+    w = [F(s_[i]) - F(p[i]) for i in range(3)]
+    return u[0] * (v[1] * w[2] - v[2] * w[1]) + u[1] * (v[2] * w[0] - v[0] * w[2]) + u[2] * (v[0] * w[1] - v[1] * w[0])
+
+def msh(r):
+    """Small tetrahedral meshes in MSH 2.2 or 4.1, mostly valid, with defects and bad lines."""
+    if r.random() < 0.6:  # a cube cut into 6 tets around its diagonal, maybe several cubes
+        pts, tets = [], []
+        for cx in range(r.choice([1, 1, 2])):
+            base = len(pts)
+            pts += [(cx + (i & 1), (i >> 1) & 1, (i >> 2) & 1) for i in range(8)]
+            for perm in [(0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)]:
+                path, cur = [0], 0
+                for a in perm:
+                    cur |= 1 << a
+                    path.append(cur)
+                tets.append([base + i for i in path])
+        # glue the cubes: same positions become the same node
+        seen, idx = {}, []
+        for p in pts:
+            idx.append(seen.setdefault(p, len(seen)))
+        pts = list(seen)
+        tets = [[idx[i] for i in t] for t in tets]
+    else:
+        pts = [tuple(r.choice([0, 1, 2, 0.5]) for _ in range(3)) for _ in range(r.randrange(4, 9))]
+        tets = [r.sample(range(len(pts)), 4) for _ in range(r.randrange(1, 6))]
+    for t in tets:  # positive orientation, mostly
+        if vol6(*[pts[i] for i in t]) < 0:
+            t[1], t[2] = t[2], t[1]
+    for _ in range(r.choice([0, 0, 1, 2])):
+        k = r.randrange(7)
+        t = r.choice(tets)
+        if k == 0: t[0], t[1] = t[1], t[0]
+        elif k == 1: tets.append(list(t))
+        elif k == 2 and len(tets) > 1: tets.remove(t)
+        elif k == 3: tets.append(r.sample(range(len(pts)), 4))
+        elif k == 4: t[3] = t[2]
+        elif k == 5:
+            i = r.randrange(len(pts)); pts[i] = tuple(c + r.choice([2.0 ** -40, -0.5, 0.1]) for c in pts[i])
+        else: pts.append((5, 5, 5))
+    sc = r.choice([1, 1, 1, 0.1, 1e-300, 1e200])
+    tags = list(range(1, len(pts) + 1))
+    if r.random() < 0.4: tags = sorted(r.sample(range(1, 10 * len(pts)), len(pts)))
+    if r.random() < 0.2: r.shuffle(tags)
+    tag = lambda i: tags[i] if i < len(tags) else 999999
+    if r.random() < 0.05: tets.append([0, 1, 2, len(pts) + 3])  # unknown node
+    others = [(1, [0, 1]), (2, [0, 1, 2]), (15, [0])] if r.random() < 0.5 else []
+    if r.random() < 0.04: others.append((r.choice([5, 11, 6]), [0, 1, 2, 3, 0, 1, 2, 3]))
+    v4 = r.random() < 0.5
+    L = ["$MeshFormat", ("4.1" if v4 else r.choice(["2.2", "2.0"])) + " 0 8", "$EndMeshFormat"]
+    if r.random() < 0.3: L += ["$PhysicalNames", "1", '3 1 "vol"', "$EndPhysicalNames"]
+    coord = lambda p: " ".join(repr(float(c) * sc) for c in p)
+    if v4:
+        L += ["$Nodes", f"1 {len(pts)} 1 {len(pts)}", f"3 1 0 {len(pts)}"] + [str(tag(i)) for i in range(len(pts))]
+        L += [coord(p) for p in pts] + ["$EndNodes"]
+        blocks = [(4, tets)] + [(ty, [ns]) for ty, ns in others]
+        L += ["$Elements", f"{len(blocks)} {sum(len(b[1]) for b in blocks)} 1 99"]
+        e = 1
+        for ty, es in blocks:
+            L.append(f"3 1 {ty} {len(es)}")
+            for ns in es:
+                L.append(f"{e} " + " ".join(str(tag(i)) for i in ns)); e += 1
+        L.append("$EndElements")
+    else:
+        L += ["$Nodes", str(len(pts))] + [f"{tag(i)} " + coord(p) for i, p in enumerate(pts)] + ["$EndNodes"]
+        es = [(4, t) for t in tets] + others
+        L += ["$Elements", str(len(es))]
+        for e, (ty, ns) in enumerate(es, 1):
+            L.append(f"{e} {ty} 2 1 1 " + " ".join(str(tag(i)) for i in ns))
+        L.append("$EndElements")
+    if r.random() < 0.1:  # break one line
+        i = r.randrange(len(L))
+        L[i] = r.choice(["", "x", "1 2", "$Nodes", "1e5", "-1 0 0 0", L[i] + " 7", L[i].replace("1", "1.5", 1)])
+    if r.random() < 0.03: L = L[: r.randrange(len(L))]
+    eol = r.choice(["\n", "\n", "\r\n"])
+    text = eol.join(L) + eol
+    if r.random() < 0.03: text = "\ufeff" + text
+    return text
+
 def obj(r):
     if r.random() < 0.4:
         return geometry(r)
@@ -135,11 +217,12 @@ def main():
     os.makedirs(d, exist_ok=True)
     paths = []
     for i in range(n):
-        path = os.path.join(d, f"case{i:05d}.obj")
+        tet = r.random() < 0.3
+        path = os.path.join(d, f"case{i:05d}." + ("msh" if tet else "obj"))
         with open(path, "w", encoding="utf-8", newline="") as f:
-            f.write(obj(r))
+            f.write(msh(r) if tet else obj(r))
         paths.append(path)
-    paths += [os.path.join(ROOT, "tests", f) for f in sorted(os.listdir(os.path.join(ROOT, "tests"))) if f.endswith(".obj")]
+    paths += [os.path.join(ROOT, "tests", f) for f in sorted(os.listdir(os.path.join(ROOT, "tests"))) if f.endswith((".obj", ".msh"))]
     def compare(path):
         out = []
         for mode in (True, False):
@@ -153,8 +236,11 @@ def main():
     for p in paths:
         c, o = run(RUST, p)
         stats[c] = stats.get(c, 0) + 1
-        if c != 2:
+        if c != 2 and p.endswith(".obj"):
             k = "self-intersecting" if o["checks"]["self_intersection"]["pairs"] else "none"
+            si[k] = si.get(k, 0) + 1
+        elif p.endswith(".msh"):
+            k = "msh error" if c == 2 else "msh ok" if c == 0 else "msh NG"
             si[k] = si.get(k, 0) + 1
     for path, mode, a, b in bad[:10]:
         print("MISMATCH", path, "json" if mode else "text")

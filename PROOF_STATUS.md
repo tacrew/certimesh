@@ -31,7 +31,7 @@ theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔ m.Watertight ∧ m.No
 `theorem tetCheck_correct (m : TetMesh) : (tetCheck m).Correct m`（`Proofs/Tet.lean`）。
 仕様は `Spec/Tet.lean`：T1 番号、T2 体積正、T3 面を3つ以上の四面体が共有しない、
 T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検査1〜6をすべて通る（証明済みの `check` を再利用）。
-入力は Gmsh MSH 2.x / 4.1 ASCII（`Parse/Msh.lean`、信頼部分）。Rust 版は未対応。
+入力は Gmsh MSH 2.x / 4.1 ASCII（`Parse/Msh.lean`、信頼部分）。Rust 版（証明なし）は差分テストで一致を確認。
 
 ## ファイル
 
