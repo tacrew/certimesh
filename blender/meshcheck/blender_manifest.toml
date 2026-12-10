@@ -1,0 +1,18 @@
+schema_version = "1.0.0"
+
+id = "meshcheck"
+version = "0.1.0"
+name = "Mesh Check (exact)"
+tagline = "Exact, proved checks for holes, flips and self-intersections"
+maintainer = "meshcheck authors"
+type = "add-on"
+tags = ["Mesh", "3D View"]
+blender_version_min = "4.2.0"
+
+# Not decided yet. Must be set before any release (extensions.blender.org needs a
+# GPL-compatible license for add-ons).
+license = ["SPDX:LicenseRef-Undecided"]
+
+# Filled in by scripts/build_blender.sh with the wheels it builds.
+wheels = []
+platforms = []

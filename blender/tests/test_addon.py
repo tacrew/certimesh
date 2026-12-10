@@ -1,0 +1,116 @@
+"""Run inside Blender with the extension installed and enabled (scripts/build_blender.sh --test)."""
+import bmesh
+import bpy
+
+from bl_ext.user_default.meshcheck import check_object
+
+
+def fresh(name, build):
+    bpy.ops.object.select_all(action="DESELECT")
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    build(bm)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    return obj
+
+
+def cube(bm, offset=(0, 0, 0), size=2.0):
+    m = bmesh.ops.create_cube(bm, size=size)
+    bmesh.ops.translate(bm, verts=m["verts"], vec=offset)
+
+
+def counts(r):
+    return {k: len(v) for k, v in r["select"].items() if v}
+
+
+# a quad cube: closed, 12 triangles
+o = fresh("cube", cube)
+r = check_object(o)
+assert r["ok"] and r["faces"] == 12 and counts(r) == {}, counts(r)
+
+# the operator, and the selection of a hole's edges
+def holed(bm):
+    cube(bm)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.faces[0]], context="FACES_ONLY")
+o = fresh("holed", holed)
+assert bpy.ops.mesh.meshcheck_check() == {"FINISHED"}
+r = check_object(o)
+assert not r["ok"] and counts(r) == {"boundary": 4}, counts(r)
+assert bpy.ops.mesh.meshcheck_select(kind="boundary") == {"FINISHED"}
+assert o.mode == "EDIT"
+bpy.ops.object.mode_set(mode="OBJECT")
+assert sum(e.select for e in o.data.edges) == 4
+
+# one flipped face
+def flipped(bm):
+    cube(bm)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.reverse_faces(bm, faces=[bm.faces[2]])
+o = fresh("flipped", flipped)
+r = check_object(o)
+assert counts(r) == {"orientation": 4}, counts(r)
+
+# two overlapping cubes in one mesh: closed but self-intersecting
+o = fresh("overlap", lambda bm: (cube(bm), cube(bm, (1.0, 0.5, 0.25))))
+r = check_object(o)
+assert r["checks"]["watertight"]["ok"] and not r["checks"]["self_intersection"]["ok"]
+assert not r["ok"] and 0 < len(r["select"]["self_intersection"]) <= 12
+
+# touching cubes, not welded: the faces meet at x = 1
+o = fresh("touching", lambda bm: (cube(bm), cube(bm, (2.0, 0, 0))))
+r = check_object(o)
+assert not r["checks"]["self_intersection"]["ok"]
+# 2^-20 apart (exactly representable in float32): no intersection
+o = fresh("apart", lambda bm: (cube(bm), cube(bm, (2.0 + 2.0 ** -20, 0, 0))))
+r = check_object(o)
+assert r["ok"], counts(r)
+
+# modifiers: a Solidify on an open plane gives a closed shell
+def plane(bm):
+    bmesh.ops.create_grid(bm, x_segments=3, y_segments=3, size=1.0)
+o = fresh("plane", plane)
+bm = bmesh.new()
+bm.from_mesh(o.data)
+blender_boundary = sorted(e.index for e in bm.edges if e.is_boundary)
+bm.free()
+assert check_object(o)["select"]["boundary"] == blender_boundary and blender_boundary
+o.modifiers.new("solid", "SOLIDIFY").thickness = 0.1
+r = check_object(o, use_modifiers=True)
+assert r["ok"] and r["modifiers_applied"], counts(r)
+
+# an isolated vertex is only a warning
+def loose(bm):
+    cube(bm)
+    bm.verts.new((5, 5, 5))
+o = fresh("loose", loose)
+r = check_object(o)
+assert r["ok"] and counts(r) == {"isolated": 1}
+
+# the panel draws (with a stand-in layout: background mode has no UI); icons must exist
+import types
+from bl_ext.user_default.meshcheck import MESHCHECK_PT_panel
+
+icons = set(bpy.types.UILayout.bl_rna.functions["label"].parameters["icon"].enum_items.keys())
+used = []
+
+class Layout:
+    def __getattr__(self, name):
+        def call(*a, **k):
+            if "icon" in k:
+                used.append(k["icon"])
+            return Layout()
+        return call
+
+o = bpy.data.objects["overlap"]
+bpy.context.view_layer.objects.active = o
+bpy.ops.mesh.meshcheck_check()
+MESHCHECK_PT_panel.draw(types.SimpleNamespace(layout=Layout()), bpy.context)
+assert used and set(used) <= icons, set(used) - icons
+
+print("blender add-on tests ok")

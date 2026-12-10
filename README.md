@@ -48,8 +48,38 @@ target/release/meshcheck-rs [--json] model.obj      # CLI（Lean 版と同じ出
 
 全部の確認：`scripts/check_all.sh [--large]`（`--large` は10万面のトーラスで時間も測る）。
 
-## メモ（フェーズ4以降の案、未着手）
+## Blender アドオン（フェーズ4）
 
-- Blender アドオンに MCP を付ける：アドオンが Blender 内でローカルソケットを開き、別プロセスの
-  MCP サーバーが中継する方式（`blender-mcp` と同じ構成）。「選択中のメッシュを検査し、違反した面を
-  選択状態にする」ツールを出せば、Claude から Blender のメッシュを検査できる。
+`blender/meshcheck/` は Blender 4.2 以降の拡張機能（extension）。Rust 版の Python wheel を同梱する。
+
+```
+scripts/build_blender.sh          # blender/dist/meshcheck-0.1.0.zip を作る
+scripts/build_blender.sh --test   # さらにヘッドレスの Blender に入れてテスト（blender/tests/）
+```
+
+- インストール：Blender の 編集 › プリファレンス › 拡張機能 › 「ディスクからインストール」で zip を選ぶ。
+- 使い方：3D ビューのサイドバー（N）の「Mesh Check」タブ、またはオブジェクトメニューの「Check Mesh」。
+  各検査の件数が出て、違反した面・辺・頂点をボタン1つで選択できる（編集モードに入る）。
+- 検査するのは Blender が三角形分割したメッシュ（`loop_triangles`。エクスポート時の三角形化と同じ）。
+  座標は Blender が持つ float32 の値そのもの（正確に double に入るので丸めはない）。
+  「Apply Modifiers」でモディファイア適用後のメッシュも検査できる。
+- 選択は Blender のポリゴン・辺・頂点の番号に戻して行う。四角形の中の対角線のように Blender の辺に
+  ない辺は選択できない。
+- 同梱の wheel はビルドした環境のもの（今は Linux x64 だけ）。Windows・macOS 版は各環境で
+  `scripts/build_blender.sh` を実行して作る。
+- 動作確認は Blender 5.0.1（ヘッドレス）。4.2〜4.5 では未確認。
+- **ライセンス未定**のため、manifest の `license` は仮の値（`LicenseRef-Undecided`）。公開の前に決める
+  （extensions.blender.org に載せるには GPL 互換のライセンスが必要）。
+
+### Claude から使う（MCP）
+
+アドオン自体はソケットを開かない。Blender 内で Python を実行できる MCP サーバー（`blender-mcp` など）を
+使っていれば、Claude はそのコード実行で次を呼べる。
+
+```python
+from bl_ext.user_default.meshcheck import check_object
+r = check_object(bpy.context.active_object)   # --json と同じ dict（0始まり）＋ r["select"]
+bpy.ops.mesh.meshcheck_select(kind="self_intersection")   # 違反箇所を選択
+```
+
+`r["select"]` には検査ごとに、選択すべき Blender のポリゴン・辺・頂点の番号が入る。

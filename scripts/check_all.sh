@@ -28,3 +28,9 @@ if [ ! -x .venv/bin/maturin ]; then python3 -m venv .venv && .venv/bin/pip -q in
 (cd rust/python && "$ROOT/.venv/bin/maturin" build -q --release -o "$ROOT/rust/target/wheels" >/dev/null)
 .venv/bin/pip -q install --force-reinstall --no-deps rust/target/wheels/meshcheck-*.whl
 .venv/bin/python rust/python/tests/test_meshcheck.py
+echo "== Blender add-on"
+if command -v blender >/dev/null || ls "$HOME"/.cache/meshcheck-blender/blender-*/blender >/dev/null 2>&1; then
+  scripts/build_blender.sh --test 2>&1 | grep -E "tests ok|Error|Traceback|assert" || { echo "Blender add-on tests failed"; exit 1; }
+else
+  echo "skipped (no Blender; set BLENDER or install it)"
+fi
