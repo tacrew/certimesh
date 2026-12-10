@@ -30,7 +30,8 @@ if [ ! -x .venv/bin/maturin ]; then python3 -m venv .venv && .venv/bin/pip -q in
 .venv/bin/python rust/python/tests/test_meshcheck.py
 echo "== Blender add-on"
 if command -v blender >/dev/null || ls "$HOME"/.cache/meshcheck-blender/blender-*/blender >/dev/null 2>&1; then
-  scripts/build_blender.sh --test 2>&1 | grep -E "tests ok|Error|Traceback|assert" || { echo "Blender add-on tests failed"; exit 1; }
+  scripts/build_blender.sh --test > rust/target/blender-test.log 2>&1 || { tail -30 rust/target/blender-test.log; echo "Blender add-on tests failed"; exit 1; }
+  grep -E "^== |tests ok" rust/target/blender-test.log
 else
   echo "skipped (no Blender; set BLENDER or install it)"
 fi

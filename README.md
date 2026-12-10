@@ -62,23 +62,22 @@ target/release/meshcheck-rs [--json] model.obj      # CLI（Lean 版と同じ出
 `blender/meshcheck/` は Blender 4.2 以降の拡張機能（extension）。Rust 版の Python wheel を同梱する。
 
 ```
-scripts/build_blender.sh          # blender/dist/meshcheck-0.1.0.zip を作る
-scripts/build_blender.sh --test   # さらにヘッドレスの Blender に入れてテスト（blender/tests/）
+scripts/build_blender.sh          # blender/dist/ に Linux 用と Windows 用の zip を作る
+scripts/build_blender.sh --test   # さらに見つかった全 Blender（ヘッドレス）に入れてテスト
 ```
 
+- 対応：Linux x64・Windows x64、Blender 4.2 LTS 以降。Blender 4.2.23 と 5.0.1 の Linux 版・Windows 版の
+  4通りで `blender/tests/` が通ることを確認済み（Windows 版は WSL から実行）。macOS は未対応。
+- Windows 用 wheel は Linux 上で zig を使ってクロスビルドする（`pip install ziglang`、Rust の
+  `x86_64-pc-windows-gnu` ターゲット）。Linux 用は manylinux2014（glibc 2.17 以降）。
 - インストール：Blender の 編集 › プリファレンス › 拡張機能 › 「ディスクからインストール」で zip を選ぶ。
 - 使い方：3D ビューのサイドバー（N）の「Mesh Check」タブ、またはオブジェクトメニューの「Check Mesh」。
   各検査の件数が出て、違反した面・辺・頂点をボタン1つで選択できる（編集モードに入る）。
 - 検査するのは Blender が三角形分割したメッシュ（`loop_triangles`。エクスポート時の三角形化と同じ）。
   座標は Blender が持つ float32 の値そのもの（正確に double に入るので丸めはない）。
-  「Apply Modifiers」でモディファイア適用後のメッシュも検査できる。
+  「Apply Modifiers」でモディファイア適用後のメッシュも検査できる。100万三角形で約4秒。
 - 選択は Blender のポリゴン・辺・頂点の番号に戻して行う。四角形の中の対角線のように Blender の辺に
   ない辺は選択できない。
-- 同梱の wheel はビルドした環境のもの（今は Linux x64 だけ）。Windows・macOS 版は各環境で
-  `scripts/build_blender.sh` を実行して作る。
-- 動作確認は Blender 5.0.1（ヘッドレス）。4.2〜4.5 では未確認。
-- **ライセンス未定**のため、manifest の `license` は仮の値（`LicenseRef-Undecided`）。公開の前に決める
-  （extensions.blender.org に載せるには GPL 互換のライセンスが必要）。
 
 ### Claude から使う（MCP）
 
@@ -92,3 +91,8 @@ bpy.ops.mesh.meshcheck_select(kind="self_intersection")   # 違反箇所を選�
 ```
 
 `r["select"]` には検査ごとに、選択すべき Blender のポリゴン・辺・頂点の番号が入る。
+
+## ライセンス
+
+GPL-3.0-or-later（`LICENSE`）。Copyright 2026 tacrew。
+同梱・依存する Rust クレート（num-bigint、serde_json、pyo3 など）は MIT / Apache-2.0 で、GPLv3 と両立する。
