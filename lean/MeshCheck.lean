@@ -8,6 +8,7 @@ import MeshCheck.Check.Check
 import MeshCheck.Parse.Obj
 import MeshCheck.Parse.Stl
 import MeshCheck.Proofs.Main
+import MeshCheck.Proofs.Sanity
 import MeshCheck.Spec.Tet
 import MeshCheck.Check.Tet
 import MeshCheck.Proofs.Tet

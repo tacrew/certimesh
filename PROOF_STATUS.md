@@ -62,6 +62,10 @@ T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検�
   よって「扇が割れる ⇔ 最初の面から届かない面がある ⇔ 仕様の `pinchedVertices`」（`pinched_spec`）。
   検査8は体積の和を畳み込みで計算したものが仕様の和に等しいこと（`volumeSign_spec`）。
 - `Proofs/Main.lean`：主定理。
+- `Proofs/Sanity.lean`：仕様が意図どおりの意味を持つことの確認（定義の書き間違いがあれば通らない定理）。
+  メッシュを平行移動しても判定は変わらない（`ok_translate`）。閉じたメッシュの有向辺は逆向きの対に
+  なる（`swap_mem_sides`）ので、囲む体積は原点の位置によらない（`volume6_translate`）。全部の面を
+  裏返すと体積の符号が逆になり（`volume6_flip`）、裏返したメッシュは検査8で NG になる（`outward_flip`）。
 
 ## 確認方法
 
