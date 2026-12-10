@@ -90,3 +90,12 @@ LLM や人に向けて、報告を「穴」「溶接されていない継ぎ目�
 中心・大きさ・体積は浮動小数点の近似値で、表示用。判定（OK / NG）には使っていない。
 差分テストでは、全ての入力で要約が失敗せず、判定が報告と一致することを確かめる。
 
+## 8. Blender 拡張での受け渡し（`blender/meshcheck/core.py`）
+
+Blender の判定は証明済みの Lean のプログラムが出す。そこへ渡す部分は証明していない：
+三角形分割（Blender の `loop_triangles`）、座標を最短の往復可能な10進数（Python の `repr`）で
+OBJ に書くこと（Lean のパーサーは同じ double に読み戻す。10進→double の丸めは `test_binary64.py`
+で Python と突き合わせ済み）、JSON を読んで番号を0始まりに直すこと。Rust 版の結果と完全に
+一致するかを毎回比べるので、ここに誤りがあれば「CHECKERS DISAGREE」として表に出る。
+Windows 用のプログラムは Linux で生成した C を Windows 版 Lean のコンパイラで作る
+（`scripts/build_lean_windows.sh`）。C コンパイラとリンカ、Lean の実行時ライブラリは信頼する。

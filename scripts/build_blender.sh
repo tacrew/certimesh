@@ -1,7 +1,9 @@
 #!/bin/sh
 # Build the Blender extension: one zip per platform (Linux x64, Windows x64) in blender/dist/,
-# each with the meshcheck wheel for that platform. With --test, install each zip into every
-# Blender found and run blender/tests/test_addon.py there (headless).
+# each with the fast checker (the meshcheck wheel) and the proved checker (the Lean program,
+# bin/meshcheck-lean[.exe]) for that platform. The Windows program comes from
+# scripts/build_lean_windows.sh. With --test, install each zip into every Blender found and run
+# blender/tests/test_addon.py there (headless).
 #
 # Blenders: $BLENDERS (space-separated paths), else ~/.cache/meshcheck-blender/blender-*/blender
 # and, under WSL, ~/.cache/meshcheck-blender/windows/blender-*/blender.exe (a link to a folder
@@ -23,17 +25,31 @@ rustup target list --installed | grep -q x86_64-pc-windows-gnu || rustup target 
 (cd rust/python &&
   maturin build -q --release --zig --compatibility manylinux2014 -o "$BUILD/wheels" >/dev/null &&
   maturin build -q --release --zig --target x86_64-pc-windows-gnu -i python3.10 -o "$BUILD/wheels" >/dev/null)
-cp -r blender/meshcheck "$BUILD/src"
-rm -rf "$BUILD/src/__pycache__"
-cp LICENSE "$BUILD/src/"
-mkdir "$BUILD/src/wheels"
-cp "$BUILD"/wheels/*.whl "$BUILD/src/wheels/"
-WHEELS=$(cd "$BUILD/src" && ls wheels/*.whl | sed 's#^#"./#; s#$#"#' | paste -sd, -)
-sed -i "s#^wheels = \[\]#wheels = [$WHEELS]#; s#^platforms = \[\]#platforms = [\"linux-x64\", \"windows-x64\"]#" "$BUILD/src/blender_manifest.toml"
+# the proved checker for each platform
+(cd lean && PATH="$HOME/.elan/bin:$PATH" lake build meshcheck >/dev/null)
+mkdir -p "$BUILD/lean"
+strip -o "$BUILD/lean/meshcheck-lean" lean/.lake/build/bin/meshcheck
+scripts/build_lean_windows.sh
+cp "$HOME/.cache/meshcheck-blender/lean-windows/meshcheck-lean.exe" "$BUILD/lean/"
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' blender/meshcheck/blender_manifest.toml)
 rm -rf blender/dist && mkdir -p blender/dist
-"$BUILDER" -b --factory-startup --command extension build --split-platforms \
-  --source-dir "$BUILD/src" --output-dir blender/dist
-ls blender/dist
+for P in linux_x64 windows_x64; do
+  S="$BUILD/src-$P"
+  cp -r blender/meshcheck "$S"
+  rm -rf "$S/__pycache__"
+  cp LICENSE "$S/"
+  mkdir "$S/wheels" "$S/bin"
+  case $P in
+    linux_x64) cp "$BUILD"/wheels/*manylinux*.whl "$S/wheels/"; cp "$BUILD/lean/meshcheck-lean" "$S/bin/" ;;
+    windows_x64) cp "$BUILD"/wheels/*win_amd64.whl "$S/wheels/"; cp "$BUILD/lean/meshcheck-lean.exe" "$S/bin/" ;;
+  esac
+  WHEELS=$(cd "$S" && ls wheels/*.whl | sed 's#^#"./#; s#$#"#' | paste -sd, -)
+  PLAT=$(echo $P | tr _ -)
+  sed -i "s#^wheels = \[\]#wheels = [$WHEELS]#; s#^platforms = \[\]#platforms = [\"$PLAT\"]#" "$S/blender_manifest.toml"
+  "$BUILDER" -b --factory-startup --command extension build \
+    --source-dir "$S" --output-filepath "blender/dist/meshcheck-$VERSION-$P.zip"
+done
+ls -la blender/dist
 [ "$1" = "--test" ] || exit 0
 for B in $BLENDERS; do
   echo "== $B"

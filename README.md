@@ -65,7 +65,15 @@ target/release/meshcheck-rs [--json] model.obj      # CLI（Lean 版と同じ出
 
 ## Blender アドオン（フェーズ4）
 
-`blender/meshcheck/` は Blender 4.2 以降の拡張機能（extension）。Rust 版の Python wheel を同梱する。
+`blender/meshcheck/` は Blender 4.2 以降の拡張機能（extension）。2つの検査器を同梱する。
+
+- **証明済みの検査器（Lean）**：判定を出す。`lake exe meshcheck` と同じプログラム
+  （`bin/meshcheck-lean[.exe]`）で、結果が仕様どおりであることが Lean で証明されている。
+- **速い検査器（Rust）**：Python wheel。要約・場所・選択に使う。
+
+両方で同じ三角形を検査し、判定と違反の一覧（全8項目と警告）が完全に一致することを毎回確かめる。
+食い違えば「CHECKERS DISAGREE」と出し、証明済みの側の判定を採る。証明済みの検査器は大きなメッシュで
+遅い（10万面で約7秒、Rust は 0.3 秒）ので、パネルの「Proved Checker」や `verify=False` で切れる。
 
 ```
 scripts/build_blender.sh          # blender/dist/ に Linux 用と Windows 用の zip を作る
@@ -76,6 +84,10 @@ scripts/build_blender.sh --test   # さらに見つかった全 Blender（ヘッ
   4通りで `blender/tests/` が通ることを確認済み（Windows 版は WSL から実行）。macOS は未対応。
 - Windows 用 wheel は Linux 上で zig を使ってクロスビルドする（`pip install ziglang`、Rust の
   `x86_64-pc-windows-gnu` ターゲット）。Linux 用は manylinux2014（glibc 2.17 以降）。
+- Windows 用の Lean のプログラムは `scripts/build_lean_windows.sh`：Linux で Lake が出した C
+  （プラットフォームに依存しない）を、Windows 版 Lean ツールチェーン自身の `leanc.exe` で WSL から
+  コンパイル・リンクする（ツールチェーンは Windows の一時フォルダに展開するだけ）。全テストファイルで
+  Linux 版と出力が1文字も違わないことを確認済み。zip は各プラットフォーム約35MB。
 - インストール：Blender の 編集 › プリファレンス › 拡張機能 › 「ディスクからインストール」で zip を選ぶ。
 - 使い方：3D ビューのサイドバー（N）の「Mesh Check」タブ、またはオブジェクトメニューの「Check Mesh」。
   各検査の件数が出て、違反した面・辺・頂点をボタン1つで選択できる（編集モードに入る）。
@@ -88,20 +100,22 @@ scripts/build_blender.sh --test   # さらに見つかった全 Blender（ヘッ
 ### LLM が Blender でモデリングするとき
 
 LLM が Blender 用の MCP サーバー（`blender-mcp` など、Blender 内で Python を実行できるもの）で
-モデリングするとき、形を変えるたびに検査結果をフィードバックとして返せる。拡張機能を有効にすると、
-Blender の中で `meshcheck_blender` という名前で呼べる（インストール元によって変わる本来のモジュール名を
-覚えなくてよいように、短い別名を登録している）。
+モデリングするとき、形を変えるたびに検査結果をフィードバックとして返せる。
 
 ```python
-import meshcheck_blender as mc
-print(mc.feedback())        # アクティブなオブジェクト
-print(mc.feedback_all())    # 表示中のすべてのメッシュオブジェクト
+bpy.ops.mesh.meshcheck_feedback()            # アクティブなオブジェクト（結果を print する）
+bpy.ops.mesh.meshcheck_feedback(all=True)    # 表示中のすべてのメッシュオブジェクト
 ```
+
+関数として呼ぶなら、拡張機能のモジュール（名前はインストール元で変わる：公式サイトからなら
+`bl_ext.blender_org.meshcheck`）の `feedback()` / `feedback_all()`。拡張機能の規約（グローバルな
+モジュール辞書に名前を足さない）に従い、短い別名は登録しない。
 
 出力の例：
 
 ```
 Object "holed" (world coordinates): NG: 1 problem
+  verified by the proved checker (Lean); the fast checker agrees
   mesh: 8 vertices, 10 triangles, 1 shell, bounding box (9.0, -1.0, -1.0) to (11.0, 1.0, 1.0), volume undefined (not closed)
   - [check 3] hole or open border 1 of 1: a loop of 4 open edges, length 8.0, around (9.0, 0.0, 0.0), size (0.0, 2.0, 2.0) [Blender vertices 0, 1, 2, 3]
 ```
@@ -112,20 +126,23 @@ Object "holed" (world coordinates): NG: 1 problem
   （0始まり）も添える。
 - 問題は人が説明するときのまとまりで出す：穴（開いた辺の輪）、溶接されていない継ぎ目（同じ位置の
   重複頂点）、向きが逆の面、交差する部品、1点で接する頂点、裏返った全体、負のスケール。
+- 2行目は判定を出した検査器：`verified by the proved checker (Lean); the fast checker agrees`。
 - 何も変更しない（検出だけ）。
 
 エージェントへの指示（CLAUDE.md やシステムプロンプト）に入れる文例：
 
 ```
 When you build or change meshes in Blender, check them after every change by running
-    import meshcheck_blender as mc; print(mc.feedback_all())
-in Blender. It checks the objects as exported (modifiers applied), with exact arithmetic,
-and reports each problem with its location in world coordinates and the Blender element
-indices. Treat any NG as a bug in your model and resolve it before continuing.
+    bpy.ops.mesh.meshcheck_feedback(all=True)
+in Blender (it prints its report). It checks the objects as exported (modifiers applied),
+with exact arithmetic and a checker whose results are proved correct, and reports each
+problem with its location in world coordinates and the Blender element indices. Treat any
+NG as a bug in your model and resolve it before continuing.
 ```
 
-詳しい結果が要るとき：`mc.check_object(obj)` は `--json` と同じ dict（0始まり）に、`r["select"]`
-（検査ごとに選択すべき Blender の要素番号）と `r["summary"]`（上の要約の JSON）を加えたものを返す。
+詳しい結果が要るとき：`check_object(obj)` は `--json` と同じ dict（0始まり）に、`r["select"]`
+（検査ごとに選択すべき Blender の要素番号）、`r["summary"]`（上の要約の JSON）、`r["proved"]`
+（証明済みの検査器の判定 `{"ok", "agrees"}`）を加えたものを返す。
 `bpy.ops.mesh.meshcheck_select(kind="self_intersection")` で違反箇所を選択できる。
 
 ファイル（OBJ・STL）に対しては CLI の `meshcheck-rs --summary model.stl` が同じ要約を出す

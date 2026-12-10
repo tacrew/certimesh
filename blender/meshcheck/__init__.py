@@ -4,19 +4,20 @@ The mesh is checked as Blender triangulates it (`loop_triangles`), with vertex c
 taken exactly (Blender stores float32; every float32 is a double, so nothing is rounded).
 Results name Blender's own elements: polygon, edge and vertex indices, all 0-based.
 
+Two checkers run: the proved one (Lean, bundled as a program) gives the verdict, the fast one
+(Rust) the summary and locations, and the two must agree.
+
 For language models that build models in Blender (through any MCP server or tool that runs
 Python in Blender), and for scripts:
 
-    import meshcheck_blender as mc
-    print(mc.feedback())          # the active object: OK, or each problem and where it is
-    print(mc.feedback_all())      # every visible mesh object
-    mc.check_object(obj)          # the full result as a dict
+    bpy.ops.mesh.meshcheck_feedback()            # prints: the active object, OK or each
+                                                 # problem and where it is
+    bpy.ops.mesh.meshcheck_feedback(all=True)    # every visible mesh object
 
-`meshcheck_blender` is this add-on, registered under that short name while it is enabled
-(its own module path depends on the repository it was installed from).
+The functions themselves (`feedback`, `feedback_all`, `check_object`) are in this module, whose
+name depends on the repository the extension came from, e.g.
+`bl_ext.blender_org.meshcheck` or `bl_ext.user_default.meshcheck`.
 """
-
-import sys
 
 import bpy
 
@@ -25,8 +26,6 @@ from . import core
 check_object = core.check_object
 feedback = core.feedback
 feedback_all = core.feedback_all
-
-ALIAS = "meshcheck_blender"
 
 # Results per object name, for the panel and the select operators.
 _results: dict[str, dict] = {}
@@ -43,6 +42,11 @@ class MESHCHECK_OT_check(bpy.types.Operator):
     use_modifiers: bpy.props.BoolProperty(
         name="Apply Modifiers", description="Check the mesh with its modifiers applied", default=False
     )
+    verify: bpy.props.BoolProperty(
+        name="Proved Checker",
+        description="Also run the proved checker (Lean) and take its verdict; slower on large meshes",
+        default=True,
+    )
 
     @classmethod
     def poll(cls, context):
@@ -54,12 +58,15 @@ class MESHCHECK_OT_check(bpy.types.Operator):
         if o.mode == "EDIT":
             o.update_from_editmode()
         try:
-            r = core.check_object(o, use_modifiers=self.use_modifiers, depsgraph=context.evaluated_depsgraph_get())
-        except ValueError as e:
+            r = core.check_object(o, use_modifiers=self.use_modifiers,
+                                  depsgraph=context.evaluated_depsgraph_get(), verify=self.verify)
+        except (ValueError, RuntimeError, OSError) as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
         _results[o.name] = r
-        self.report({"INFO"} if r["ok"] else {"WARNING"}, core.summary(r))
+        if r["proved"] and not r["proved"]["agrees"]:
+            print(f"meshcheck: {o.name}: {core.proved_line(r)}")
+        self.report({"INFO"} if core.ok(r) else {"WARNING"}, core.summary(r))
         for area in context.screen.areas if context.screen else []:
             area.tag_redraw()
         return {"FINISHED"}
@@ -86,6 +93,28 @@ class MESHCHECK_OT_select(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class MESHCHECK_OT_feedback(bpy.types.Operator):
+    """Print what is wrong with the active mesh object (or all visible ones) and where, in
+    world coordinates: text meant for a language model or a script"""
+
+    bl_idname = "mesh.meshcheck_feedback"
+    bl_label = "Mesh Check Feedback"
+    bl_options = {"REGISTER"}
+
+    all: bpy.props.BoolProperty(name="All Objects", description="Every visible mesh object", default=False)
+    use_modifiers: bpy.props.BoolProperty(name="Apply Modifiers", default=True)
+    verify: bpy.props.BoolProperty(name="Proved Checker", default=True)
+
+    def execute(self, context):
+        if self.all:
+            text = core.feedback_all(use_modifiers=self.use_modifiers, verify=self.verify)
+        else:
+            text = core.feedback(use_modifiers=self.use_modifiers, verify=self.verify)
+        print(text)
+        self.report({"INFO"}, text.split("\n")[0])
+        return {"FINISHED"}
+
+
 class MESHCHECK_PT_panel(bpy.types.Panel):
     bl_label = "Mesh Check"
     bl_space_type = "VIEW_3D"
@@ -99,7 +128,14 @@ class MESHCHECK_PT_panel(bpy.types.Panel):
         if o is None or o.name not in _results:
             return
         r = _results[o.name]
-        layout.label(text=core.summary(r), icon="CHECKMARK" if r["ok"] else "ERROR")
+        layout.label(text=core.summary(r), icon="CHECKMARK" if core.ok(r) else "ERROR")
+        p = r["proved"]
+        if p is None:
+            layout.label(text="Fast checker only", icon="INFO")
+        elif p["agrees"]:
+            layout.label(text="Verified by the proved checker", icon="LOCKED")
+        else:
+            layout.label(text="Checkers disagree: trust the proved one", icon="CANCEL")
         col = layout.column(align=True)
         for kind, label, count in core.rows(r):
             row = col.row(align=True)
@@ -112,11 +148,10 @@ def menu(self, context):
     self.layout.operator(MESHCHECK_OT_check.bl_idname)
 
 
-classes = (MESHCHECK_OT_check, MESHCHECK_OT_select, MESHCHECK_PT_panel)
+classes = (MESHCHECK_OT_check, MESHCHECK_OT_select, MESHCHECK_OT_feedback, MESHCHECK_PT_panel)
 
 
 def register():
-    sys.modules[ALIAS] = sys.modules[__name__]
     for c in classes:
         bpy.utils.register_class(c)
     bpy.types.VIEW3D_MT_object.append(menu)
@@ -127,5 +162,3 @@ def unregister():
     for c in reversed(classes):
         bpy.utils.unregister_class(c)
     _results.clear()
-    if sys.modules.get(ALIAS) is sys.modules[__name__]:
-        del sys.modules[ALIAS]

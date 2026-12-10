@@ -111,8 +111,20 @@ o = fresh("loose", loose)
 r = check_object(o)
 assert r["ok"] and counts(r) == {"isolated": 1}
 
-# feedback for language models: world coordinates, Blender indices, the short module name
-import meshcheck_blender as mcb
+# the proved checker (Lean) is bundled, ran on every object, and agrees with the fast one
+import sys
+import bl_ext.user_default.meshcheck as mcb
+assert "meshcheck_blender" not in sys.modules  # no names outside the extension's own
+assert mcb.core.lean_path() is not None
+for x in bpy.context.scene.objects:
+    if x.type == "MESH":
+        for mods in (False, True):
+            r = check_object(x, use_modifiers=mods)
+            assert r["proved"] is not None and r["proved"]["agrees"], (x.name, mods, r["proved"])
+            assert r["proved"]["ok"] == r["ok"]
+assert check_object(bpy.data.objects["holed"], verify=False)["proved"] is None
+
+# feedback for language models: world coordinates, Blender indices
 o = bpy.data.objects["holed"]
 o.location = (10.0, 0.0, 0.0)
 bpy.context.view_layer.update()
@@ -120,6 +132,8 @@ text = mcb.feedback(o)
 print(text)
 assert text.startswith('Object "holed" (world coordinates): NG') and "hole or open border" in text, text
 assert "around (9.0, 0.0, 0.0)" in text and "volume undefined" in text and "[Blender vertices 0, 1, 2, 3]" in text, text
+assert text.split("\n")[1] == "  verified by the proved checker (Lean); the fast checker agrees", text
+assert "fast checker only" in mcb.feedback(o, verify=False)
 o = bpy.data.objects["inside_out"]
 assert "inside out" in mcb.feedback(o)
 o.scale = (-1.0, 1.0, 1.0)
@@ -131,6 +145,14 @@ assert text.startswith('Object "plane" (modifiers applied, world coordinates): O
 assert "NG" in mcb.feedback(o, use_modifiers=False).split("\n")[0]
 everything = mcb.feedback_all()
 assert everything.count("Object ") == sum(1 for x in bpy.context.scene.objects if x.type == "MESH"), everything
+
+# the same text from an operator, for tools that only run bpy.ops
+import contextlib, io
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    assert bpy.ops.mesh.meshcheck_feedback(all=True) == {"FINISHED"}
+# (in background mode the operator's report line follows on stdout)
+assert buf.getvalue().startswith(everything + "\n"), buf.getvalue()
 
 # the panel draws (with a stand-in layout: background mode has no UI); icons must exist
 import types
