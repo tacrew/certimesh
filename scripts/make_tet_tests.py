@@ -58,6 +58,9 @@ def main():
     nodes = N5[:4] + [(11, M), (12, P)]
     msh22("tet_hanging", nodes, [(1, (1, 2, 3, 4)), (2, positive(nodes, (1, 11, 3, 12))),
                                  (3, positive(nodes, (11, 2, 3, 12)))])
+    # two tets that meet only at node 4: the boundary surface is pinched there
+    nodes = N5[:4] + [(13, (1, 0, 2)), (14, (0, 1, 2)), (15, (0, 0, 2))]
+    msh22("tet_vertex_touch", nodes, [(1, (1, 2, 3, 4)), (2, positive(nodes, (4, 13, 14, 15)))])
     msh22("tet_unknown_node", N5[:4], [(1, (1, 2, 3, 4)), (2, (2, 99, 3, 4))])
     msh22("tet_repeated_node", N5[:4], [(1, (1, 2, 3, 4)), (2, (1, 2, 3, 3))])
     msh22("tet_unused_node", N5, [(1, (1, 2, 3, 4))])

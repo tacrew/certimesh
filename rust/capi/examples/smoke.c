@@ -13,8 +13,8 @@ int main(void) {
     mc_report *r = mc_check_mesh(xyz, 4, tet, 4, 0);
     EXPECT(mc_report_ok(r) == 1);
     EXPECT(mc_report_error(r) == NULL);
-    for (int i = 1; i <= 6; i++) EXPECT(mc_report_check(r, i) == 1);
-    EXPECT(mc_report_check(r, 7) == -1);
+    for (int i = 1; i <= 8; i++) EXPECT(mc_report_check(r, i) == 1);
+    EXPECT(mc_report_check(r, 9) == -1);
     mc_report_free(r);
 
     /* one face missing: NG, check 3 fails */

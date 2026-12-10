@@ -1,13 +1,14 @@
 # 証明の状況
 
-フェーズ1（検査1〜5）とフェーズ3（検査6：自己交差）の証明はすべて完了。`sorry` は残っていない。
+フェーズ1（検査1〜5）、フェーズ3（検査6：自己交差）、検査7（1点で接する頂点）と検査8（外向き）の証明はすべて完了。`sorry` は残っていない。
 独自の `axiom` もない。
 
 主定理（`lean/MeshCheck/Proofs/Main.lean`）:
 
 ```lean
 theorem check_correct (m : Mesh) : (check m).Correct m
-theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔ m.Watertight ∧ m.NoSelfIntersection
+theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔
+  m.Watertight ∧ m.NoSelfIntersection ∧ m.NoPinchedVertices ∧ m.Outward
 ```
 
 `Report.Correct`（`lean/MeshCheck/Spec/Report.lean`）は次をすべて含む。
@@ -20,7 +21,9 @@ theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔ m.Watertight ∧ m.No
 | 4. 向きの一貫性 | `check4 ↔ OrientationConsistent` | 2回以上たどられる有向辺（面番号つき） |
 | 5. 水密性 | `check5 ↔ Watertight` | — |
 | 6. 自己交差なし | `check6 ↔ NoSelfIntersection` | 交差する面の組 `(k₁, k₂)` |
-| 全体 | `ok ↔ Watertight ∧ NoSelfIntersection` | — |
+| 7. 1点で接する頂点なし | `check7 ↔ NoPinchedVertices` | 周りの面が2つ以上の扇に分かれる頂点 |
+| 8. 外向き | `check8 ↔ Outward`、`volumeSign = qsign volume6` | — |
+| 全体 | `ok ↔ Watertight ∧ NoSelfIntersection ∧ NoPinchedVertices ∧ Outward` | — |
 | 警告：孤立頂点 | — | 孤立頂点 |
 
 依存する公理は Lean 標準の3つだけ（`lean/Tools/Axioms.lean` で確認）:
@@ -30,7 +33,7 @@ theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔ m.Watertight ∧ m.No
 
 `theorem tetCheck_correct (m : TetMesh) : (tetCheck m).Correct m`（`Proofs/Tet.lean`）。
 仕様は `Spec/Tet.lean`：T1 番号、T2 体積正、T3 面を3つ以上の四面体が共有しない、
-T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検査1〜6をすべて通る（証明済みの `check` を再利用）。
+T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検査1〜8をすべて通る（証明済みの `check` を再利用）。
 入力は Gmsh MSH 2.x / 4.1 ASCII（`Parse/Msh.lean`、信頼部分）。Rust 版（証明なし）は差分テストで一致を確認。
 
 ## ファイル
@@ -53,6 +56,11 @@ T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検�
   （`intersects_iff`）、比べる面の集合（`mem_goodFaces`）、組の一覧の完全一致と重複なし
   （`selfIntersectionsOf_spec`）、座標を2の冪倍しても答えが変わらないこと
   （`scale_selfIntersections`）、それらをまとめた `selfIntersections_spec`。
+- `Proofs/Fan.lean`：検査7と8。頂点ごとの扇（他の2つの角の組の一覧）を、共有する角でたどれる面を
+  ハッシュ集合で1段ずつ広げて集める。広げても増えなくなった集合は隣接について閉じており
+  （`closed_of_stable`）、各段で増えた面の数を数えて回数の上限内に必ず止まる（`reach_spec`）。
+  よって「扇が割れる ⇔ 最初の面から届かない面がある ⇔ 仕様の `pinchedVertices`」（`pinched_spec`）。
+  検査8は体積の和を畳み込みで計算したものが仕様の和に等しいこと（`volumeSign_spec`）。
 - `Proofs/Main.lean`：主定理。
 
 ## 確認方法

@@ -217,6 +217,8 @@ impl TetReport {
                     "misoriented_edges": edges(&s.misoriented),
                     "self_intersections": s.self_intersections.iter()
                         .map(|&(a, b)| json!([bf(a), bf(b)])).collect::<Vec<_>>(),
+                    "pinched_nodes": s.pinched.iter().map(|&i| nm.node(i)).collect::<Vec<_>>(),
+                    "volume_sign": s.volume_sign,
                 },
             },
             "warnings": {

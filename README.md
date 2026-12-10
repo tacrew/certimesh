@@ -1,14 +1,20 @@
 # meshcheck
 
-三角形サーフェスメッシュ（OBJ）の妥当性を検査し、判定が正しいことを Lean 4 で証明した検査器。
+三角形サーフェスメッシュ（OBJ・STL）の妥当性を検査し、判定が正しいことを Lean 4 で証明した検査器。
 座標は IEEE-754 double として読み、その正確な値（有理数）で計算する。検査中は一切丸めない。
+直すことはせず、どこがなぜ悪いかを漏れなく正確に報告することに特化している。
 
 検査：1. 頂点番号が範囲内で面の中で重複しない　2. 退化面がない　3. どの辺もちょうど2枚の面が共有
 4. 向きが一貫している　5. 水密（1〜4 かつ境界辺なし）　6. 自己交差がない（共有する角・辺以外で
-面どうしが触れない）。全体判定は 5 かつ 6。意味の細部は `QUESTIONS.md`。
+面どうしが触れない）　7. 1点で接する頂点がない（頂点の周りの面が1つの扇としてつながる）
+8. 面が外を向いている（囲む体積が正。裏返し・厚みゼロを検出）。全体判定は 5〜8 すべて。
+意味の細部は `QUESTIONS.md`。
+
+STL はバイナリと ASCII の両方を読む。STL には頂点の共有がないので、座標が完全に一致する角を
+1つの頂点にまとめてから検査する（少しでもずれた角はまとめない。その隙間は穴として報告される）。
 
 四面体メッシュ（CAE 用、Gmsh の `.msh`）も検査できる：T1 節点番号、T2 体積が正、T3 3つ以上の四面体が
-共有する面がない、T4 隣り合う四面体が共有面の両側にある、T5 境界面が上の曲面検査1〜6をすべて通る。
+共有する面がない、T4 隣り合う四面体が共有面の両側にある、T5 境界面が上の曲面検査1〜8をすべて通る。
 
 ```
 lake exe meshcheck [--json] model.msh
@@ -17,7 +23,7 @@ lake exe meshcheck [--json] model.msh
 ```
 cd lean && lake exe cache get && lake build meshcheck
 lake exe meshcheck model.obj          # 人が読む形式
-lake exe meshcheck --json model.obj   # JSON
+lake exe meshcheck --json model.stl   # JSON
 ```
 
 終了コード：0 = OK、1 = NG、2 = 入力エラー。
@@ -27,9 +33,9 @@ lake exe meshcheck --json model.obj   # JSON
 | `lean/MeshCheck/Spec/` | 仕様（正しいメッシュの定義と、検査器が約束すること） |
 | `lean/MeshCheck/Check/` | 実行する検査関数 |
 | `lean/MeshCheck/Proofs/` | 正しさの証明（主定理 `check_correct`） |
-| `lean/MeshCheck/Parse/` | OBJ パーサーと 10進 → double の丸め（信頼部分） |
+| `lean/MeshCheck/Parse/` | OBJ・STL・MSH パーサーと 10進 → double の丸め（信頼部分） |
 | `lean/MeshCheck/Main.lean` | CLI |
-| `tests/` | テスト用 OBJ と期待結果（`expected.json`） |
+| `tests/` | テスト用 OBJ・STL・MSH と期待結果（`expected.json`） |
 | `scripts/` | テスト実行、浮動小数点版の比較用チェッカー |
 | `PROOF_STATUS.md` / `TRUSTED_BASE.md` / `QUESTIONS.md` / `DEMO.md` | 証明の状況 / 信頼部分 / 仕様の決定事項 / 浮動小数点版との比較 |
 

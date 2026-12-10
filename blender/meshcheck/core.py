@@ -11,6 +11,8 @@ KINDS = {
     "non_manifold": ("Non-manifold edges", "EDGE"),
     "orientation": ("Flipped edges", "EDGE"),
     "self_intersection": ("Self-intersecting faces", "FACE"),
+    "pinched": ("Pinched vertices", "VERT"),
+    "outward": ("Inside out / no volume", "FACE"),
     "isolated": ("Isolated vertices", "VERT"),
 }
 
@@ -57,6 +59,10 @@ def _check_mesh(mesh):
         "non_manifold": edges(c["edges"]["non_manifold"]),
         "orientation": edges(c["orientation"]["edges"]),
         "self_intersection": face([k for d in c["self_intersection"]["pairs"] for k in d]),
+        "pinched": list(c["pinched_vertices"]["vertices"]),
+        # the whole closed mesh points inward (or encloses nothing); open meshes are left out
+        "outward": list(range(len(mesh.polygons)))
+        if c["watertight"]["ok"] and not c["outward"]["ok"] else [],
         "isolated": list(r["warnings"]["isolated_vertices"]),
     }
     return r
@@ -68,7 +74,7 @@ def rows(r):
 
 def summary(r):
     if r["ok"]:
-        return "OK: closed, consistent and free of self-intersections"
+        return "OK: closed, outward, no self-intersections"
     bad = [label.lower() for k, label, n in rows(r) if n and k != "isolated"]
     return "NG: " + ", ".join(bad) if bad else "NG"
 

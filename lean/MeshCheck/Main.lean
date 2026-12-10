@@ -1,10 +1,11 @@
 import MeshCheck.Check.Tet
 import MeshCheck.Parse.Obj
 import MeshCheck.Parse.Msh
+import MeshCheck.Parse.Stl
 import Lean.Data.Json
 
 /-!
-# CLI: `lake exe meshcheck [--json] model.obj` (surface) or `model.msh` (tetrahedra)
+# CLI: `lake exe meshcheck [--json] model.obj|model.stl` (surface) or `model.msh` (tetrahedra)
 
 Exit code: 0 = OK, 1 = NG, 2 = the input could not be read.
 The verdicts and lists come straight from `check` / `tetCheck` (proved); this file only formats
@@ -36,7 +37,11 @@ def reportJson (path : String) (m : Mesh) (r : Report) : Json :=
         ("edges", Json.arr (r.misoriented.map fun x => edgeJson x.1 x.2).toArray)]),
       ("watertight", Json.mkObj [("ok", toJson r.check5)]),
       ("self_intersection", Json.mkObj [("ok", toJson r.check6),
-        ("pairs", toJson (r.selfIntersections.map fun d => [d.1, d.2]))])]),
+        ("pairs", toJson (r.selfIntersections.map fun d => [d.1, d.2]))]),
+      ("pinched_vertices", Json.mkObj [("ok", toJson r.check7),
+        ("vertices", toJson r.pinched)]),
+      ("outward", Json.mkObj [("ok", toJson r.check8),
+        ("volume_sign", toJson r.volumeSign)])]),
     ("warnings", Json.mkObj [
       ("isolated_vertices", toJson r.isolated),
       ("no_faces", toJson m.faces.isEmpty)])]
@@ -50,6 +55,11 @@ def showList {α : Type} (xs : List α) (f : α → String) : String :=
 def showEdge (e : ℕ × ℕ) (faces : List ℕ) : String := s!"{e.1}-{e.2} (faces {faces})"
 
 def verdict (b : Bool) : String := if b then "OK" else "NG"
+
+def volumeNote (sign : ℤ) (closed : Bool) : String :=
+  let what := if sign < 0 then "inside out: the enclosed volume is negative (faces wound clockwise seen from outside)"
+    else "encloses no volume (empty, flat or double-sided)"
+  s!"       {what}{if closed then "" else "; the surface is not closed, so this is only indicative"}\n"
 
 def reportText (path : String) (m : Mesh) (r : Report) : String := Id.run do
   let mut out := s!"{path}: {m.vertices.length} vertices, {m.faces.length} faces\n"
@@ -73,6 +83,12 @@ def reportText (path : String) (m : Mesh) (r : Report) : String := Id.run do
   out := out ++ s!"[{verdict r.check6}] 6. no self-intersections\n"
   unless r.selfIntersections.isEmpty do
     out := out ++ s!"       intersecting faces: {showList r.selfIntersections fun d => s!"{d.1} and {d.2}"}\n"
+  out := out ++ s!"[{verdict r.check7}] 7. no pinched vertices\n"
+  unless r.pinched.isEmpty do
+    out := out ++ s!"       vertices where the surface meets itself at a point: {showList r.pinched toString}\n"
+  out := out ++ s!"[{verdict r.check8}] 8. faces point outward (positive enclosed volume)\n"
+  unless r.check8 do
+    out := out ++ volumeNote r.volumeSign r.check5
   unless r.isolated.isEmpty do
     out := out ++ s!"warning: isolated vertices: {showList r.isolated toString}\n"
   if m.faces.isEmpty then
@@ -131,7 +147,9 @@ def tetReportJson (path : String) (msh : Msh) (nm : Names) (r : TetReport) : Jso
         ("non_manifold_edges", edges (s.nonManifold.map fun x => (sorted x.1, x.2))),
         ("misoriented_edges", edges s.misoriented),
         ("self_intersections", Json.arr (s.selfIntersections.map fun d =>
-          Json.arr #[bf d.1, bf d.2]).toArray)])]),
+          Json.arr #[bf d.1, bf d.2]).toArray),
+        ("pinched_nodes", toJson (s.pinched.map nm.node)),
+        ("volume_sign", toJson s.volumeSign)])]),
     ("warnings", Json.mkObj [
       ("unused_nodes", toJson (r.isolated.map nm.node)),
       ("no_tets", toJson msh.mesh.tets.isEmpty)])]
@@ -172,7 +190,7 @@ def tetReportText (path : String) (msh : Msh) (nm : Names) (r : TetReport) : Str
   unless r.misoriented.isEmpty do
     out := out ++ s!"       faces: {showList r.misoriented faceTets}
 "
-  out := out ++ s!"[{verdict r.check5}] T5. boundary surface ({r.boundary.length} faces) closed, consistent, no self-intersections
+  out := out ++ s!"[{verdict r.check5}] T5. boundary surface ({r.boundary.length} faces) closed, consistent, outward, no self-intersections or pinched nodes
 "
   unless s.degenerate.isEmpty do
     out := out ++ s!"       degenerate faces: {showList s.degenerate bf}
@@ -189,6 +207,11 @@ def tetReportText (path : String) (msh : Msh) (nm : Names) (r : TetReport) : Str
   unless s.selfIntersections.isEmpty do
     out := out ++ s!"       intersecting faces: {showList s.selfIntersections fun d => s!"{bf d.1} and {bf d.2}"}
 "
+  unless s.pinched.isEmpty do
+    out := out ++ s!"       pinched nodes: {showList s.pinched fun i => toString (nm.node i)}
+"
+  unless s.check8 do
+    out := out ++ volumeNote s.volumeSign s.check5
   unless r.isolated.isEmpty do
     out := out ++ s!"warning: unused nodes: {showList r.isolated fun i => toString (nm.node i)}
 "
@@ -199,7 +222,7 @@ def tetReportText (path : String) (msh : Msh) (nm : Names) (r : TetReport) : Str
 "
   return out
 
-def usage : String := "usage: meshcheck [--json] model.obj|model.msh"
+def usage : String := "usage: meshcheck [--json] model.obj|model.stl|model.msh"
 
 def main (args : List String) : IO UInt32 := do
   let (json, files) := (args.contains "--json", args.filter (· != "--json"))
@@ -208,8 +231,18 @@ def main (args : List String) : IO UInt32 := do
     if json then IO.println (Json.mkObj [("file", toJson path), ("error", toJson msg)]).compress
     else IO.eprintln s!"{path}: error: {msg}"
     return 2
+  let ext := path.toLower
+  let surface (m : Mesh) : IO UInt32 := do
+    let r := check m
+    IO.print (if json then (reportJson path m r).pretty ++ "\n" else reportText path m r)
+    return if r.ok then 0 else 1
+  if ext.endsWith ".stl" then
+    let bytes ← try IO.FS.readBinFile path catch e => return ← fail (toString e)
+    return ← match parseStl bytes with
+      | .error e => fail e
+      | .ok m => surface m
   let text ← try IO.FS.readFile path catch e => return ← fail (toString e)
-  if path.endsWith ".msh" then
+  if ext.endsWith ".msh" then
     match parseMsh text with
     | .error e => return ← fail e
     | .ok msh =>
@@ -220,7 +253,4 @@ def main (args : List String) : IO UInt32 := do
       return if r.ok then 0 else 1
   match parseObj text with
   | .error e => fail e
-  | .ok m =>
-    let r := check m
-    IO.print (if json then (reportJson path m r).pretty ++ "\n" else reportText path m r)
-    return if r.ok then 0 else 1
+  | .ok m => surface m

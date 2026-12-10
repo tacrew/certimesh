@@ -1,6 +1,7 @@
 module
 
 public import MeshCheck.Check.Intersect
+public import MeshCheck.Check.Fan
 
 @[expose] public section
 
@@ -23,6 +24,8 @@ def check (m : Mesh) : Report :=
     nonManifold := (und.filter fun x => 3 ≤ x.2.length).mergeSort byEdge
     misoriented := (dir.filter fun x => 2 ≤ x.2.length).mergeSort fun x y => pairLe x.1 y.1
     selfIntersections := selfIntersections m
+    pinched := pinched n m
+    volumeSign := volumeSign m
     isolated := isolated n m }
 
 end MeshCheck.Check

@@ -62,7 +62,7 @@ def degenerate (vs : Array Point) (f : Face) : Bool :=
 /-! Checks 3 and 4 -/
 
 /-- `key ↦ the numbers k of the entries (key, k)`; the lists are in reverse order. -/
-def group {κ : Type} [BEq κ] [Hashable κ] (xs : List (κ × ℕ)) : Std.HashMap κ (List ℕ) :=
+def group {κ β : Type} [BEq κ] [Hashable κ] (xs : List (κ × β)) : Std.HashMap κ (List β) :=
   xs.foldl (fun g x => g.alter x.1 fun o => some (x.2 :: o.getD [])) ∅
 
 /-- Each key with the numbers of its entries (sorted), keys in any order. -/

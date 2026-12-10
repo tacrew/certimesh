@@ -56,6 +56,25 @@ o = fresh("flipped", flipped)
 r = check_object(o)
 assert counts(r) == {"orientation": 4}, counts(r)
 
+# every face reversed: closed and consistent, but inside out
+def inside_out(bm):
+    cube(bm)
+    bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
+o = fresh("inside_out", inside_out)
+r = check_object(o)
+assert counts(r) == {"outward": 6} and r["checks"]["outward"]["volume_sign"] == -1, counts(r)
+
+# two cubes welded at one corner: closed, but pinched there
+def corner(bm):
+    cube(bm)
+    cube(bm, (2.0, 2.0, 2.0))
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-6)
+o = fresh("corner", corner)
+r = check_object(o)
+assert len(o.data.vertices) == 15 and counts(r) == {"pinched": 1}, counts(r)
+v = r["select"]["pinched"][0]
+assert tuple(o.data.vertices[v].co) == (1.0, 1.0, 1.0)
+
 # two overlapping cubes in one mesh: closed but self-intersecting
 o = fresh("overlap", lambda bm: (cube(bm), cube(bm, (1.0, 0.5, 0.25))))
 r = check_object(o)

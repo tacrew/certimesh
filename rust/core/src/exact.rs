@@ -167,6 +167,58 @@ fn orient3d_exact(all: [[f64; 3]; 4]) -> i32 {
     sign(&(bx * (&cy * &dz - &cz * &dy) + by * (&cz * &dx - &cx * &dz) + bz * (cx * dy - cy * dx)))
 }
 
+/// The sign of `Σ p · (q × r)` over the triangles: six times the enclosed volume (check 8).
+/// Floating-point first with a bound on its error; exact when the sum is too close to 0.
+pub fn volume_sign(tris: &[[[f64; 3]; 3]]) -> i32 {
+    let terms = |t: &[[f64; 3]; 3]| {
+        let [p, q, r] = *t;
+        [
+            (p[0], q[1], r[2], 1i32),
+            (p[0], q[2], r[1], -1),
+            (p[1], q[2], r[0], 1),
+            (p[1], q[0], r[2], -1),
+            (p[2], q[0], r[1], 1),
+            (p[2], q[1], r[0], -1),
+        ]
+    };
+    // filter: with every coordinate 0 or in [2^-250, 2^250] no product under- or overflows; each
+    // product is off by at most 2u relative and the sum of N terms by (N-1)u of Σ|terms|
+    if tris.iter().flatten().flatten().all(|&c| tame3(c)) {
+        let (mut s, mut a, mut n) = (0.0f64, 0.0f64, 0usize);
+        for t in tris {
+            for (x, y, z, sg) in terms(t) {
+                let v = x * y * z;
+                s += if sg > 0 { v } else { -v };
+                a += v.abs();
+                n += 1;
+            }
+        }
+        let bound = 2.0 * (n as f64 + 4.0) * f64::EPSILON * a;
+        if s.abs() > bound {
+            return if s > 0.0 { 1 } else { -1 };
+        }
+    }
+    // exact: every product is an integer times a power of 2
+    let mut parts: Vec<(BigInt, i32)> = Vec::new();
+    for t in tris {
+        for (x, y, z, sg) in terms(t) {
+            let (dx, dy, dz) = (decompose(x), decompose(y), decompose(z));
+            let m = BigInt::from(dx.0) * BigInt::from(dy.0) * BigInt::from(dz.0) * sg;
+            if !m.is_zero() {
+                parts.push((m, dx.1 + dy.1 + dz.1));
+            }
+        }
+    }
+    let Some(emin) = parts.iter().map(|p| p.1).min() else {
+        return 0;
+    };
+    let mut total = BigInt::zero();
+    for (m, e) in parts {
+        total += m << ((e - emin) as usize);
+    }
+    sign(&total)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

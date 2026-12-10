@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Differential test: the Rust checker (rust/, fast) must give exactly the Lean checker's output
-(lean/, proved) on random and borderline OBJ files.
+(lean/, proved) on random and borderline OBJ, STL and MSH files.
 
 Usage: scripts/difftest.py [N] [--seed S] [--keep DIR]
 Compares the JSON reports (or the error, with its message) and the exit codes; also the
@@ -204,6 +204,105 @@ def obj(r):
         text = "﻿" + text
     return text
 
+def fans(r):
+    """Random faces over a few vertices: many shared corners, so many fans (check 7)."""
+    k = r.randrange(3, 9)
+    pts = [(r.randrange(-3, 4), r.randrange(-3, 4), r.randrange(-3, 4)) for _ in range(k)]
+    faces = set()
+    hub = r.random() < 0.5
+    for _ in range(r.randrange(1, 14)):
+        f = r.sample(range(1, k + 1), 3)
+        if hub and 1 not in f:
+            f[0] = 1
+            if len(set(f)) < 3:
+                continue
+        faces.add(tuple(f))
+    lines = ["v %d %d %d" % p for p in pts] + ["f %d %d %d" % f for f in faces]
+    return "\n".join(lines) + "\n"
+
+def shells(r):
+    """Closed shells, each wound either way, sometimes nearly cancelling (check 8)."""
+    tet_v = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)]
+    tet_f = [(1, 3, 2), (1, 2, 4), (2, 3, 4), (1, 4, 3)]
+    cube_v = [(0,0,0),(1,0,0),(1,1,0),(0,1,0),(0,0,1),(1,0,1),(1,1,1),(0,1,1)]
+    cube_f = [(1,3,2),(1,4,3),(5,6,7),(5,7,8),(1,2,6),(1,6,5),(4,8,7),(4,7,3),(1,5,8),(1,8,4),(2,3,7),(2,7,6)]
+    vs, fs = [], []
+    first = None
+    for i in range(r.randrange(1, 4)):
+        if i and first and r.random() < 0.4:      # a copy of the first, scaled a hair, reversed
+            (sv, sf), sc, off, flip = first
+            sc = sc * r.choice([1, 1 + 2 ** -40, 1 - 2 ** -52, 1 + 2 ** -20])
+            flip = not flip
+        else:
+            sv, sf = r.choice([(tet_v, tet_f), (cube_v, cube_f)])
+            sc = r.choice([1, 0.1, 3, 1e-5, 1e5, 1e-200, 1e200])
+            off = tuple(r.choice([0, 0.5, 1e6, -3, 1e-300, 1e300]) for _ in range(3))
+            flip = r.random() < 0.5
+            if first is None:
+                first = ((sv, sf), sc, off, flip)
+        base = len(vs)
+        vs += [tuple(c * sc + o for c, o in zip(p, off)) for p in sv]
+        fs += [tuple(base + j for j in ((a, c, b) if flip else (a, b, c))) for a, b, c in sf]
+    return "\n".join(["v " + " ".join(repr(float(c)) for c in p) for p in vs] +
+                     ["f %d %d %d" % f for f in fs]) + "\n"
+
+def stl(r):
+    """STL bytes: binary or ASCII, welded corners, borderline syntax."""
+    pool = [(0.0, 0.0, 0.0), (-0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0),
+            (0.1, 0.2, 0.3), (1.0, 1.0, 1.0), (0.5, 0.5, 0.0), (1e-40, 0.0, 0.0), (3e38, 1.0, 0.0)]
+    pool += [tuple(r.choice([0.0, 1.0, 2.0, 0.1, -1.0, 1e-30]) for _ in range(3)) for _ in range(3)]
+    tris = [[r.choice(pool) for _ in range(3)] for _ in range(r.randrange(0, 10))]
+    if r.random() < 0.3:   # a closed tetrahedron, sometimes with a face flipped or missing
+        a, b, c, d = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
+        tet = [[a, c, b], [a, b, d], [b, c, d], [a, d, c]]
+        if r.random() < 0.2: tet[0] = tet[0][::-1]
+        tris += tet[: r.choice([4, 4, 3])]
+    if r.random() < 0.5:
+        head = r.choice([b"", b"solid x", b"meshcheck", "ソ".encode()]).ljust(80, b" ")[:80]
+        out = head + struct.pack("<I", len(tris))
+        for t in tris:
+            out += struct.pack("<3f", 0, 0, 1)
+            for p in t:
+                q = p
+                if r.random() < 0.02: q = (float("nan"), 0, 0)
+                if r.random() < 0.02: q = (0, float("inf"), 0)
+                out += struct.pack("<3f", *q)
+            out += b"\0\0"
+        if r.random() < 0.05: out += b"\0"          # wrong size: not binary
+        if r.random() < 0.03: out = out[:-1]
+        return out
+    bad = r.random() < 0.3        # inject syntax errors into this file
+    rare = lambda q: bad and r.random() < q
+    sp = lambda: r.choice([" ", " ", "  ", "\t", " \r"])
+    kw = lambda w: r.choice([w, w, w.upper(), w.capitalize()])
+    def num(c):
+        if rare(0.03): return r.choice(["nan", "1e400", "abc", "", "1.", ".5", "+1", "-0"])
+        return r.choice([repr(c), "%.9g" % c, "%e" % c])
+    lines = []
+    for si in range(r.choice([1, 1, 1, 2])):
+        lines.append(kw("solid") + r.choice(["", " part", " two words", " ソリッド"]))
+        for t in tris:
+            normal = r.choice(["0 0 1", "nan nan nan", "1 2 3"] + (["0 0"] if bad else []))
+            lines.append(sp() + kw("facet") + sp() + kw("normal") + sp() + normal)
+            lines.append(sp() + kw("outer") + sp() + kw("loop"))
+            pts = t + ([t[0]] if rare(0.05) else [])
+            if rare(0.05): pts = pts[:2]
+            for p in pts:
+                cs = [num(c) for c in p]
+                if rare(0.03):
+                    lines.append(sp() + kw("vertex") + sp() + " ".join(cs[:2])); lines.append(cs[2])
+                else:
+                    lines.append(sp() + kw("vertex") + sp() + sp().join(cs))
+            lines.append(sp() + kw("endloop"))
+            if not rare(0.05): lines.append(sp() + kw("endfacet"))
+        if r.random() > 0.1: lines.append(kw("endsolid") + r.choice(["", " part", " x y"]))
+    if rare(0.1): lines.insert(r.randrange(len(lines) + 1), r.choice(["junk", "facet", "solid"]))
+    text = r.choice(["\n", "\r\n"]).join(lines) + r.choice(["", "\n"])
+    if r.random() < 0.03: text = "\ufeff" + text
+    data = text.encode()
+    if rare(0.05): data = data.replace(b"o", b"\xff", 1)
+    return data
+
 def run(exe, path, json_mode=True):
     p = subprocess.run([exe] + (["--json"] if json_mode else []) + [path], capture_output=True, text=True)
     return p.returncode, (json.loads(p.stdout) if json_mode else p.stdout + p.stderr)
@@ -217,12 +316,16 @@ def main():
     os.makedirs(d, exist_ok=True)
     paths = []
     for i in range(n):
-        tet = r.random() < 0.3
-        path = os.path.join(d, f"case{i:05d}." + ("msh" if tet else "obj"))
-        with open(path, "w", encoding="utf-8", newline="") as f:
-            f.write(msh(r) if tet else obj(r))
+        kind = r.choices(["obj", "fans", "shells", "stl", "msh"], [40, 10, 10, 18, 22])[0]
+        path = os.path.join(d, f"case{i:05d}." + ("obj" if kind in ("fans", "shells") else kind))
+        if kind == "stl":
+            with open(path, "wb") as f:
+                f.write(stl(r))
+        else:
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write({"obj": obj, "fans": fans, "shells": shells, "msh": msh}[kind](r))
         paths.append(path)
-    paths += [os.path.join(ROOT, "tests", f) for f in sorted(os.listdir(os.path.join(ROOT, "tests"))) if f.endswith((".obj", ".msh"))]
+    paths += [os.path.join(ROOT, "tests", f) for f in sorted(os.listdir(os.path.join(ROOT, "tests"))) if f.endswith((".obj", ".msh", ".stl"))]
     def compare(path):
         out = []
         for mode in (True, False):
@@ -236,9 +339,18 @@ def main():
     for p in paths:
         c, o = run(RUST, p)
         stats[c] = stats.get(c, 0) + 1
-        if c != 2 and p.endswith(".obj"):
+        if c != 2 and p.endswith((".obj", ".stl")):
             k = "self-intersecting" if o["checks"]["self_intersection"]["pairs"] else "none"
             si[k] = si.get(k, 0) + 1
+            if o["checks"]["pinched_vertices"]["vertices"]:
+                si["pinched"] = si.get("pinched", 0) + 1
+            if o["checks"]["watertight"]["ok"]:
+                w = {1: "closed outward", 0: "closed flat", -1: "closed inside-out"}[o["checks"]["outward"]["volume_sign"]]
+                si[w] = si.get(w, 0) + 1
+            if p.endswith(".stl"):
+                si["stl ok" if c == 0 else "stl NG"] = si.get("stl ok" if c == 0 else "stl NG", 0) + 1
+        elif p.endswith(".stl"):
+            si["stl error"] = si.get("stl error", 0) + 1
         elif p.endswith(".msh"):
             k = "msh error" if c == 2 else "msh ok" if c == 0 else "msh NG"
             si[k] = si.get(k, 0) + 1
@@ -246,7 +358,7 @@ def main():
         print("MISMATCH", path, "json" if mode else "text")
         print("  lean:", json.dumps(a)[:600])
         print("  rust:", json.dumps(b)[:600])
-    print(f"{len(paths)} files, exit codes {dict(sorted(stats.items()))}, check 6 {si}, {len(bad)} mismatches")
+    print(f"{len(paths)} files, exit codes {dict(sorted(stats.items()))}, kinds {si}, {len(bad)} mismatches")
     sys.exit(1 if bad else 0)
 
 if __name__ == "__main__":

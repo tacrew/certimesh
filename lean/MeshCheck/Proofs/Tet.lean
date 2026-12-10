@@ -272,7 +272,8 @@ theorem tetCheck_correct : (tetCheck m).Correct m := by
     rw [Conforming, TetReport.check3, isEmpty_iff' h_nc]
   have v4 : (tetCheck m).check4 = true ↔ m.OrientationConsistent := by
     rw [OrientationConsistent, TetReport.check4, isEmpty_iff' h_mis]
-  have v5 : (tetCheck m).check5 = true ↔ m.surface.Watertight ∧ m.surface.NoSelfIntersection := by
+  have v5 : (tetCheck m).check5 = true ↔ m.surface.Watertight ∧ m.surface.NoSelfIntersection ∧
+      m.surface.NoPinchedVertices ∧ m.surface.Outward := by
     rw [TetReport.check5, h_surf]; exact check_ok_iff _
   have vok : (tetCheck m).ok = true ↔ m.Valid := by
     rw [TetReport.ok, Valid]

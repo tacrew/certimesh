@@ -19,6 +19,9 @@ typedef struct mc_report mc_report;
 /* Check an OBJ file (path in UTF-8). */
 mc_report *mc_check_obj_file(const char *path);
 
+/* Check an STL file, binary or ASCII (path in UTF-8). */
+mc_report *mc_check_stl_file(const char *path);
+
 /* Check OBJ text of `len` bytes (UTF-8, need not be NUL-terminated). */
 mc_report *mc_check_obj_text(const char *text, size_t len);
 
@@ -31,7 +34,7 @@ mc_report *mc_check_mesh(const double *xyz, size_t nverts, const uint64_t *faces
 /* 1 = OK, 0 = NG, -1 = the input could not be read (see mc_report_error). */
 int mc_report_ok(const mc_report *r);
 
-/* Verdict of check 1..6 (1 = OK, 0 = NG), -1 on error or a bad number. */
+/* Verdict of check 1..8 (1 = OK, 0 = NG), -1 on error or a bad number. */
 int mc_report_check(const mc_report *r, int check);
 
 /* The error message, or NULL if the input was read. */

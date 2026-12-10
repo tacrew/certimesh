@@ -4,12 +4,13 @@
 //! import meshcheck
 //! r = meshcheck.check(vertices, faces, base=0)   # sequences of (x, y, z) and (a, b, c)
 //! r = meshcheck.check_obj("model.obj")
+//! r = meshcheck.check_stl("model.stl")
 //! r["ok"], r["checks"]["degenerate"]["faces"]
 //! ```
 //! The result is the dict of `meshcheck --json`. With `base=0`, vertex and face numbers in the
 //! result are 0-based too; otherwise they are 1-based as in OBJ.
 
-use meshcheck_core::{Index, Mesh, check as check_mesh, parse_obj};
+use meshcheck_core::{Index, Mesh, check as check_mesh, parse_obj, parse_stl};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyAny;
@@ -50,6 +51,7 @@ fn rebase(v: &mut Value, by: u64) {
             shift(d);
         }
     }
+    shift(&mut c["pinched_vertices"]["vertices"]);
     shift(&mut v["warnings"]["isolated_vertices"]);
 }
 
@@ -111,10 +113,21 @@ fn check_obj(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
     to_py(py, &report.to_json(path))
 }
 
+/// Check an STL file (binary or ASCII). Raises ValueError if it cannot be read. Numbers are
+/// 1-based; vertices are the distinct corner positions, numbered by first appearance.
+#[pyfunction]
+fn check_stl(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
+    let bytes = std::fs::read(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let mesh = parse_stl(&bytes).map_err(PyValueError::new_err)?;
+    let report = py.detach(|| check_mesh(&mesh));
+    to_py(py, &report.to_json(path))
+}
+
 #[pymodule]
 #[pyo3(name = "meshcheck")]
 fn meshcheck(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(check, m)?)?;
     m.add_function(wrap_pyfunction!(check_obj, m)?)?;
+    m.add_function(wrap_pyfunction!(check_stl, m)?)?;
     Ok(())
 }

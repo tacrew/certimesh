@@ -1,8 +1,10 @@
 {
- "_comment": "Hand-written expectations. 'exit': 0 OK, 1 NG, 2 input error. 'checks': verdicts [indices, degenerate, edges, orientation, watertight, self_intersection]. Other keys are JSON paths compared exactly.",
+ "_comment": "Hand-written expectations. 'exit': 0 OK, 1 NG, 2 input error. 'checks': verdicts [indices, degenerate, edges, orientation, watertight, self_intersection, pinched_vertices, outward] (for .msh: [indices, volume, faces, orientation, boundary]). Other keys are JSON paths compared exactly.",
  "cube": {
   "exit": 0,
   "checks": [
+   true,
+   true,
    true,
    true,
    true,
@@ -21,12 +23,16 @@
    true,
    true,
    true,
+   true,
+   true,
    true
   ]
  },
  "icosphere": {
   "exit": 0,
   "checks": [
+   true,
+   true,
    true,
    true,
    true,
@@ -45,6 +51,8 @@
    false,
    true,
    false,
+   true,
+   true,
    true
   ],
   "checks.edges.boundary": [
@@ -86,6 +94,8 @@
    true,
    false,
    false,
+   true,
+   true,
    true
   ],
   "checks.orientation.edges": [
@@ -129,7 +139,9 @@
    false,
    false,
    false,
-   true
+   true,
+   true,
+   false
   ],
   "checks.edges.non_manifold": [
    {
@@ -212,7 +224,8 @@
     ]
    }
   ],
-  "checks.self_intersection.pairs": []
+  "checks.self_intersection.pairs": [],
+  "checks.outward.volume_sign": 0
  },
  "degenerate": {
   "exit": 1,
@@ -222,6 +235,8 @@
    true,
    true,
    false,
+   false,
+   true,
    false
   ],
   "checks.degenerate.faces": [
@@ -236,11 +251,14 @@
     3,
     4
    ]
-  ]
+  ],
+  "checks.outward.volume_sign": 0
  },
  "near_degenerate_float_zero": {
   "exit": 0,
   "checks": [
+   true,
+   true,
    true,
    true,
    true,
@@ -259,6 +277,8 @@
    true,
    true,
    false,
+   false,
+   true,
    false
   ],
   "checks.degenerate.faces": [
@@ -273,7 +293,8 @@
     3,
     4
    ]
-  ]
+  ],
+  "checks.outward.volume_sign": 0
  },
  "bad_indices": {
   "exit": 1,
@@ -283,6 +304,8 @@
    false,
    true,
    false,
+   true,
+   true,
    true
   ],
   "checks.indices.out_of_range_faces": [
@@ -339,6 +362,8 @@
    true,
    true,
    true,
+   true,
+   true,
    true
   ],
   "warnings.isolated_vertices": [
@@ -346,37 +371,45 @@
   ]
  },
  "no_faces": {
-  "exit": 0,
+  "exit": 1,
   "checks": [
    true,
    true,
    true,
    true,
    true,
-   true
+   true,
+   true,
+   false
   ],
   "warnings.no_faces": true,
   "warnings.isolated_vertices": [
    1,
    2,
    3
-  ]
+  ],
+  "checks.outward.volume_sign": 0
  },
  "double_sided": {
-  "exit": 0,
+  "exit": 1,
   "checks": [
    true,
    true,
    true,
    true,
    true,
-   true
+   true,
+   true,
+   false
   ],
-  "checks.self_intersection.pairs": []
+  "checks.self_intersection.pairs": [],
+  "checks.outward.volume_sign": 0
  },
  "obj_syntax": {
   "exit": 0,
   "checks": [
+   true,
+   true,
    true,
    true,
    true,
@@ -395,6 +428,8 @@
    true,
    true,
    true,
+   true,
+   true,
    true
   ],
   "vertices": 4
@@ -402,6 +437,8 @@
  "si_apart": {
   "exit": 0,
   "checks": [
+   true,
+   true,
    true,
    true,
    true,
@@ -419,7 +456,9 @@
    true,
    true,
    true,
-   false
+   false,
+   true,
+   true
   ],
   "checks.self_intersection.pairs": [
    [
@@ -468,7 +507,9 @@
    true,
    true,
    true,
-   false
+   false,
+   true,
+   true
   ]
  },
  "si_fold": {
@@ -479,6 +520,8 @@
    false,
    true,
    false,
+   false,
+   true,
    false
   ],
   "checks.self_intersection.pairs": [
@@ -486,7 +529,8 @@
     1,
     2
    ]
-  ]
+  ],
+  "checks.outward.volume_sign": 0
  },
  "si_bowtie": {
   "exit": 1,
@@ -496,6 +540,8 @@
    false,
    true,
    false,
+   false,
+   false,
    false
   ],
   "checks.self_intersection.pairs": [
@@ -503,7 +549,11 @@
     1,
     2
    ]
-  ]
+  ],
+  "checks.pinched_vertices.vertices": [
+   1
+  ],
+  "checks.outward.volume_sign": 0
  },
  "si_vertex_only": {
   "exit": 1,
@@ -513,9 +563,15 @@
    false,
    true,
    false,
-   true
+   true,
+   false,
+   false
   ],
-  "checks.self_intersection.pairs": []
+  "checks.self_intersection.pairs": [],
+  "checks.pinched_vertices.vertices": [
+   1
+  ],
+  "checks.outward.volume_sign": 0
  },
  "si_near_miss": {
   "exit": 1,
@@ -525,9 +581,12 @@
    false,
    true,
    false,
-   true
+   true,
+   true,
+   false
   ],
-  "checks.self_intersection.pairs": []
+  "checks.self_intersection.pairs": [],
+  "checks.outward.volume_sign": -1
  },
  "si_touch": {
   "exit": 1,
@@ -537,6 +596,8 @@
    false,
    true,
    false,
+   false,
+   true,
    false
   ],
   "checks.self_intersection.pairs": [
@@ -544,7 +605,8 @@
     1,
     2
    ]
-  ]
+  ],
+  "checks.outward.volume_sign": -1
  },
  "si_cube_dent": {
   "exit": 1,
@@ -554,7 +616,9 @@
    true,
    true,
    true,
-   false
+   false,
+   true,
+   true
   ]
  },
  "quad": {
@@ -805,5 +869,248 @@
  },
  "tet_unclosed.msh": {
   "exit": 2
+ },
+ "pinch_two_cubes": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   false,
+   true
+  ],
+  "checks.pinched_vertices.vertices": [
+   7
+  ]
+ },
+ "pinch_cone_ok": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ]
+ },
+ "pinch_hourglass": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   false,
+   true
+  ],
+  "checks.pinched_vertices.vertices": [
+   1
+  ]
+ },
+ "tet_vertex_touch.msh": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   false
+  ],
+  "checks.boundary.pinched_nodes": [
+   4
+  ]
+ },
+ "stl_cube_binary.stl": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "stl_cube_solid_header.stl": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "stl_cube_ascii.stl": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "stl_cube_upper_nan_normals.stl": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "stl_cube_two_solids.stl": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "stl_cube_tenth.stl": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "stl_cube_hole.stl": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   false,
+   true,
+   false,
+   true,
+   true,
+   true
+  ],
+  "faces": 11
+ },
+ "stl_cube_flipped.stl": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   false,
+   false,
+   true,
+   true,
+   true
+  ]
+ },
+ "stl_two_cubes_overlap.stl": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   false,
+   true,
+   true
+  ],
+  "vertices": 16
+ },
+ "stl_two_cubes_corner.stl": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   false,
+   true
+  ],
+  "vertices": 15,
+  "checks.pinched_vertices.vertices": [
+   7
+  ]
+ },
+ "stl_nan.stl": {
+  "exit": 2
+ },
+ "stl_four_vertices.stl": {
+  "exit": 2
+ },
+ "stl_not_stl.stl": {
+  "exit": 2
+ },
+ "cube_inside_out": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   false
+  ],
+  "checks.outward.volume_sign": -1
+ },
+ "cube_far_inside_out": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   false
+  ],
+  "checks.outward.volume_sign": -1
  }
 }

@@ -1,0 +1,86 @@
+SOLID part0
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 0 0 0
+      VERTEX 1.0 1.0 0
+      VERTEX 1.0 0 0
+    ENDLOOP
+  ENDFACET
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 0 0 0
+      VERTEX 0 1.0 0
+      VERTEX 1.0 1.0 0
+    ENDLOOP
+  ENDFACET
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 0 0 1.0
+      VERTEX 1.0 0 1.0
+      VERTEX 1.0 1.0 1.0
+    ENDLOOP
+  ENDFACET
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 0 0 1.0
+      VERTEX 1.0 1.0 1.0
+      VERTEX 0 1.0 1.0
+    ENDLOOP
+  ENDFACET
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 0 0 0
+      VERTEX 1.0 0 0
+      VERTEX 1.0 0 1.0
+    ENDLOOP
+  ENDFACET
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 0 0 0
+      VERTEX 1.0 0 1.0
+      VERTEX 0 0 1.0
+    ENDLOOP
+  ENDFACET
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 0 1.0 0
+      VERTEX 0 1.0 1.0
+      VERTEX 1.0 1.0 1.0
+    ENDLOOP
+  ENDFACET
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 0 1.0 0
+      VERTEX 1.0 1.0 1.0
+      VERTEX 1.0 1.0 0
+    ENDLOOP
+  ENDFACET
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 0 0 0
+      VERTEX 0 0 1.0
+      VERTEX 0 1.0 1.0
+    ENDLOOP
+  ENDFACET
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 0 0 0
+      VERTEX 0 1.0 1.0
+      VERTEX 0 1.0 0
+    ENDLOOP
+  ENDFACET
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 1.0 0 0
+      VERTEX 1.0 1.0 0
+      VERTEX 1.0 1.0 1.0
+    ENDLOOP
+  ENDFACET
+  FACET NORMAL nan nan nan
+    OUTER LOOP
+      VERTEX 1.0 0 0
+      VERTEX 1.0 1.0 1.0
+      VERTEX 1.0 0 1.0
+    ENDLOOP
+  ENDFACET
+ENDSOLID part0

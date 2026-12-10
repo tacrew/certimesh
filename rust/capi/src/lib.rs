@@ -1,6 +1,6 @@
 //! C ABI over meshcheck-core. See `include/meshcheck.h`.
 
-use meshcheck_core::{Index, Mesh, Report, check, parse_obj};
+use meshcheck_core::{Index, Mesh, Report, check, parse_obj, parse_stl};
 use std::ffi::{CStr, CString, c_char, c_int};
 
 pub struct McReport {
@@ -47,6 +47,20 @@ pub unsafe extern "C" fn mc_check_obj_file(path: *const c_char) -> *mut McReport
         .map_err(|e| e.to_string())
         .and_then(|b| String::from_utf8(b).map_err(|e| e.to_string()));
     finish(&path, text.and_then(|t| parse_obj(&t)))
+}
+
+/// # Safety
+/// `path` must be a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mc_check_stl_file(path: *const c_char) -> *mut McReport {
+    if path.is_null() {
+        return finish("", Err("null path".into()));
+    }
+    let path = unsafe { CStr::from_ptr(path) }
+        .to_string_lossy()
+        .into_owned();
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string());
+    finish(&path, bytes.and_then(|b| parse_stl(&b)))
 }
 
 /// # Safety
@@ -141,6 +155,8 @@ pub unsafe extern "C" fn mc_report_check(r: *const McReport, check: c_int) -> c_
         4 => rep.check4() as c_int,
         5 => rep.check5() as c_int,
         6 => rep.check6() as c_int,
+        7 => rep.check7() as c_int,
+        8 => rep.check8() as c_int,
         _ => -1,
     }
 }

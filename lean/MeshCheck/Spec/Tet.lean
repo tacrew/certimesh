@@ -14,7 +14,8 @@ A tetrahedral mesh is valid when
 * T3: no triangle is a face of three or more tets (faces are shared by at most two);
 * T4: no oriented face occurs twice: two tets on a common face lie on opposite sides of it;
 * T5: the boundary surface (faces of exactly one tet, oriented outward) passes all surface
-  checks 1–6: closed, consistently oriented, free of self-intersections.
+  checks 1–8: closed, consistently oriented, free of self-intersections and pinched vertices,
+  enclosing a positive volume.
 
 T2–T5 look only at tets that pass T1.
 -/
@@ -116,7 +117,8 @@ noncomputable def surface : Mesh := ⟨m.vertices, m.boundary⟩
 
 def Valid : Prop :=
   m.IndicesValid ∧ m.PositiveVolumes ∧ m.Conforming ∧ m.OrientationConsistent ∧
-    m.surface.Watertight ∧ m.surface.NoSelfIntersection
+    m.surface.Watertight ∧ m.surface.NoSelfIntersection ∧ m.surface.NoPinchedVertices ∧
+    m.surface.Outward
 
 /-- Warning: vertices in no tet. -/
 def isolatedVertices : Set ℕ := {i | m.InRange i ∧ ∀ t ∈ m.tets, i ∉ t.corners}
@@ -154,7 +156,9 @@ def Correct (m : TetMesh) : Prop :=
   (r.check2 = true ↔ m.PositiveVolumes) ∧
   (r.check3 = true ↔ m.Conforming) ∧
   (r.check4 = true ↔ m.OrientationConsistent) ∧
-  (r.check5 = true ↔ m.surface.Watertight ∧ m.surface.NoSelfIntersection) ∧
+  (r.check5 = true ↔
+    m.surface.Watertight ∧ m.surface.NoSelfIntersection ∧ m.surface.NoPinchedVertices ∧
+      m.surface.Outward) ∧
   (r.ok = true ↔ m.Valid) ∧
   ListsExactly r.outOfRange m.outOfRangeTets ∧
   ListsExactly r.repeatedIndex m.repeatedIndexTets ∧

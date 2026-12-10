@@ -1,7 +1,7 @@
-//! The six checks and the warnings, with the same results and order as `check` in
+//! The seven checks and the warnings, with the same results and order as `check` in
 //! `lean/MeshCheck/Check/Checker.lean`.
 
-use crate::exact::cross_is_zero;
+use crate::exact::{cross_is_zero, volume_sign};
 use crate::intersect::{Tri, self_intersections};
 use crate::parse::{Index, Mesh};
 use serde_json::{Value, json};
@@ -28,6 +28,10 @@ pub struct Report {
     pub misoriented: Vec<EdgeFaces>,
     /// Pairs `(k₁, k₂)`, `k₁ < k₂`, of proper faces that meet outside their shared part.
     pub self_intersections: Vec<(usize, usize)>,
+    /// Vertices whose faces form two or more fans, in increasing order.
+    pub pinched: Vec<usize>,
+    /// Sign of six times the enclosed volume (check 8): 1, 0 or -1.
+    pub volume_sign: i32,
     pub isolated: Vec<usize>,
 }
 
@@ -50,8 +54,14 @@ impl Report {
     pub fn check6(&self) -> bool {
         self.self_intersections.is_empty()
     }
+    pub fn check7(&self) -> bool {
+        self.pinched.is_empty()
+    }
+    pub fn check8(&self) -> bool {
+        self.volume_sign == 1
+    }
     pub fn ok(&self) -> bool {
-        self.check5() && self.check6()
+        self.check5() && self.check6() && self.check7() && self.check8()
     }
 
     /// The same JSON as `meshcheck --json` (Lean), given the file name.
@@ -76,6 +86,8 @@ impl Report {
                 "watertight": {"ok": self.check5()},
                 "self_intersection": {"ok": self.check6(), "pairs": self.self_intersections
                     .iter().map(|&(a, b)| json!([a, b])).collect::<Vec<_>>()},
+                "pinched_vertices": {"ok": self.check7(), "vertices": self.pinched},
+                "outward": {"ok": self.check8(), "volume_sign": self.volume_sign},
             },
             "warnings": {"isolated_vertices": self.isolated, "no_faces": self.faces == 0},
         })
@@ -99,6 +111,53 @@ fn group(
         })
         .collect();
     out.sort_unstable_by_key(|x| x.edge);
+    out
+}
+
+/// Check 7: vertices around which the faces fall into two or more fans. Faces of a vertex
+/// `v` are joined when they share another corner `w` (so the side `v`-`w`); the fan is one
+/// piece when the other corners, linked by each face's two, form one connected graph.
+fn pinched(n: usize, valid: &[(usize, [usize; 3])]) -> Vec<usize> {
+    let mut fans: Vec<Vec<(usize, usize)>> = vec![Vec::new(); n + 1];
+    for (_, [a, b, c]) in valid {
+        fans[*a].push((*b, *c));
+        fans[*b].push((*c, *a));
+        fans[*c].push((*a, *b));
+    }
+    let mut out = Vec::new();
+    let mut local: HashMap<usize, usize> = HashMap::new();
+    let mut parent: Vec<usize> = Vec::new();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    for (v, fan) in fans.iter().enumerate() {
+        if fan.len() < 2 {
+            continue;
+        }
+        local.clear();
+        parent.clear();
+        let mut id = |w: usize, parent: &mut Vec<usize>| {
+            *local.entry(w).or_insert_with(|| {
+                parent.push(parent.len());
+                parent.len() - 1
+            })
+        };
+        for &(w1, w2) in fan {
+            let (i, j) = (id(w1, &mut parent), id(w2, &mut parent));
+            let (ri, rj) = (root(&mut parent, i), root(&mut parent, j));
+            if ri != rj {
+                parent[ri] = rj;
+            }
+        }
+        let pieces = (0..parent.len()).filter(|&i| root(&mut parent, i) == i).count();
+        if pieces >= 2 {
+            out.push(v);
+        }
+    }
     out
 }
 
@@ -151,6 +210,19 @@ pub fn check(m: &Mesh) -> Report {
         |c| c >= 2,
     );
     r.self_intersections = self_intersections(&proper);
+    r.pinched = pinched(n, &valid);
+    let tris: Vec<[[f64; 3]; 3]> = m
+        .faces
+        .iter()
+        .filter_map(|f| {
+            let pos = f.clone().map(|x| x.position(n));
+            match pos {
+                [Some(a), Some(b), Some(c)] => Some([m.vertices[a], m.vertices[b], m.vertices[c]]),
+                _ => None,
+            }
+        })
+        .collect();
+    r.volume_sign = volume_sign(&tris);
     let used: HashSet<&Index> = m.faces.iter().flatten().collect();
     r.isolated = (1..=n)
         .filter(|&i| !used.contains(&Index::N(i as u128)))

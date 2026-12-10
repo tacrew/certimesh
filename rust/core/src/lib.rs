@@ -1,4 +1,4 @@
-//! Fast implementation of the meshcheck checks (1–6).
+//! Fast implementation of the meshcheck checks (1–7).
 //!
 //! The specification and the proved reference implementation are in `lean/`. This crate must
 //! give exactly the same answers; `scripts/difftest.py` compares the two on many inputs.
@@ -10,9 +10,11 @@ pub mod exact;
 pub mod intersect;
 pub mod msh;
 pub mod parse;
+pub mod stl;
 pub mod tet;
 
 pub use check::{Report, check};
 pub use msh::{Msh, parse_msh};
 pub use parse::{Index, Mesh, parse_obj};
+pub use stl::parse_stl;
 pub use tet::{TetReport, tet_check};

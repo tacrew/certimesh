@@ -1,9 +1,12 @@
 import MeshCheck.Spec.Mesh
 import MeshCheck.Spec.Checks
 import MeshCheck.Spec.Intersect
+import MeshCheck.Spec.Vertex
+import MeshCheck.Spec.Volume
 import MeshCheck.Spec.Report
 import MeshCheck.Check.Check
 import MeshCheck.Parse.Obj
+import MeshCheck.Parse.Stl
 import MeshCheck.Proofs.Main
 import MeshCheck.Spec.Tet
 import MeshCheck.Check.Tet

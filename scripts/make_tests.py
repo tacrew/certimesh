@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write the test meshes in tests/. Expected results are hand-written in tests/expected.json."""
-import math, os, sys
+import math, os, struct, sys
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests")
 
@@ -62,6 +62,56 @@ def torus(nu, nv, R=3.0, r=1.0):
             f += [(a, b, c), (a, c, d)]
     return v, f
 
+def facets(verts, faces):
+    return [tuple(verts[i - 1] for i in f) for f in faces]
+
+def stl_binary(name, tris, header=b"meshcheck test", nan=False):
+    with open(os.path.join(OUT, name + ".stl"), "wb") as f:
+        f.write(header.ljust(80, b" ")[:80] + struct.pack("<I", len(tris)))
+        for k, t in enumerate(tris):
+            f.write(struct.pack("<3f", 0, 0, 0))
+            for p in t:
+                q = [float("nan")] * 3 if nan and k == len(tris) - 1 else p
+                f.write(struct.pack("<3f", *q))
+            f.write(b"\0\0")
+
+def stl_ascii(name, tris, upper=False, normal="0 0 0", solids=1, endsolid=True):
+    k = (lambda w: w.upper()) if upper else (lambda w: w)
+    out, per = [], (len(tris) + solids - 1) // solids
+    for s in range(solids):
+        out.append(k("solid") + f" part{s}")
+        for t in tris[s * per:(s + 1) * per]:
+            out += [f"  {k('facet normal')} {normal}", f"    {k('outer loop')}"]
+            out += [f"      {k('vertex')} " + " ".join(num(c) for c in p) for p in t]
+            out += [f"    {k('endloop')}", f"  {k('endfacet')}"]
+        if endsolid or s < solids - 1:
+            out.append(k("endsolid") + f" part{s}")
+    with open(os.path.join(OUT, name + ".stl"), "w") as f:
+        f.write("\n".join(out) + "\n")
+
+def stl_tests():
+    cube = facets(CUBE_V, CUBE_F)
+    stl_binary("stl_cube_binary", cube)
+    stl_binary("stl_cube_solid_header", cube, header=b"solid but binary")
+    stl_ascii("stl_cube_ascii", cube)
+    stl_ascii("stl_cube_upper_nan_normals", cube, upper=True, normal="nan nan nan")
+    stl_ascii("stl_cube_two_solids", cube, solids=2, endsolid=False)
+    stl_binary("stl_cube_hole", cube[:-1])
+    flipped = list(cube); flipped[3] = (flipped[3][0], flipped[3][2], flipped[3][1])
+    stl_ascii("stl_cube_flipped", flipped)
+    # cube corners as float32: 0.1 is not exact, so welding must use the float32 values
+    stl_binary("stl_cube_tenth", [tuple(tuple(c * 0.1 for c in p) for p in t) for t in cube])
+    shift = lambda d: [tuple(tuple(c + e for c, e in zip(p, d)) for p in t) for t in cube]
+    stl_binary("stl_two_cubes_overlap", cube + shift((0.5, 0.25, 0.25)))
+    # two cubes sharing one corner: welded into one vertex, a pinched (non-manifold) vertex
+    stl_binary("stl_two_cubes_corner", cube + shift((1, 1, 1)))
+    stl_binary("stl_nan", cube, nan=True)
+    with open(os.path.join(OUT, "stl_four_vertices.stl"), "w") as f:
+        f.write("solid x\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\n"
+                "vertex 1 1 0\nendloop\nendfacet\nendsolid x\n")
+    with open(os.path.join(OUT, "stl_not_stl.stl"), "w") as f:
+        f.write("hello\n")
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     write("cube", CUBE_V, CUBE_F, "unit cube, 12 triangles, closed and consistently oriented")
@@ -69,6 +119,11 @@ def main():
     sv, sf = icosphere(2)
     write("icosphere", sv, sf, "icosphere, 2 subdivisions, 320 triangles")
     write("cube_hole", CUBE_V, CUBE_F[:11], "cube with face 12 (2 7 6) removed")
+    write("cube_inside_out", CUBE_V, [(a, c, b) for a, b, c in CUBE_F],
+          "unit cube with every face reversed: closed and consistent, but inside out")
+    far = [tuple(c + 1e6 for c in p) for p in CUBE_V]
+    write("cube_far_inside_out", far, [(a, c, b) for a, b, c in CUBE_F],
+          "the inside-out cube moved to (1e6, 1e6, 1e6): the sign does not depend on the origin")
     flipped = list(CUBE_F); flipped[2] = (5, 7, 6)
     write("cube_flipped", CUBE_V, flipped, "cube with face 3 reversed: (5 6 7) -> (5 7 6)")
     write("nonmanifold", [(0,0,0),(1,0,0),(0,1,0),(0,-1,0),(0,0,1)],
@@ -94,6 +149,7 @@ def main():
     write("no_faces", [(0,0,0),(1,0,0),(0,1,0)], [], "three vertices, no faces")
     write("double_sided", [(0,0,0),(1,0,0),(0,1,0)], [(1,2,3),(1,3,2)],
           "one triangle twice, opposite ways: a closed zero-thickness sheet (QUESTIONS.md Q4)")
+    stl_tests()
     # --- check 6: self-intersection ---
     A = [(0,0,0),(1,0,0),(0,1,0),(0,0,1)]
     shift = lambda P, d: [tuple(a + b for a, b in zip(p, d)) for p in P]
@@ -114,6 +170,32 @@ def main():
           "a face whose lowest corner is 2^-60 above another face: no intersection")
     write("si_touch", [(0,0,0),(1,0,0),(0,1,0),(0.2,0.2,0),(0.3,0.2,1),(0.2,0.3,1)], [(1,2,3),(4,5,6)],
           "a face whose corner touches the inside of another face: intersection")
+    # --- check 7: pinched vertices ---
+    second = [tuple(c + 1 for c in p) for p in CUBE_V[1:]]   # its corner 1 is vertex 7
+    renum = lambda i: 7 if i == 1 else 7 + i
+    write("pinch_two_cubes", CUBE_V + second, CUBE_F + [tuple(renum(i) for i in f) for f in CUBE_F],
+          "two cubes meeting only at vertex 7 (1,1,1): closed, but pinched at 7")
+    n = 64
+    ring = [(math.cos(2 * math.pi * i / n), math.sin(2 * math.pi * i / n), 0) for i in range(n)]
+    cone = [(0, 0, 1), (0, 0, 0)] + ring
+    side = [(1, 3 + i, 3 + (i + 1) % n) for i in range(n)]
+    cap = [(2, 3 + (i + 1) % n, 3 + i) for i in range(n)]
+    order = side[::2] + cap[::-1] + side[1::2]
+    write("pinch_cone_ok", cone, order, "closed 64-sided double cone, faces listed out of order: apex and centre have 64 faces each, one fan")
+    hour = [(0, 0, 0)] + [(x, y, -1) for x, y, _ in ring[::16]] + [(x, y, 1) for x, y, _ in ring[::16]]
+    def outward(f, centre):
+        p, q, r_ = (hour[i - 1] for i in f)
+        u = [q[j] - p[j] for j in range(3)]; v = [r_[j] - p[j] for j in range(3)]
+        nrm = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]]
+        c = [(p[j] + q[j] + r_[j]) / 3 - centre[j] for j in range(3)]
+        return f if sum(nrm[j] * c[j] for j in range(3)) > 0 else (f[0], f[2], f[1])
+    hf = []
+    for base, z in ((2, -0.75), (6, 0.75)):
+        quad = [base + i for i in range(4)]
+        tris = [(1, quad[i], quad[(i + 1) % 4]) for i in range(4)]
+        tris += [(quad[0], quad[1], quad[2]), (quad[0], quad[2], quad[3])]
+        hf += [outward(f, (0, 0, z)) for f in tris]
+    write("pinch_hourglass", hour, hf, "two square pyramids sharing apex 1: closed, pinched at 1")
     dent = list(CUBE_V); dent[6] = (0.5, 0.5, -0.5)
     write("si_cube_dent", dent, CUBE_F, "cube with vertex 7 pushed through the bottom")
     with open(os.path.join(OUT, "obj_syntax.obj"), "w") as f:

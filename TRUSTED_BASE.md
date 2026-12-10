@@ -14,6 +14,14 @@
 読み方は QUESTIONS.md Q10〜Q14 のとおり。
 テスト：`tests/obj_syntax.obj`（`v/vt/vn` 形式、負の番号、コメント、無視する行）、`tests/quad.obj`。
 
+## 2a. STL パーサー（`lean/MeshCheck/Parse/Stl.lean`）
+
+バイナリ／ASCII STL から `Mesh` を作る部分。証明していない。読み方は QUESTIONS.md Q25。
+座標が完全に一致する角を1つの頂点にまとめる（溶接）のもこの部分。
+テスト：`tests/stl_*.stl`（バイナリ、`solid` で始まるバイナリ、ASCII、大文字、`nan` の法線、
+複数の `solid`、float32 で表せない 0.1、NaN、4頂点の面、STL でないファイル）。
+Rust 版との差分テストでも、ランダムな STL（壊れた書式、-0 と +0、非正規化数を含む）で一致を確認。
+
 ## 2b. MSH パーサー（`lean/MeshCheck/Parse/Msh.lean`）
 
 Gmsh MSH（ASCII 2.x / 4.1）から `TetMesh` と節点・要素のタグを作る部分。証明していない。

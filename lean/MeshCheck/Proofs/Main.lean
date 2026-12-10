@@ -1,4 +1,5 @@
 import MeshCheck.Proofs.Intersect
+import MeshCheck.Proofs.Fan
 import MeshCheck.Check.Check
 
 /-!
@@ -82,13 +83,23 @@ theorem check_correct : (check m).Correct m := by
     selfIntersections_spec m
   have v6 : (check m).check6 = true ↔ m.NoSelfIntersection := by
     rw [NoSelfIntersection, ← isEmpty_iff h_si, Report.check6]
-  have vok : (check m).ok = true ↔ m.Watertight ∧ m.NoSelfIntersection := by
-    rw [Report.ok, Bool.and_eq_true, v5, v6]
-  exact ⟨v1, v2, v3, v4, v5, v6, vok, h_oor, h_rep, h_deg, h_bnd, h_nm, h_mis, h_si,
-    isolated_spec m⟩
+  have h_pin : ListsExactly (check m).pinched m.pinchedVertices := pinched_spec m
+  have v7 : (check m).check7 = true ↔ m.NoPinchedVertices := by
+    rw [NoPinchedVertices, ← isEmpty_iff h_pin, Report.check7]
+  have h_vol : (check m).volumeSign = qsign m.volume6 := volumeSign_spec m
+  have v8 : (check m).check8 = true ↔ m.Outward := by
+    rw [Report.check8, h_vol, Mesh.Outward, qsign]
+    split_ifs with h1 h2 <;> simp_all
+  have vok : (check m).ok = true ↔
+      m.Watertight ∧ m.NoSelfIntersection ∧ m.NoPinchedVertices ∧ m.Outward := by
+    rw [Report.ok, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, v5, v6, v7, v8]
+    simp only [and_assoc]
+  exact ⟨v1, v2, v3, v4, v5, v6, v7, v8, vok, h_vol, h_oor, h_rep, h_deg, h_bnd, h_nm, h_mis,
+    h_si, h_pin, isolated_spec m⟩
 
 /-- Soundness and completeness of the overall verdict, spelled out. -/
-theorem check_ok_iff : (check m).ok = true ↔ m.Watertight ∧ m.NoSelfIntersection :=
-  (check_correct m).2.2.2.2.2.2.1
+theorem check_ok_iff : (check m).ok = true ↔
+    m.Watertight ∧ m.NoSelfIntersection ∧ m.NoPinchedVertices ∧ m.Outward :=
+  (check_correct m).2.2.2.2.2.2.2.2.1
 
 end MeshCheck.Check

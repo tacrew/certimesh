@@ -1,8 +1,8 @@
-//! `meshcheck-rs [--json] model.obj`: same output and exit codes as the Lean CLI.
+//! `meshcheck-rs [--json] model.obj|model.stl|model.msh`: same output and exit codes as the Lean CLI.
 
 use meshcheck_core::check::EdgeFaces;
 use meshcheck_core::tet::{Key, Names};
-use meshcheck_core::{Msh, Report, TetReport, check, parse_msh, parse_obj, tet_check};
+use meshcheck_core::{Msh, Report, TetReport, check, parse_msh, parse_obj, parse_stl, tet_check};
 use std::process::ExitCode;
 
 const LIMIT: usize = 20;
@@ -33,6 +33,20 @@ fn show_edge(x: &EdgeFaces) -> String {
 
 fn verdict(b: bool) -> &'static str {
     if b { "OK" } else { "NG" }
+}
+
+fn volume_note(sign: i32, closed: bool) -> String {
+    let what = if sign < 0 {
+        "inside out: the enclosed volume is negative (faces wound clockwise seen from outside)"
+    } else {
+        "encloses no volume (empty, flat or double-sided)"
+    };
+    let tail = if closed {
+        ""
+    } else {
+        "; the surface is not closed, so this is only indicative"
+    };
+    format!("       {what}{tail}\n")
 }
 
 fn report_text(path: &str, r: &Report) -> String {
@@ -88,6 +102,20 @@ fn report_text(path: &str, r: &Report) -> String {
             "       intersecting faces: {}\n",
             show_list(&r.self_intersections, |d| format!("{} and {}", d.0, d.1))
         );
+    }
+    out += &format!("[{}] 7. no pinched vertices\n", verdict(r.check7()));
+    if !r.pinched.is_empty() {
+        out += &format!(
+            "       vertices where the surface meets itself at a point: {}\n",
+            show_list(&r.pinched, num)
+        );
+    }
+    out += &format!(
+        "[{}] 8. faces point outward (positive enclosed volume)\n",
+        verdict(r.check8())
+    );
+    if !r.check8() {
+        out += &volume_note(r.volume_sign, r.check5());
     }
     if !r.isolated.is_empty() {
         out += &format!(
@@ -171,7 +199,7 @@ fn tet_report_text(path: &str, msh: &Msh, nm: &Names, r: &TetReport) -> String {
         out += &format!("       faces: {}\n", show_list(&r.misoriented, face_tets));
     }
     out += &format!(
-        "[{}] T5. boundary surface ({} faces) closed, consistent, no self-intersections\n",
+        "[{}] T5. boundary surface ({} faces) closed, consistent, outward, no self-intersections or pinched nodes\n",
         verdict(r.check5()),
         r.boundary.len()
     );
@@ -206,6 +234,15 @@ fn tet_report_text(path: &str, msh: &Msh, nm: &Names, r: &TetReport) -> String {
             ))
         );
     }
+    if !s.pinched.is_empty() {
+        out += &format!(
+            "       pinched nodes: {}\n",
+            show_list(&s.pinched, |&i| nm.node(i).to_string())
+        );
+    }
+    if !s.check8() {
+        out += &volume_note(s.volume_sign, s.check5());
+    }
     if !r.isolated.is_empty() {
         out += &format!(
             "warning: unused nodes: {}\n",
@@ -224,7 +261,7 @@ fn main() -> ExitCode {
     let json = args.iter().any(|a| a == "--json");
     let files: Vec<&String> = args.iter().filter(|a| *a != "--json").collect();
     let [path] = files[..] else {
-        eprintln!("usage: meshcheck-rs [--json] model.obj|model.msh");
+        eprintln!("usage: meshcheck-rs [--json] model.obj|model.stl|model.msh");
         return ExitCode::from(2);
     };
     let fail = |msg: String| {
@@ -235,14 +272,31 @@ fn main() -> ExitCode {
         }
         ExitCode::from(2)
     };
-    let text = match std::fs::read(path)
-        .map_err(|e| e.to_string())
-        .and_then(|b| String::from_utf8(b).map_err(|e| e.to_string()))
-    {
-        Ok(t) => t,
-        Err(e) => return fail(e),
+    let surface = |m: &meshcheck_core::Mesh| {
+        let r = check(m);
+        if json {
+            println!("{}", serde_json::to_string_pretty(&r.to_json(path)).unwrap());
+        } else {
+            print!("{}", report_text(path, &r));
+        }
+        ExitCode::from(if r.ok() { 0 } else { 1 })
     };
-    if path.ends_with(".msh") {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) => return fail(e.to_string()),
+    };
+    let ext = path.to_lowercase();
+    if ext.ends_with(".stl") {
+        return match parse_stl(&bytes) {
+            Err(e) => fail(e),
+            Ok(m) => surface(&m),
+        };
+    }
+    let text = match String::from_utf8(bytes) {
+        Ok(t) => t,
+        Err(e) => return fail(e.to_string()),
+    };
+    if ext.ends_with(".msh") {
         return match parse_msh(&text) {
             Err(e) => fail(e),
             Ok(msh) => {
@@ -265,17 +319,6 @@ fn main() -> ExitCode {
     }
     match parse_obj(&text) {
         Err(e) => fail(e),
-        Ok(m) => {
-            let r = check(&m);
-            if json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&r.to_json(path)).unwrap()
-                );
-            } else {
-                print!("{}", report_text(path, &r));
-            }
-            ExitCode::from(if r.ok() { 0 } else { 1 })
-        }
+        Ok(m) => surface(&m),
     }
 }

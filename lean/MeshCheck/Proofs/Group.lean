@@ -9,20 +9,20 @@ import MeshCheck.Check.Checker
 
 namespace MeshCheck.Check
 
-variable {κ : Type} [BEq κ] [LawfulBEq κ] [Hashable κ]
+variable {κ β : Type} [BEq κ] [LawfulBEq κ] [Hashable κ]
 
 /-- The numbers paired with `e` in `xs`, in order. -/
-def entries (xs : List (κ × ℕ)) (e : κ) : List ℕ :=
+def entries (xs : List (κ × β)) (e : κ) : List β :=
   (xs.filter (·.1 == e)).map Prod.snd
 
 omit [Hashable κ] in
-theorem mem_entries {xs : List (κ × ℕ)} {e : κ} {k : ℕ} : k ∈ entries xs e ↔ (e, k) ∈ xs := by
+theorem mem_entries {xs : List (κ × β)} {e : κ} {k : β} : k ∈ entries xs e ↔ (e, k) ∈ xs := by
   simp only [entries, List.mem_map, List.mem_filter, beq_iff_eq]
   constructor
   · rintro ⟨⟨e', k'⟩, ⟨h, rfl⟩, rfl⟩; exact h
   · intro h; exact ⟨(e, k), ⟨h, rfl⟩, rfl⟩
 
-theorem foldl_group_getElem? (xs : List (κ × ℕ)) (init : Std.HashMap κ (List ℕ)) (e : κ) :
+theorem foldl_group_getElem? (xs : List (κ × β)) (init : Std.HashMap κ (List β)) (e : κ) :
     (xs.foldl (fun g x => g.alter x.1 fun o => some (x.2 :: o.getD [])) init)[e]? =
       if entries xs e = [] then init[e]?
       else some ((entries xs e).reverse ++ init[e]?.getD []) := by
@@ -39,10 +39,11 @@ theorem foldl_group_getElem? (xs : List (κ × ℕ)) (init : Std.HashMap κ (Lis
     · have : (x.1 == e) = false := by simpa using hx
       simp only [entries, List.filter_cons, this, Bool.false_eq_true, ite_false]
 
-theorem group_getElem? (xs : List (κ × ℕ)) (e : κ) :
+theorem group_getElem? (xs : List (κ × β)) (e : κ) :
     (group xs)[e]? = if entries xs e = [] then none else some (entries xs e).reverse := by
   simp [group, foldl_group_getElem?]
 
+omit β in
 theorem mem_groups {xs : List (κ × ℕ)} {e : κ} {ks : List ℕ} :
     (e, ks) ∈ groups xs ↔ entries xs e ≠ [] ∧ ks = (entries xs e).reverse.mergeSort := by
   simp only [groups, List.mem_map, Prod.mk.injEq]
@@ -57,6 +58,7 @@ theorem mem_groups {xs : List (κ × ℕ)} {e : κ} {ks : List ℕ} :
     rw [Std.HashMap.mem_toList_iff_getElem?_eq_some, group_getElem?]
     simp [hne]
 
+omit β in
 theorem groups_keys_nodup (xs : List (κ × ℕ)) : ((groups xs).map Prod.fst).Nodup := by
   have h := (Std.HashMap.distinct_keys_toList (m := group xs))
   simp only [groups, List.map_map, Function.comp_def]
