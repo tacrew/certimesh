@@ -40,6 +40,21 @@ def test_self_intersection_zero_based():
     pairs = r["checks"]["self_intersection"]["pairs"]
     assert pairs and all(0 <= a < 4 <= b < 8 for a, b in pairs)
 
+def test_summary():
+    # the tetrahedron with face 0 reversed
+    faces = [TET[0][::-1]] + list(TET[1:])
+    r = meshcheck.check(V[:4], faces, summary=True)
+    s = r["summary"]
+    assert not s["ok"] and [p["kind"] for p in s["problems"]] == ["flipped_faces"], s
+    assert s["problems"][0]["faces"] == [1] and "(faces 1)" in s["problems"][0]["message"]
+    moved = [(x + 10, y, z) for x, y, z in V[:4]]
+    s = meshcheck.check(V[:4], faces, summary=True, summary_numbers=False,
+                        summary_vertices=moved)["summary"]
+    assert "(faces" not in s["problems"][0]["message"], s
+    assert s["mesh"]["bbox"][0][0] == 10
+    r = meshcheck.check_stl(os.path.join(ROOT, "tests", "stl_two_cubes_corner.stl"))
+    assert r["summary"]["problems"][0]["kind"] == "pinched_vertex"
+
 def test_errors():
     for bad in [lambda: meshcheck.check([(float("nan"), 0, 0)], []),
                 lambda: meshcheck.check(V, TET, base=2),

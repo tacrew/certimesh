@@ -4,17 +4,29 @@ The mesh is checked as Blender triangulates it (`loop_triangles`), with vertex c
 taken exactly (Blender stores float32; every float32 is a double, so nothing is rounded).
 Results name Blender's own elements: polygon, edge and vertex indices, all 0-based.
 
-Also usable from Python, e.g. through an MCP server that runs code in Blender:
+For language models that build models in Blender (through any MCP server or tool that runs
+Python in Blender), and for scripts:
 
-    from bl_ext.user_default.meshcheck import check_object
-    check_object(bpy.context.active_object)   # -> dict, see check_object
+    import meshcheck_blender as mc
+    print(mc.feedback())          # the active object: OK, or each problem and where it is
+    print(mc.feedback_all())      # every visible mesh object
+    mc.check_object(obj)          # the full result as a dict
+
+`meshcheck_blender` is this add-on, registered under that short name while it is enabled
+(its own module path depends on the repository it was installed from).
 """
+
+import sys
 
 import bpy
 
 from . import core
 
 check_object = core.check_object
+feedback = core.feedback
+feedback_all = core.feedback_all
+
+ALIAS = "meshcheck_blender"
 
 # Results per object name, for the panel and the select operators.
 _results: dict[str, dict] = {}
@@ -104,6 +116,7 @@ classes = (MESHCHECK_OT_check, MESHCHECK_OT_select, MESHCHECK_PT_panel)
 
 
 def register():
+    sys.modules[ALIAS] = sys.modules[__name__]
     for c in classes:
         bpy.utils.register_class(c)
     bpy.types.VIEW3D_MT_object.append(menu)
@@ -114,3 +127,5 @@ def unregister():
     for c in reversed(classes):
         bpy.utils.unregister_class(c)
     _results.clear()
+    if sys.modules.get(ALIAS) is sys.modules[__name__]:
+        del sys.modules[ALIAS]

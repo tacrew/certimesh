@@ -15,7 +15,9 @@ impl Welder {
         let key = p.map(|c| if c == 0.0 { 0u64 } else { c.to_bits() });
         let next = self.mesh.vertices.len() + 1;
         *self.index.entry(key).or_insert_with(|| {
-            self.mesh.vertices.push(p.map(|c| if c == 0.0 { 0.0 } else { c }));
+            self.mesh
+                .vertices
+                .push(p.map(|c| if c == 0.0 { 0.0 } else { c }));
             next
         })
     }
@@ -67,7 +69,11 @@ fn tokens(text: &str) -> Vec<(&str, usize)> {
 
 fn parse_ascii(text: &str) -> Result<Mesh, String> {
     let toks = tokens(text);
-    let kw = |i: usize| toks.get(i).map(|t| t.0.to_ascii_lowercase()).unwrap_or_default();
+    let kw = |i: usize| {
+        toks.get(i)
+            .map(|t| t.0.to_ascii_lowercase())
+            .unwrap_or_default()
+    };
     let expect = |i: usize, k: &str| match toks.get(i) {
         None => Err(format!("end of file: expected {k}")),
         Some((t, n)) => {

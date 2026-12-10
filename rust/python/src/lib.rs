@@ -10,7 +10,9 @@
 //! The result is the dict of `meshcheck --json`. With `base=0`, vertex and face numbers in the
 //! result are 0-based too; otherwise they are 1-based as in OBJ.
 
-use meshcheck_core::{Index, Mesh, check as check_mesh, parse_obj, parse_stl};
+use meshcheck_core::{
+    Index, Mesh, check as check_mesh, parse_obj, parse_stl, summarize, summarize_with,
+};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyAny;
@@ -61,15 +63,29 @@ fn to_py(py: Python<'_>, v: &Value) -> PyResult<Py<PyAny>> {
 }
 
 /// Check a mesh: `vertices` = sequence of (x, y, z) floats, `faces` = sequence of (a, b, c)
-/// vertex numbers counted from `base` (0 or 1).
+/// vertex numbers counted from `base` (0 or 1). With `summary`, the result also has "summary":
+/// the problems grouped and located (see `meshcheck-rs --summary`); its messages name vertex
+/// and face numbers (1-based) only with `summary_numbers`. `summary_vertices`, if given (one
+/// point per vertex), are the positions the summary speaks of (for example world coordinates);
+/// the checks themselves always use `vertices`.
 #[pyfunction]
-#[pyo3(signature = (vertices, faces, base = 0))]
+#[pyo3(signature = (vertices, faces, base = 0, summary = false, summary_numbers = true, summary_vertices = None))]
 fn check(
     py: Python<'_>,
     vertices: Vec<[f64; 3]>,
     faces: Vec<[i64; 3]>,
     base: i64,
+    summary: bool,
+    summary_numbers: bool,
+    summary_vertices: Option<Vec<[f64; 3]>>,
 ) -> PyResult<Py<PyAny>> {
+    if let Some(sv) = &summary_vertices
+        && (sv.len() != vertices.len() || sv.iter().flatten().any(|x| !x.is_finite()))
+    {
+        return Err(PyValueError::new_err(
+            "summary_vertices must have one finite point per vertex",
+        ));
+    }
     if base != 0 && base != 1 {
         return Err(PyValueError::new_err("base must be 0 or 1"));
     }
@@ -101,6 +117,18 @@ fn check(
     let report = py.detach(|| check_mesh(&mesh));
     let mut v = report.to_json("");
     rebase(&mut v, shift as u64);
+    if summary {
+        v["summary"] = py.detach(|| match summary_vertices {
+            None => summarize_with(&mesh, &report, summary_numbers),
+            Some(sv) => {
+                let placed = Mesh {
+                    vertices: sv,
+                    faces: mesh.faces.clone(),
+                };
+                summarize_with(&placed, &report, summary_numbers)
+            }
+        });
+    }
     to_py(py, &v)
 }
 
@@ -110,7 +138,9 @@ fn check_obj(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
     let text = std::fs::read_to_string(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
     let mesh = parse_obj(&text).map_err(PyValueError::new_err)?;
     let report = py.detach(|| check_mesh(&mesh));
-    to_py(py, &report.to_json(path))
+    let mut v = report.to_json(path);
+    v["summary"] = py.detach(|| summarize(&mesh, &report));
+    to_py(py, &v)
 }
 
 /// Check an STL file (binary or ASCII). Raises ValueError if it cannot be read. Numbers are
@@ -120,7 +150,9 @@ fn check_stl(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
     let bytes = std::fs::read(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
     let mesh = parse_stl(&bytes).map_err(PyValueError::new_err)?;
     let report = py.detach(|| check_mesh(&mesh));
-    to_py(py, &report.to_json(path))
+    let mut v = report.to_json(path);
+    v["summary"] = py.detach(|| summarize(&mesh, &report));
+    to_py(py, &v)
 }
 
 #[pymodule]

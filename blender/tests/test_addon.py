@@ -111,6 +111,27 @@ o = fresh("loose", loose)
 r = check_object(o)
 assert r["ok"] and counts(r) == {"isolated": 1}
 
+# feedback for language models: world coordinates, Blender indices, the short module name
+import meshcheck_blender as mcb
+o = bpy.data.objects["holed"]
+o.location = (10.0, 0.0, 0.0)
+bpy.context.view_layer.update()
+text = mcb.feedback(o)
+print(text)
+assert text.startswith('Object "holed" (world coordinates): NG') and "hole or open border" in text, text
+assert "around (9.0, 0.0, 0.0)" in text and "volume undefined" in text and "[Blender vertices 0, 1, 2, 3]" in text, text
+o = bpy.data.objects["inside_out"]
+assert "inside out" in mcb.feedback(o)
+o.scale = (-1.0, 1.0, 1.0)
+bpy.context.view_layer.update()
+assert "negative scale" in mcb.feedback(o)
+o = bpy.data.objects["plane"]          # has a Solidify modifier: checked as exported
+text = mcb.feedback(o)
+assert text.startswith('Object "plane" (modifiers applied, world coordinates): OK'), text
+assert "NG" in mcb.feedback(o, use_modifiers=False).split("\n")[0]
+everything = mcb.feedback_all()
+assert everything.count("Object ") == sum(1 for x in bpy.context.scene.objects if x.type == "MESH"), everything
+
 # the panel draws (with a stand-in layout: background mode has no UI); icons must exist
 import types
 from bl_ext.user_default.meshcheck import MESHCHECK_PT_panel

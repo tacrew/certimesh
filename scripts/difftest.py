@@ -333,6 +333,11 @@ def main():
             a, b = run(LEAN, path, mode), run(RUST, path, mode)
             if a != b:
                 out.append((path, mode, a, b))
+        # the summary (Rust only, not proved) must not fail where the report does not
+        if not path.endswith(".msh"):
+            p = subprocess.run([RUST, "--summary", "--json", path], capture_output=True, text=True)
+            if p.returncode != a[0] or (p.returncode != 2 and json.loads(p.stdout)["ok"] != (p.returncode == 0)):
+                out.append((path, "summary", a, (p.returncode, p.stderr[-300:])))
         return out
     with ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
         bad = [x for res in ex.map(compare, paths) for x in res]
@@ -356,7 +361,7 @@ def main():
             k = "msh error" if c == 2 else "msh ok" if c == 0 else "msh NG"
             si[k] = si.get(k, 0) + 1
     for path, mode, a, b in bad[:10]:
-        print("MISMATCH", path, "json" if mode else "text")
+        print("MISMATCH", path, {True: "json", False: "text"}.get(mode, mode))
         print("  lean:", json.dumps(a)[:600])
         print("  rust:", json.dumps(b)[:600])
     print(f"{len(paths)} files, exit codes {dict(sorted(stats.items()))}, kinds {si}, {len(bad)} mismatches")

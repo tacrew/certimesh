@@ -11,10 +11,12 @@ pub mod intersect;
 pub mod msh;
 pub mod parse;
 pub mod stl;
+pub mod summary;
 pub mod tet;
 
 pub use check::{Report, check};
 pub use msh::{Msh, parse_msh};
 pub use parse::{Index, Mesh, parse_obj};
 pub use stl::parse_stl;
+pub use summary::{summarize, summarize_with, summary_text};
 pub use tet::{TetReport, tet_check};

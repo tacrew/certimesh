@@ -37,17 +37,20 @@ def check_object(obj, use_modifiers=False, depsgraph=None):
         ev = obj.evaluated_get(dg)
         mesh = ev.to_mesh()
         try:
-            r = _check_mesh(mesh)
+            r = _check_mesh(mesh, obj.matrix_world)
         finally:
             ev.to_mesh_clear()
         r["modifiers_applied"] = True  # element indices refer to the evaluated mesh
         return r
-    return _check_mesh(obj.data)
+    return _check_mesh(obj.data, obj.matrix_world)
 
 
-def _check_mesh(mesh):
+def _check_mesh(mesh, matrix=None):
     verts, tris, polys = mesh_arrays(mesh)
-    r = mc.check(verts, tris, base=0)
+    world = [tuple(matrix @ v.co) for v in mesh.vertices] if matrix is not None else None
+    # the checks use the stored coordinates; the summary speaks in world coordinates
+    r = mc.check(verts, tris, base=0, summary=True, summary_numbers=False, summary_vertices=world)
+    r["triangle_polygons"] = polys
     c = r["checks"]
     face = lambda ks: sorted({polys[k] for k in ks})
     edge_of = {tuple(sorted(e.vertices)): e.index for e in mesh.edges}
@@ -103,3 +106,84 @@ def select(obj, r, kind):
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.context.tool_settings.mesh_select_mode = (elem == "VERT", elem == "EDGE", elem == "FACE")
     return len(ids)
+
+
+# --- feedback for language models (and people) ---
+
+LIST = 30
+
+
+def _ids(xs):
+    xs = sorted(set(xs))
+    shown = ", ".join(str(x) for x in xs[:LIST])
+    return shown + (f", … ({len(xs)} in all)" if len(xs) > LIST else "")
+
+
+def _blender_refs(r, p):
+    """Blender element indices for one summary problem (0-based)."""
+    polys = r["triangle_polygons"]
+    kind = p["kind"]
+    if kind == "non_manifold_edges":
+        return f"Blender edges {_ids(r['select']['non_manifold'])}"
+    if "faces" in p:
+        return f"Blender polygons {_ids(polys[k - 1] for k in p['faces'])}"
+    if "vertices" in p:
+        return f"Blender vertices {_ids(v - 1 for v in p['vertices'])}"
+    return ""
+
+
+def _has_modifiers(obj):
+    return any(m.show_viewport for m in obj.modifiers)
+
+
+def feedback(obj=None, use_modifiers=True, depsgraph=None):
+    """What is wrong with a mesh object, as text for a language model or a person.
+
+    Checks the object as it would be exported (modifiers applied, unless use_modifiers=False)
+    and says, for each problem, what it is and where it is in world coordinates. When the
+    indices are those of the object's own mesh (no modifiers, or use_modifiers=False) it also
+    names the Blender vertices / edges / polygons involved (0-based, as in bmesh and
+    mesh.vertices). The checks are exact; nothing in the scene is changed.
+    """
+    obj = obj or bpy.context.active_object
+    if obj is None:
+        return "meshcheck: no object given and no active object"
+    if obj.type != "MESH":
+        return f"meshcheck: {obj.name!r} is a {obj.type.lower()}, not a mesh"
+    applied = use_modifiers and _has_modifiers(obj)
+    try:
+        r = check_object(obj, use_modifiers=applied, depsgraph=depsgraph)
+    except ValueError as e:
+        return f'Object "{obj.name}": cannot be checked: {e}'
+    s = r["summary"]
+    m = s["mesh"]
+    how = "modifiers applied, " if applied else ""
+    out = [f'Object "{obj.name}" ({how}world coordinates): {s["message"]}']
+    line = f"  mesh: {m['vertices']} vertices, {m['faces']} triangles, {m['shells']} shell" + ("" if m["shells"] == 1 else "s")
+    if m["bbox"]:
+        line += f", bounding box {tuple(m['bbox'][0])} to {tuple(m['bbox'][1])}"
+    out.append(line + (f", volume {m['volume']}" if m["volume"] is not None
+                       else ", volume undefined (not closed)"))
+    for p in s["problems"]:
+        refs = "" if applied else _blender_refs(r, p)
+        out.append(f"  - [check {p['check']}] {p['message']}" + (f" [{refs}]" if refs else ""))
+    for w in s["warnings"]:
+        refs = ""
+        if w["kind"] == "isolated_vertices" and not applied:
+            refs = f"Blender vertices {_ids(r['select']['isolated'])}"
+        out.append(f"  - [warning] {w['message']}" + (f" [{refs}]" if refs else ""))
+    if obj.matrix_world.determinant() < 0:
+        out.append("  - [warning] the object has a negative scale: in world space its faces are "
+                   "wound the other way (normals point inward) unless the scale is applied or "
+                   "the exporter corrects it")
+    return "\n".join(out)
+
+
+def feedback_all(objects=None, use_modifiers=True):
+    """`feedback` for several mesh objects (default: every visible mesh object in the scene)."""
+    if objects is None:
+        objects = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.visible_get()]
+    if not objects:
+        return "meshcheck: no mesh objects"
+    dg = bpy.context.evaluated_depsgraph_get()
+    return "\n".join(feedback(o, use_modifiers, dg) for o in objects)

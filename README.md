@@ -85,18 +85,51 @@ scripts/build_blender.sh --test   # さらに見つかった全 Blender（ヘッ
 - 選択は Blender のポリゴン・辺・頂点の番号に戻して行う。四角形の中の対角線のように Blender の辺に
   ない辺は選択できない。
 
-### Claude から使う（MCP）
+### LLM が Blender でモデリングするとき
 
-アドオン自体はソケットを開かない。Blender 内で Python を実行できる MCP サーバー（`blender-mcp` など）を
-使っていれば、Claude はそのコード実行で次を呼べる。
+LLM が Blender 用の MCP サーバー（`blender-mcp` など、Blender 内で Python を実行できるもの）で
+モデリングするとき、形を変えるたびに検査結果をフィードバックとして返せる。拡張機能を有効にすると、
+Blender の中で `meshcheck_blender` という名前で呼べる（インストール元によって変わる本来のモジュール名を
+覚えなくてよいように、短い別名を登録している）。
 
 ```python
-from bl_ext.user_default.meshcheck import check_object
-r = check_object(bpy.context.active_object)   # --json と同じ dict（0始まり）＋ r["select"]
-bpy.ops.mesh.meshcheck_select(kind="self_intersection")   # 違反箇所を選択
+import meshcheck_blender as mc
+print(mc.feedback())        # アクティブなオブジェクト
+print(mc.feedback_all())    # 表示中のすべてのメッシュオブジェクト
 ```
 
-`r["select"]` には検査ごとに、選択すべき Blender のポリゴン・辺・頂点の番号が入る。
+出力の例：
+
+```
+Object "holed" (world coordinates): NG: 1 problem
+  mesh: 8 vertices, 10 triangles, 1 shell, bounding box (9.0, -1.0, -1.0) to (11.0, 1.0, 1.0), volume undefined (not closed)
+  - [check 3] hole or open border 1 of 1: a loop of 4 open edges, length 8.0, around (9.0, 0.0, 0.0), size (0.0, 2.0, 2.0) [Blender vertices 0, 1, 2, 3]
+```
+
+- 書き出される形（モディファイア適用後）を検査する。`use_modifiers=False` で元のメッシュ。
+- 場所はワールド座標。検査そのものは Blender が持つ座標（ローカル、float32）のまま正確に行う。
+- モディファイアがないとき（または `use_modifiers=False`）は、関係する Blender の頂点・辺・ポリゴン番号
+  （0始まり）も添える。
+- 問題は人が説明するときのまとまりで出す：穴（開いた辺の輪）、溶接されていない継ぎ目（同じ位置の
+  重複頂点）、向きが逆の面、交差する部品、1点で接する頂点、裏返った全体、負のスケール。
+- 何も変更しない（検出だけ）。
+
+エージェントへの指示（CLAUDE.md やシステムプロンプト）に入れる文例：
+
+```
+When you build or change meshes in Blender, check them after every change by running
+    import meshcheck_blender as mc; print(mc.feedback_all())
+in Blender. It checks the objects as exported (modifiers applied), with exact arithmetic,
+and reports each problem with its location in world coordinates and the Blender element
+indices. Treat any NG as a bug in your model and resolve it before continuing.
+```
+
+詳しい結果が要るとき：`mc.check_object(obj)` は `--json` と同じ dict（0始まり）に、`r["select"]`
+（検査ごとに選択すべき Blender の要素番号）と `r["summary"]`（上の要約の JSON）を加えたものを返す。
+`bpy.ops.mesh.meshcheck_select(kind="self_intersection")` で違反箇所を選択できる。
+
+ファイル（OBJ・STL）に対しては CLI の `meshcheck-rs --summary model.stl` が同じ要約を出す
+（`--json` と組み合わせると JSON）。
 
 ## ライセンス
 

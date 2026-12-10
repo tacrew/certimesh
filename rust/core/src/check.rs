@@ -153,7 +153,9 @@ fn pinched(n: usize, valid: &[(usize, [usize; 3])]) -> Vec<usize> {
                 parent[ri] = rj;
             }
         }
-        let pieces = (0..parent.len()).filter(|&i| root(&mut parent, i) == i).count();
+        let pieces = (0..parent.len())
+            .filter(|&i| root(&mut parent, i) == i)
+            .count();
         if pieces >= 2 {
             out.push(v);
         }

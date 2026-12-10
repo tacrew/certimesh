@@ -2,7 +2,10 @@
 
 use meshcheck_core::check::EdgeFaces;
 use meshcheck_core::tet::{Key, Names};
-use meshcheck_core::{Msh, Report, TetReport, check, parse_msh, parse_obj, parse_stl, tet_check};
+use meshcheck_core::{
+    Msh, Report, TetReport, check, parse_msh, parse_obj, parse_stl, summarize, summary_text,
+    tet_check,
+};
 use std::process::ExitCode;
 
 const LIMIT: usize = 20;
@@ -256,69 +259,86 @@ fn tet_report_text(path: &str, msh: &Msh, nm: &Names, r: &TetReport) -> String {
     out
 }
 
+/// A parsed input file.
+enum Loaded {
+    Surface(meshcheck_core::Mesh),
+    Tet(Msh),
+}
+
+/// Read a mesh from `bytes`, the format chosen by the extension of `name` (case ignored):
+/// `.stl`, `.msh`, anything else OBJ.
+fn load_bytes(name: &str, bytes: Vec<u8>) -> Result<Loaded, String> {
+    let ext = name.to_lowercase();
+    if ext.ends_with(".stl") {
+        return parse_stl(&bytes).map(Loaded::Surface);
+    }
+    let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+    if ext.ends_with(".msh") {
+        parse_msh(&text).map(Loaded::Tet)
+    } else {
+        parse_obj(&text).map(Loaded::Surface)
+    }
+}
+
+fn load(path: &str) -> Result<Loaded, String> {
+    load_bytes(path, std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let json = args.iter().any(|a| a == "--json");
-    let files: Vec<&String> = args.iter().filter(|a| *a != "--json").collect();
-    let [path] = files[..] else {
-        eprintln!("usage: meshcheck-rs [--json] model.obj|model.stl|model.msh");
+    let summary = args.iter().any(|a| a == "--summary");
+    let files: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    let ([path], true) = (
+        &files[..],
+        args.iter()
+            .all(|a| !a.starts_with("--") || a == "--json" || a == "--summary"),
+    ) else {
+        eprintln!("usage: meshcheck-rs [--json] [--summary] model.obj|model.stl|model.msh");
         return ExitCode::from(2);
     };
-    let fail = |msg: String| {
-        if json {
-            println!("{}", serde_json::json!({"file": path, "error": msg}));
-        } else {
-            eprintln!("{path}: error: {msg}");
-        }
-        ExitCode::from(2)
-    };
-    let surface = |m: &meshcheck_core::Mesh| {
-        let r = check(m);
-        if json {
-            println!("{}", serde_json::to_string_pretty(&r.to_json(path)).unwrap());
-        } else {
-            print!("{}", report_text(path, &r));
-        }
-        ExitCode::from(if r.ok() { 0 } else { 1 })
-    };
-    let bytes = match std::fs::read(path) {
-        Ok(b) => b,
-        Err(e) => return fail(e.to_string()),
-    };
-    let ext = path.to_lowercase();
-    if ext.ends_with(".stl") {
-        return match parse_stl(&bytes) {
-            Err(e) => fail(e),
-            Ok(m) => surface(&m),
-        };
-    }
-    let text = match String::from_utf8(bytes) {
-        Ok(t) => t,
-        Err(e) => return fail(e.to_string()),
-    };
-    if ext.ends_with(".msh") {
-        return match parse_msh(&text) {
-            Err(e) => fail(e),
-            Ok(msh) => {
-                let r = tet_check(&msh);
-                let nm = Names {
-                    msh: &msh,
-                    origins: &r.origins,
-                };
-                if json {
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&r.to_json(path, &nm)).unwrap()
-                    );
-                } else {
-                    print!("{}", tet_report_text(path, &msh, &nm, &r));
-                }
-                ExitCode::from(if r.ok() { 0 } else { 1 })
+    let path = path.as_str();
+    match load(path) {
+        Err(msg) => {
+            if json {
+                println!("{}", serde_json::json!({"file": path, "error": msg}));
+            } else {
+                eprintln!("{path}: error: {msg}");
             }
-        };
-    }
-    match parse_obj(&text) {
-        Err(e) => fail(e),
-        Ok(m) => surface(&m),
+            ExitCode::from(2)
+        }
+        Ok(Loaded::Surface(m)) => {
+            let r = check(&m);
+            match (json, summary) {
+                (true, false) => println!(
+                    "{}",
+                    serde_json::to_string_pretty(&r.to_json(path)).unwrap()
+                ),
+                (false, false) => print!("{}", report_text(path, &r)),
+                (true, true) => {
+                    let mut s = summarize(&m, &r);
+                    s["file"] = serde_json::json!(path);
+                    println!("{}", serde_json::to_string_pretty(&s).unwrap())
+                }
+                (false, true) => print!("{path}: {}", summary_text(&summarize(&m, &r))),
+            }
+            ExitCode::from(if r.ok() { 0 } else { 1 })
+        }
+        Ok(Loaded::Tet(msh)) => {
+            let r = tet_check(&msh);
+            let nm = Names {
+                msh: &msh,
+                origins: &r.origins,
+            };
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&r.to_json(path, &nm)).unwrap()
+                );
+            } else {
+                print!("{}", tet_report_text(path, &msh, &nm, &r));
+            }
+            ExitCode::from(if r.ok() { 0 } else { 1 })
+        }
     }
 }
