@@ -13,6 +13,10 @@
 //!    one shared vertex `v`, also: in a projection on a coordinate plane where neither face
 //!    flattens, their angles at `v` do not overlap. Then the projections meet only at `v`,
 //!    and since the projection is one-to-one on each face, so do the faces.
+//!    Before all that, faces sharing exactly one vertex whose angles there point in clearly
+//!    different directions (disjoint boxes around their directions on the unit sphere) are
+//!    let go at once: this keeps a vertex with thousands of faces from costing a full test
+//!    for every pair of them.
 //! 3. Otherwise decide, per unshared corner `i` of the first face, the linear program of the
 //!    Lean code (`λ, μ ≥ 0`, `Σλ = Σμ`, `Σλ·p = Σμ·q`, `λᵢ = 1`) exactly, by elimination with
 //!    integer coefficients.
@@ -104,9 +108,60 @@ fn query(n: &Node, boxes: &[Bx], q: &Bx, out: &mut Vec<usize>) {
     }
 }
 
+/// A box around the directions, seen from corner `i` of a face, of the points of the face: the
+/// unit vectors on the arc from `(a - v)/|a - v|` to `(b - v)/|b - v|`, with room for the arc's
+/// bulge and for rounding. `None` when the differences are too large or too small to bound
+/// safely (then nothing is concluded from it).
+type DirBox = Option<([f64; 3], [f64; 3])>;
+
+fn dir_box(t: &Tri, i: usize) -> DirBox {
+    let v = t.p[i];
+    let unit = |q: P| -> Option<[f64; 3]> {
+        let d = [q[0] - v[0], q[1] - v[1], q[2] - v[2]];
+        let m = d.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        // finite, and large enough that rounding a - v lost no relative precision
+        if !m.is_finite() || m < f64::powi(2.0, -1000) {
+            return None;
+        }
+        let s = d.map(|x| x / m);
+        let n = (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt();
+        Some(s.map(|x| x / n))
+    };
+    let (a, b) = (unit(t.p[(i + 1) % 3])?, unit(t.p[(i + 2) % 3])?);
+    // the arc leaves the chord by at most 1 - cos(θ/2) ≤ |a - b|²/4 (chord |a - b| = 2 sin(θ/2))
+    let c2 = (0..3).map(|k| (a[k] - b[k]) * (a[k] - b[k])).sum::<f64>();
+    let pad = c2 / 4.0 * 1.001 + 1e-9;
+    let lo = [0, 1, 2].map(|k| a[k].min(b[k]) - pad);
+    let hi = [0, 1, 2].map(|k| a[k].max(b[k]) + pad);
+    Some((lo, hi))
+}
+
+/// Faces that share exactly one vertex meet elsewhere only if their angles at that vertex
+/// overlap: a common point `p ≠ v` gives the direction `(p - v)/|p - v|` in both. So disjoint
+/// direction boxes show that they do not intersect. Only a quick way out; never says "meet".
+fn dirs_apart(t: &Tri, dt: &[DirBox; 3], u: &Tri, du: &[DirBox; 3]) -> bool {
+    let mut shared = None;
+    for (i, &a) in t.v.iter().enumerate() {
+        for (j, &b) in u.v.iter().enumerate() {
+            if a == b {
+                if shared.is_some() {
+                    return false;
+                }
+                shared = Some((i, j));
+            }
+        }
+    }
+    let Some((i, j)) = shared else { return false };
+    let (Some((lt, ht)), Some((lu, hu))) = (dt[i], du[j]) else {
+        return false;
+    };
+    (0..3).any(|k| ht[k] < lu[k] || hu[k] < lt[k])
+}
+
 /// `(k₁, k₂)`, `k₁ < k₂`, sorted, for every pair of faces that intersect.
 pub fn self_intersections(tris: &[Tri]) -> Vec<(usize, usize)> {
     let boxes: Vec<Bx> = tris.iter().map(Bx::of).collect();
+    let dirs: Vec<[DirBox; 3]> = tris.iter().map(|t| [0, 1, 2].map(|i| dir_box(t, i))).collect();
     let tree = build(&boxes, (0..tris.len()).collect());
     let mut out = Vec::new();
     let mut cand = Vec::new();
@@ -115,7 +170,7 @@ pub fn self_intersections(tris: &[Tri]) -> Vec<(usize, usize)> {
         query(&tree, &boxes, &boxes[i], &mut cand);
         for &j in &cand {
             let u = &tris[j];
-            if t.k < u.k && intersects(t, u) {
+            if t.k < u.k && !dirs_apart(t, &dirs[i], u, &dirs[j]) && intersects(t, u) {
                 out.push((t.k, u.k));
             }
         }
@@ -133,11 +188,15 @@ pub fn intersects(t: &Tri, u: &Tri) -> bool {
     let st = shared(t, u);
     let su = shared(u, t);
     // cheap first: floating-point filters only, then exact signs
-    if separated(t, &st, u, false)
-        || separated(u, &su, t, false)
+    if plane_apart(t, &st, u, false)
+        || plane_apart(u, &su, t, false)
+        || slabs_apart(t, &st, u, false)
+        || slabs_apart(u, &su, t, false)
         || cones_apart(t, &st, u, false)
-        || separated(t, &st, u, true)
-        || separated(u, &su, t, true)
+        || plane_apart(t, &st, u, true)
+        || plane_apart(u, &su, t, true)
+        || slabs_apart(t, &st, u, true)
+        || slabs_apart(u, &su, t, true)
         || cones_apart(t, &st, u, true)
     {
         return false;
@@ -145,9 +204,11 @@ pub fn intersects(t: &Tri, u: &Tri) -> bool {
     (0..3).any(|i| !st[i] && lp_feasible(t, u, i))
 }
 
-/// A separating half-space as in the module comment, holding `b`, with `a`'s corners beyond.
+/// Separating half-spaces as in the module comment, holding `b`, with `a`'s corners beyond.
 /// With `exact` false, signs the floating-point filter cannot tell count as 0 (no answer).
-fn separated(a: &Tri, sa: &[bool; 3], b: &Tri, exact: bool) -> bool {
+/// The plane of `b`: every unshared corner of `a` strictly on one side (shared corners are
+/// corners of `b`, so exactly on the plane).
+fn plane_apart(a: &Tri, sa: &[bool; 3], b: &Tri, exact: bool) -> bool {
     let o3 = |d: P| {
         if exact {
             orient3d(b.p[0], b.p[1], b.p[2], d)
@@ -155,14 +216,20 @@ fn separated(a: &Tri, sa: &[bool; 3], b: &Tri, exact: bool) -> bool {
             orient3d_filter(b.p[0], b.p[1], b.p[2], d).unwrap_or(0)
         }
     };
-    let o2 = |x, y, z| o2(x, y, z, exact);
-    // the plane of b: every unshared corner of a strictly on one side
-    // (shared corners are corners of b, so exactly on the plane)
-    let s: Vec<i32> = (0..3).filter(|&i| !sa[i]).map(|i| o3(a.p[i])).collect();
-    if s.iter().all(|&x| x == 1) || s.iter().all(|&x| x == -1) {
-        return true;
+    let mut side = 0;
+    for i in (0..3).filter(|&i| !sa[i]) {
+        let x = o3(a.p[i]);
+        if x == 0 || (side != 0 && x != side) {
+            return false;
+        }
+        side = x;
     }
-    // vertical slabs through the sides of b, projected along each axis
+    side != 0
+}
+
+/// The vertical slabs through the sides of `b`, projected along each axis.
+fn slabs_apart(a: &Tri, sa: &[bool; 3], b: &Tri, exact: bool) -> bool {
+    let o2 = |x, y, z| o2(x, y, z, exact);
     for drop in 0..3 {
         let pr = |p: &P| project(drop, p);
         let bp = b.p.map(|p| pr(&p));

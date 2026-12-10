@@ -221,6 +221,26 @@ def fans(r):
     lines = ["v %d %d %d" % p for p in pts] + ["f %d %d %d" % f for f in faces]
     return "\n".join(lines) + "\n"
 
+def hub(r):
+    """Many faces around one vertex, at nearly the same angles, some overlapping (check 6)."""
+    import math
+    c = r.choice([(0.0, 0.0, 0.0), (1.0, 2.0, 3.0), (1e6, 0.0, 0.0), (0.1, 0.2, 0.3)])
+    k = r.randrange(3, 12)
+    base = r.uniform(0, 6.28)
+    angs = [base + r.choice([0.0, 1e-12, 1e-6, 1e-3, 0.5, 3.14159]) * r.choice([1, -1]) * r.random()
+            for _ in range(k)]
+    lift = r.choice([0.0, 0.0, 1e-9, 0.3])
+    pts = [c] + [(c[0] + math.cos(a) * r.choice([1, 2]), c[1] + math.sin(a) * r.choice([1, 2]),
+                  c[2] + lift * r.choice([-1, 0, 1])) for a in angs]
+    if r.random() < 0.3:
+        pts = [(x * 2 ** -60, y * 2 ** -60, z * 2 ** -60) for x, y, z in pts]
+    faces = set()
+    for _ in range(r.randrange(2, 10)):
+        a, b = r.sample(range(2, k + 2), 2)
+        faces.add((1, a, b))
+    return "\n".join(["v " + " ".join(repr(float(x)) for x in p) for p in pts] +
+                     ["f %d %d %d" % f for f in faces]) + "\n"
+
 def shells(r):
     """Closed shells, each wound either way, sometimes nearly cancelling (check 8)."""
     tet_v = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)]
@@ -317,14 +337,14 @@ def main():
     os.makedirs(d, exist_ok=True)
     paths = []
     for i in range(n):
-        kind = r.choices(["obj", "fans", "shells", "stl", "msh"], [40, 10, 10, 18, 22])[0]
-        path = os.path.join(d, f"case{i:05d}." + ("obj" if kind in ("fans", "shells") else kind))
+        kind = r.choices(["obj", "fans", "hub", "shells", "stl", "msh"], [35, 10, 10, 10, 15, 20])[0]
+        path = os.path.join(d, f"case{i:05d}." + ("obj" if kind in ("fans", "hub", "shells") else kind))
         if kind == "stl":
             with open(path, "wb") as f:
                 f.write(stl(r))
         else:
             with open(path, "w", encoding="utf-8", newline="") as f:
-                f.write({"obj": obj, "fans": fans, "shells": shells, "msh": msh}[kind](r))
+                f.write({"obj": obj, "fans": fans, "hub": hub, "shells": shells, "msh": msh}[kind](r))
         paths.append(path)
     paths += [os.path.join(ROOT, "tests", f) for f in sorted(os.listdir(os.path.join(ROOT, "tests"))) if f.endswith((".obj", ".msh", ".stl"))]
     def compare(path):
