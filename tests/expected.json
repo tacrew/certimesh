@@ -1112,5 +1112,35 @@
    false
   ],
   "checks.outward.volume_sign": -1
+ },
+ "stl_one_line.stl": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "stl_cr_only.stl": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
  }
 }

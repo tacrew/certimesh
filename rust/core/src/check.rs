@@ -1,4 +1,4 @@
-//! The seven checks and the warnings, with the same results and order as `check` in
+//! The eight checks and the warnings, with the same results and order as `check` in
 //! `lean/MeshCheck/Check/Checker.lean`.
 
 use crate::exact::{cross_is_zero, volume_sign};

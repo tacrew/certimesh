@@ -76,6 +76,10 @@ def summary(r):
     if r["ok"]:
         return "OK: closed, outward, no self-intersections"
     bad = [label.lower() for k, label, n in rows(r) if n and k != "isolated"]
+    if not bad and r["faces"] == 0:
+        bad = ["no faces"]
+    elif not bad and not r["checks"]["outward"]["ok"]:
+        bad = ["encloses no volume"]
     return "NG: " + ", ".join(bad) if bad else "NG"
 
 

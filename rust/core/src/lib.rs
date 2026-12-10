@@ -1,4 +1,4 @@
-//! Fast implementation of the meshcheck checks (1–7).
+//! Fast implementation of the meshcheck checks (1–8).
 //!
 //! The specification and the proved reference implementation are in `lean/`. This crate must
 //! give exactly the same answers; `scripts/difftest.py` compares the two on many inputs.

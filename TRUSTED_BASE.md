@@ -6,7 +6,8 @@
 ## 1. 仕様そのもの（`lean/MeshCheck/Spec/`）
 
 「正しいメッシュ」の定義が意図どおりかどうかは、人が読んで確認するしかない。
-4ファイル約330行（検査6の定義は `Spec/Intersect.lean` の約60行）と短く保っている。
+四面体を含めて7ファイル約600行（検査6の定義は `Spec/Intersect.lean` の約60行、検査7・8は
+`Spec/Vertex.lean`・`Spec/Volume.lean` の各約40行）と短く保っている。
 
 ## 2. OBJ パーサー（`lean/MeshCheck/Parse/Obj.lean`）
 
@@ -21,6 +22,9 @@
 テスト：`tests/stl_*.stl`（バイナリ、`solid` で始まるバイナリ、ASCII、大文字、`nan` の法線、
 複数の `solid`、float32 で表せない 0.1、NaN、4頂点の面、STL でないファイル）。
 Rust 版との差分テストでも、ランダムな STL（壊れた書式、-0 と +0、非正規化数を含む）で一致を確認。
+
+CLI がファイルを開けないとき（存在しない、ディレクトリなど）のエラー文は OS のメッセージで、
+Lean 版と Rust 版で文面が違う（終了コード 2 は同じ）。差分テストの対象外。
 
 ## 2b. MSH パーサー（`lean/MeshCheck/Parse/Msh.lean`）
 

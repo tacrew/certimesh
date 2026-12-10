@@ -78,10 +78,12 @@ fn parse_ascii(text: &str) -> Result<Mesh, String> {
             }
         }
     };
-    let rest_of_line = |i: usize| {
+    // the name after `solid` / `endsolid`: the rest of its line, up to a keyword that starts
+    // the next part (so that a whole file on one line still reads)
+    let skip_name = |i: usize, stop: &str| {
         let n = toks.get(i).map_or(0, |t| t.1);
         let mut j = i + 1;
-        while j < toks.len() && toks[j].1 == n {
+        while j < toks.len() && toks[j].1 == n && kw(j) != stop && kw(j) != "endsolid" {
             j += 1;
         }
         j
@@ -90,11 +92,11 @@ fn parse_ascii(text: &str) -> Result<Mesh, String> {
     let mut i = 0;
     while i < toks.len() {
         expect(i, "solid")?;
-        i = rest_of_line(i);
+        i = skip_name(i, "facet");
         let mut in_solid = true;
         while in_solid && i < toks.len() {
             if kw(i) == "endsolid" {
-                i = rest_of_line(i);
+                i = skip_name(i, "solid");
                 in_solid = false;
             } else {
                 expect(i, "facet")?;

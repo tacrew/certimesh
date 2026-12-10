@@ -18,7 +18,9 @@ Trusted (see TRUSTED_BASE.md): this file is not proved.
 * STL has no shared vertices: corners with exactly the same coordinates become one vertex,
   numbered by first appearance. Faces are numbered by facet.
 * ASCII keywords are matched without regard to case. Several `solid … endsolid` blocks may
-  follow each other; a missing final `endsolid` is accepted.
+  follow each other; a missing final `endsolid` is accepted. The name after `solid` (or
+  `endsolid`) is the rest of its line, but stops at a `facet` or `endsolid` (`solid`), so that
+  a file written on one line, or with CR-only line ends, still reads.
 -/
 
 namespace MeshCheck.Parse
@@ -98,20 +100,22 @@ def parseAsciiStl (text : String) : Except String Mesh := do
     match at? i with
     | none => .error s!"end of file: expected {k}"
     | some (t, n) => if t.toLower == k then .ok () else .error s!"line {n}: expected {k}, found {t}"
-  let restOfLine (i : ℕ) : ℕ := Id.run do
+  -- the name after `solid` / `endsolid`: the rest of its line, up to a keyword that starts
+  -- the next part (so that a whole file on one line still reads)
+  let skipName (i : ℕ) (stop : String) : ℕ := Id.run do
     let n := (at? i).map (·.2) |>.getD 0
     let mut j := i + 1
-    while j < toks.size && toks[j]!.2 == n do j := j + 1
+    while j < toks.size && toks[j]!.2 == n && kw j != stop && kw j != "endsolid" do j := j + 1
     return j
   let mut w : Welder := {}
   let mut i := 0
   while i < toks.size do
     expect i "solid"
-    i := restOfLine i
+    i := skipName i "facet"
     let mut inSolid := true
     while inSolid && i < toks.size do
       if kw i == "endsolid" then
-        i := restOfLine i
+        i := skipName i "solid"
         inSolid := false
       else
         expect i "facet"

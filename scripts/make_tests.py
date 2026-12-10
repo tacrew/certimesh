@@ -106,6 +106,14 @@ def stl_tests():
     # two cubes sharing one corner: welded into one vertex, a pinched (non-manifold) vertex
     stl_binary("stl_two_cubes_corner", cube + shift((1, 1, 1)))
     stl_binary("stl_nan", cube, nan=True)
+    # the whole file on one line, and the same with CR-only line ends
+    one = "solid one " + " ".join(
+        "facet normal 0 0 0 outer loop " + " ".join("vertex " + " ".join(num(c) for c in p) for p in t)
+        + " endloop endfacet" for t in cube) + " endsolid one"
+    with open(os.path.join(OUT, "stl_one_line.stl"), "w") as f:
+        f.write(one + "\n")
+    with open(os.path.join(OUT, "stl_cr_only.stl"), "w", newline="") as f:
+        f.write(one.replace(" facet", "\rfacet").replace(" endsolid", "\rendsolid") + "\r")
     with open(os.path.join(OUT, "stl_four_vertices.stl"), "w") as f:
         f.write("solid x\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\n"
                 "vertex 1 1 0\nendloop\nendfacet\nendsolid x\n")

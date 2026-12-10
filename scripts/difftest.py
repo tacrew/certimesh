@@ -155,6 +155,7 @@ def msh(r):
     if r.random() < 0.03: L = L[: r.randrange(len(L))]
     eol = r.choice(["\n", "\n", "\r\n"])
     text = eol.join(L) + eol
+    if r.random() < 0.05: text = text.replace("\r\n", "\n").replace("\n", r.choice([" ", "\r"]))
     if r.random() < 0.03: text = "\ufeff" + text
     return text
 

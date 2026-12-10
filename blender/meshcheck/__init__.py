@@ -22,7 +22,7 @@ _results: dict[str, dict] = {}
 
 class MESHCHECK_OT_check(bpy.types.Operator):
     """Check the active mesh exactly: indices, degenerate faces, edges, orientation,
-    watertightness and self-intersections"""
+    watertightness, self-intersections, pinched vertices and outward-facing normals"""
 
     bl_idname = "mesh.meshcheck_check"
     bl_label = "Check Mesh"

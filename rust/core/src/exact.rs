@@ -182,7 +182,7 @@ pub fn volume_sign(tris: &[[[f64; 3]; 3]]) -> i32 {
         ]
     };
     // filter: with every coordinate 0 or in [2^-250, 2^250] no product under- or overflows; each
-    // product is off by at most 2u relative and the sum of N terms by (N-1)u of Σ|terms|
+    // product is off by at most 2u + u² relative and the sum of N terms by (N-1)u of Σ|terms|
     if tris.iter().flatten().flatten().all(|&c| tame3(c)) {
         let (mut s, mut a, mut n) = (0.0f64, 0.0f64, 0usize);
         for t in tris {
