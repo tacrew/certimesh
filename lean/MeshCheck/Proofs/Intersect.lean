@@ -1,5 +1,6 @@
 import MeshCheck.Proofs.Tree
 import MeshCheck.Proofs.Checker
+import Mathlib.Data.Rat.Floor
 
 /-!
 # Check 6 is computed exactly
@@ -59,6 +60,37 @@ theorem mk_dirs {k : ℕ} {f : Face} {p q r : Point} {y : IPoint} {c : ℤ}
 theorem hasCorner_iff (f : Face) (i : ℕ) : hasCorner f i = true ↔ f.Has i := by
   simp [hasCorner, Face.Has, or_assoc]
 
+/-- One direction checked by `certOk`, for the corners `a b c` of `g₁` and `p' q' r'` of `g₂`. -/
+def okAt (f₂ : Face) (y : IPoint) (c₀ : ℤ) (z : IPoint) (i : ℕ) : Bool :=
+  if hasCorner f₂ i then decide (idot y z + c₀ ≤ 0) else decide (idot y z + c₀ < 0)
+
+theorem okAt_sound {f₂ : Face} {y z : IPoint} {c₀ : ℤ} {i : ℕ} (hz : okAt f₂ y c₀ z i = true) :
+    dot y.toPoint z.toPoint + c₀ ≤ 0 ∧ (¬f₂.Has i → dot y.toPoint z.toPoint + c₀ < 0) := by
+  unfold okAt at hz
+  rw [← idot_cast]
+  by_cases hi : hasCorner f₂ i = true
+  · simp only [hi, ite_true, decide_eq_true_eq] at hz
+    exact ⟨by exact_mod_cast hz, fun hn => absurd ((hasCorner_iff _ _).mp hi) hn⟩
+  · simp only [hi, Bool.false_eq_true, ite_false, decide_eq_true_eq] at hz
+    exact ⟨by exact_mod_cast hz.le, fun _ => by exact_mod_cast hz⟩
+
+theorem cert_sound {f₁ f₂ : Face} {a b c : IPoint} {p' q' r' : Point} {y : IPoint} {c₀ : ℤ}
+    (h1 : 0 ≤ dot y.toPoint p' + c₀) (h2 : 0 ≤ dot y.toPoint q' + c₀)
+    (h3 : 0 ≤ dot y.toPoint r' + c₀)
+    (ha : okAt f₂ y c₀ a f₁.a = true) (hb : okAt f₂ y c₀ b f₁.b = true)
+    (hc : okAt f₂ y c₀ c f₁.c = true) :
+    ¬Meets a.toPoint b.toPoint c.toPoint p' q' r' (f₂.Has f₁.a) (f₂.Has f₁.b) (f₂.Has f₁.c) := by
+  obtain ⟨sa1, sa2⟩ := okAt_sound ha
+  obtain ⟨sb1, sb2⟩ := okAt_sound hb
+  obtain ⟨sc1, sc2⟩ := okAt_sound hc
+  exact not_meets_of_cert y.toPoint c₀ h1 h2 h3 sa1 sb1 sc1 sa2 sb2 sc2
+
+theorem offsetOn_le (a b c y : IPoint) :
+    0 ≤ dot y.toPoint a.toPoint + offsetOn a b c y ∧ 0 ≤ dot y.toPoint b.toPoint + offsetOn a b c y ∧
+      0 ≤ dot y.toPoint c.toPoint + offsetOn a b c y := by
+  simp only [offsetOn, ← idot_cast]
+  refine ⟨?_, ?_, ?_⟩ <;> push_cast <;> norm_cast <;> omega
+
 theorem certOk_sound {k₁ k₂ : ℕ} {f₁ f₂ : Face} {p q r p' q' r' : Point}
     (h : certOk (mkGoodFace k₁ f₁ p q r) (mkGoodFace k₂ f₂ p' q' r') = true) :
     ¬Meets p q r p' q' r' (f₂.Has f₁.a) (f₂.Has f₁.b) (f₂.Has f₁.c) := by
@@ -67,27 +99,21 @@ theorem certOk_sound {k₁ k₂ : ℕ} {f₁ f₂ : Face} {p q r p' q' r' : Poin
   · cases h
   · rename_i a b c hint
     obtain ⟨rfl, rfl, rfl⟩ := mk_ints hint
-    obtain ⟨⟨y, c₀⟩, hd, hok⟩ := List.any_eq_true.mp h
-    obtain ⟨h1, h2, h3⟩ := mk_dirs hd
-    simp only [Bool.and_eq_true,
-      show (mkGoodFace k₁ f₁ a.toPoint b.toPoint c.toPoint).f = f₁ from rfl,
-      show (mkGoodFace k₂ f₂ p' q' r').f = f₂ from rfl] at hok
-    obtain ⟨⟨ha, hb⟩, hc⟩ := hok
-    have side : ∀ (z : IPoint) (i : ℕ),
-        (if hasCorner f₂ i then decide (idot y z + c₀ ≤ 0) else decide (idot y z + c₀ < 0)) =
-          true →
-        dot y.toPoint z.toPoint + c₀ ≤ 0 ∧ (¬f₂.Has i → dot y.toPoint z.toPoint + c₀ < 0) := by
-      intro z i hz
-      rw [← idot_cast]
-      by_cases hi : hasCorner f₂ i = true
-      · simp only [hi, ite_true, decide_eq_true_eq] at hz
-        exact ⟨by exact_mod_cast hz, fun hn => absurd ((hasCorner_iff _ _).mp hi) hn⟩
-      · simp only [hi, Bool.false_eq_true, ite_false, decide_eq_true_eq] at hz
-        exact ⟨by exact_mod_cast hz.le, fun _ => by exact_mod_cast hz⟩
-    obtain ⟨sa1, sa2⟩ := side a f₁.a ha
-    obtain ⟨sb1, sb2⟩ := side b f₁.b hb
-    obtain ⟨sc1, sc2⟩ := side c f₁.c hc
-    exact not_meets_of_cert y.toPoint c₀ h1 h2 h3 sa1 sb1 sc1 sa2 sb2 sc2
+    simp only [show (mkGoodFace k₁ f₁ a.toPoint b.toPoint c.toPoint).f = f₁ from rfl,
+      show (mkGoodFace k₂ f₂ p' q' r').f = f₂ from rfl, Bool.or_eq_true] at h
+    rcases h with h | h
+    · obtain ⟨⟨y, c₀⟩, hd, hok⟩ := List.any_eq_true.mp h
+      obtain ⟨h1, h2, h3⟩ := mk_dirs hd
+      simp only [Bool.and_eq_true] at hok
+      exact cert_sound h1 h2 h3 hok.1.1 hok.1.2 hok.2
+    · split at h
+      · cases h
+      · rename_i a' b' c' hint'
+        obtain ⟨rfl, rfl, rfl⟩ := mk_ints hint'
+        obtain ⟨y, -, hok⟩ := List.any_eq_true.mp h
+        obtain ⟨h1, h2, h3⟩ := offsetOn_le a' b' c' y
+        simp only [Bool.and_eq_true] at hok
+        exact cert_sound h1 h2 h3 hok.1.1 hok.1.2 hok.2
 
 theorem intersects_iff {k₁ k₂ : ℕ} {f₁ f₂ : Face} {p q r p' q' r' : Point}
     (hnd : cross (q.sub p) (r.sub p) ≠ Point.zero) :
@@ -190,9 +216,9 @@ theorem goodFaces_k_nodup (m : Mesh) : ((goodFaces m).map GoodFace.k).Nodup := b
 
 /-! ## The list of pairs -/
 
-theorem mem_query (m : Mesh) (g₁ g₂ : GoodFace) :
-    g₂ ∈ (Tree.build ((goodFaces m).map fun g => (g.box, g))).query g₁.box ↔
-      g₂ ∈ goodFaces m ∧ g₁.box.overlaps g₂.box = true := by
+theorem mem_query (m : Mesh) (bx : GoodFace → Box) (g₁ g₂ : GoodFace) :
+    g₂ ∈ (Tree.build ((goodFaces m).map fun g => (bx g, g))).query (bx g₁) ↔
+      g₂ ∈ goodFaces m ∧ (bx g₁).overlaps (bx g₂) = true := by
   rw [(Tree.query_build_perm _ _).mem_iff]
   simp only [List.mem_map, List.mem_filter]
   constructor
@@ -201,10 +227,10 @@ theorem mem_query (m : Mesh) (g₁ g₂ : GoodFace) :
     obtain ⟨rfl, rfl⟩ := he
     exact ⟨hg', ho⟩
   · rintro ⟨hg, ho⟩
-    exact ⟨(g₂.box, g₂), ⟨⟨g₂, hg, rfl⟩, ho⟩, rfl⟩
+    exact ⟨(bx g₂, g₂), ⟨⟨g₂, hg, rfl⟩, ho⟩, rfl⟩
 
-theorem query_k_nodup (m : Mesh) (b : Box) :
-    (((Tree.build ((goodFaces m).map fun g => (g.box, g))).query b).map GoodFace.k).Nodup := by
+theorem query_k_nodup (m : Mesh) (bx : GoodFace → Box) (b : Box) :
+    (((Tree.build ((goodFaces m).map fun g => (bx g, g))).query b).map GoodFace.k).Nodup := by
   rw [((Tree.query_build_perm _ b).map _).nodup_iff, List.filter_map, List.map_map, List.map_map]
   exact (goodFaces_k_nodup m).sublist (List.filter_sublist.map _)
 
@@ -213,6 +239,23 @@ theorem vertex_of_inRange (m : Mesh) {i : ℕ} (h : m.InRange i) : ∃ p, m.vert
   cases i with
   | zero => omega
   | succ j => exact ⟨m.vertices[j], List.getElem?_eq_getElem (by omega)⟩
+
+theorem coarse_le {s u v : ℚ} (hs : 0 < s) (h : u ≤ v) :
+    (((u / s).floor : ℤ) : ℚ) ≤ -(((-(v / s)).floor : ℤ) : ℚ) := by
+  have h1 : (((u / s).floor : ℤ) : ℚ) ≤ u / s := Int.floor_le (u / s)
+  have h2 : (((-(v / s)).floor : ℤ) : ℚ) ≤ -(v / s) := Int.floor_le (-(v / s))
+  have h3 : u / s ≤ v / s := div_le_div_of_nonneg_right h hs.le
+  linarith
+
+theorem Box.overlaps_coarse {s : ℚ} (hs : 0 < s) {b c : Box} (h : b.overlaps c = true) :
+    (b.coarse s).overlaps (c.coarse s) = true := by
+  simp only [Box.overlaps, Box.coarse, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
+  obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := h
+  have d := fun {u v : ℚ} (h : u ≤ v) => decide_eq_true (coarse_le hs h)
+  exact ⟨⟨⟨⟨⟨d h1, d h2⟩, d h3⟩, d h4⟩, d h5⟩, d h6⟩
+
+theorem coarseScale_pos (m : Mesh) : 0 < coarseScale m := by
+  unfold coarseScale; positivity
 
 theorem mkGoodFace_box (k : ℕ) (f : Face) (p q r : Point) :
     (mkGoodFace k f p q r).box = triBox p q r := rfl
@@ -227,7 +270,7 @@ theorem selfIntersectionsOf_spec (m : Mesh) :
     · intro g₁ _
       refine List.Nodup.map (fun a b h => by simpa using h) ?_
       refine (List.mergeSort_perm _ _).nodup_iff.mpr ?_
-      exact (query_k_nodup m g₁.box).sublist (List.filter_sublist.map _)
+      exact (query_k_nodup m _ _).sublist (List.filter_sublist.map _)
     · have hp : (goodFaces m).Pairwise fun a b => a.k ≠ b.k := List.pairwise_map.mp (goodFaces_k_nodup m)
       refine hp.imp fun {a b} hab => ?_
       simp only [Function.onFun]
@@ -238,7 +281,8 @@ theorem selfIntersectionsOf_spec (m : Mesh) :
       exact hab (Prod.mk.inj hxy).1
   · rintro ⟨k₁, k₂⟩
     simp only [selfIntersectionsOf, List.mem_flatMap, List.mem_map, (List.mergeSort_perm _ _).mem_iff,
-      List.mem_filter, Bool.and_eq_true, decide_eq_true_eq, Prod.mk.injEq, mem_query,
+      List.mem_filter, Bool.and_eq_true, decide_eq_true_eq, Prod.mk.injEq,
+      mem_query m (fun g => g.box.coarse (coarseScale m)),
       Mesh.selfIntersections, Set.mem_ofPred_eq]
     constructor
     · rintro ⟨g₁, hg₁, _, ⟨g₂, ⟨⟨hg₂, -⟩, hlt, hint⟩, rfl⟩, rfl, rfl⟩
@@ -260,7 +304,8 @@ theorem selfIntersectionsOf_spec (m : Mesh) :
         _, ⟨mkGoodFace k₂ f' p' q' r', ⟨⟨(mem_goodFaces m).mpr ⟨_, _, _, _, _, rfl, hf', hpr', hp',
           hq', hr'⟩, ?_⟩, hlt, ?_⟩, rfl⟩, rfl, rfl⟩
       · rw [mkGoodFace_box, mkGoodFace_box]
-        exact Box.overlaps_of_contains (triBox_contains hx1) (triBox_contains hx2)
+        exact Box.overlaps_coarse (coarseScale_pos m)
+          (Box.overlaps_of_contains (triBox_contains hx1) (triBox_contains hx2))
       · exact (intersects_iff (not_degenerate_cross m hpr.2 hp hq hr)).mpr
           ((intersect_iff m hp hq hr hp' hq' hr').mp hI)
 

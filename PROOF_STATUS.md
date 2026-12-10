@@ -52,9 +52,12 @@ T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検�
   要素をちょうど返し（`query_eq`）、`build` は整合した木を作り要素を並べ替えるだけ
   （`build_wf`, `build_items_perm`）。三角形はその包含ボックスに入る（`triBox_contains`）。
   よって候補の取りこぼしはない。
-- `Proofs/Intersect.lean`：整数証明書の健全性（`certOk_sound`）、1組の判定の正しさ
+- `Proofs/Intersect.lean`：整数証明書の健全性（`certOk_sound`。試す方向は各面の法線と辺の法線、
+  さらに組ごとに相手の面の法線と共有頂点まわりで傾けた平面。どの方向でも検証してから使うので、
+  方向の選び方は正しさに関係しない）、1組の判定の正しさ
   （`intersects_iff`）、比べる面の集合（`mem_goodFaces`）、組の一覧の完全一致と重複なし
-  （`selfIntersectionsOf_spec`）、座標を2の冪倍しても答えが変わらないこと
+  （`selfIntersectionsOf_spec`。木は箱を粗い整数単位に外向きに丸めて比べ、重なる箱は丸めても重なる：
+  `Box.overlaps_coarse`）、座標を2の冪倍しても答えが変わらないこと
   （`scale_selfIntersections`）、それらをまとめた `selfIntersections_spec`。
 - `Proofs/Fan.lean`：検査7と8。頂点ごとの扇（他の2つの角の組の一覧）を、共有する角でたどれる面を
   ハッシュ集合で1段ずつ広げて集める。広げても増えなくなった集合は隣接について閉じており

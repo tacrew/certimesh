@@ -40,6 +40,8 @@ def IPoint.neg (p : IPoint) : IPoint := ⟨-p.x, -p.y, -p.z⟩
 def icross (u v : IPoint) : IPoint :=
   ⟨u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x⟩
 def idot (u v : IPoint) : ℤ := u.x * v.x + u.y * v.y + u.z * v.z
+/-- `k u - v`. -/
+def IPoint.smulSub (k : ℤ) (u v : IPoint) : IPoint := ⟨k * u.x - v.x, k * u.y - v.y, k * u.z - v.z⟩
 
 /-- The point, if its coordinates are integers. -/
 def _root_.MeshCheck.Spec.Point.toIPoint? (p : Point) : Option IPoint :=
@@ -68,6 +70,13 @@ def Box.overlaps (b c : Box) : Bool :=
 def Box.union (b c : Box) : Box :=
   ⟨⟨min b.lo.x c.lo.x, min b.lo.y c.lo.y, min b.lo.z c.lo.z⟩,
     ⟨max b.hi.x c.hi.x, max b.hi.y c.hi.y, max b.hi.z c.hi.z⟩⟩
+
+/-- `b` scaled down by `s > 0` and rounded outward to integers. Boxes that overlap still do,
+and the tree then compares small numbers instead of the large integers of the scaled mesh. -/
+def Box.coarse (s : ℚ) (b : Box) : Box :=
+  let dn (x : ℚ) : ℚ := ((x / s).floor : ℤ)
+  let up (x : ℚ) : ℚ := -(((-(x / s)).floor : ℤ) : ℚ)
+  ⟨⟨dn b.lo.x, dn b.lo.y, dn b.lo.z⟩, ⟨up b.hi.x, up b.hi.y, up b.hi.z⟩⟩
 
 /-- `b` lies inside `c`. -/
 def Box.Sub (b c : Box) : Prop :=
@@ -177,16 +186,45 @@ def hasCorner (f : Face) (i : ℕ) : Bool := i == f.a || i == f.b || i == f.c
 
 /-! ## One pair -/
 
-/-- A direction of `g₂` (with its offset) is a certificate: `y · z + c` is ≤ 0 at the corners
-of `g₁` and < 0 at those `g₂` does not share, while it is ≥ 0 on `g₂`. Then the faces meet
-only in the shared part. -/
+/-- The offset that makes `y · z + c` ≥ 0 at the corners `a b c`, 0 at the lowest. -/
+def offsetOn (a b c y : IPoint) : ℤ := -(min (idot y a) (min (idot y b) (idot y c)))
+
+/-- Directions worth trying for a pair, from the shape of `g₁ = pqr` (corners numbered by
+`f₁`) and the corners `abc` of `g₂` (numbered by `f₂`). Any list is safe: `certOk` checks
+each. They are the normal of `g₁` both ways (`g₂` strictly on one side of its plane), and,
+at a corner `v` the faces share, the plane through `v` parallel to `g₁`'s opposite side,
+tilted about that line just enough to keep `g₂` on its far side (fans around a vertex). -/
+def pairDirs (p q r : IPoint) (f₁ : Face) (a b c : IPoint) (f₂ : Face) : List IPoint :=
+  let n := icross (q.sub p) (r.sub p)
+  let atCorner (v e₁ e₂ : IPoint) (i : ℕ) : List IPoint :=
+    if hasCorner f₂ i then
+      let w₀ := icross n (e₂.sub e₁)
+      let w := if idot w₀ (e₁.sub v) < 0 then w₀.neg else w₀
+      -- the least `K ≥ 0` with `K s > w · (z - v)` at the corners `z` of `g₂` with `s > 0`,
+      -- where `s = ±n · (z - v)`
+      let tilt (sg : ℤ) : ℤ := [a, b, c].foldl (fun K z =>
+        let s := sg * idot n (z.sub v)
+        if 0 < s then max K (idot w (z.sub v) / s + 1) else K) 0
+      [w.neg, IPoint.smulSub (tilt 1) n w, IPoint.smulSub (-tilt (-1)) n w]
+    else []
+  [n, n.neg] ++ atCorner p q r f₁.a ++ atCorner q r p f₁.b ++ atCorner r p q f₁.c
+
+/-- A direction `y` with offset `c` is a certificate when `y · z + c` is ≥ 0 on `g₂`, ≤ 0 at
+the corners of `g₁` and < 0 at those `g₂` does not share. Then the faces meet only in the
+shared part. The directions tried are `g₂`'s own (with their offsets), then `pairDirs`
+(offsets from `g₂`'s corners). -/
 def certOk (g₁ g₂ : GoodFace) : Bool :=
   match g₁.ints with
   | none => false
   | some (p, q, r) =>
     let ok (y : IPoint) (c : ℤ) (z : IPoint) (i : ℕ) : Bool :=
       if hasCorner g₂.f i then idot y z + c ≤ 0 else idot y z + c < 0
-    g₂.dirs.any fun d => ok d.1 d.2 p g₁.f.a && ok d.1 d.2 q g₁.f.b && ok d.1 d.2 r g₁.f.c
+    let okAll (y : IPoint) (c : ℤ) : Bool :=
+      ok y c p g₁.f.a && ok y c q g₁.f.b && ok y c r g₁.f.c
+    g₂.dirs.any (fun d => okAll d.1 d.2) ||
+      match g₂.ints with
+      | none => false
+      | some (a, b, c) => (pairDirs p q r g₁.f a b c g₂.f).any fun y => okAll y (offsetOn a b c y)
 
 /-- The linear program for corner `i` (0, 1, 2) of `g₁`: variables `λ₀ λ₁ λ₂ μ₀ μ₁ μ₂ ≥ 0`
 with `Σλ = Σμ`, `Σ λ·corner(g₁) = Σ μ·corner(g₂)` and `λᵢ = 1`. Feasible exactly when the
@@ -208,12 +246,20 @@ def intersects (g₁ g₂ : GoodFace) : Bool :=
 
 /-! ## All pairs -/
 
+/-- A power of two that brings the coordinates of the mesh below about `2^29` (1 if they are
+already), for `Box.coarse`. -/
+def coarseScale (m : Mesh) : ℚ :=
+  let big := m.vertices.foldl (fun M p => max M (max p.x.num.natAbs
+    (max p.y.num.natAbs p.z.num.natAbs))) 0
+  2 ^ (Nat.log2 big - 28)
+
 /-- Pairs `(k₁, k₂)`, `k₁ < k₂`, of intersecting proper faces, sorted. -/
 def selfIntersectionsOf (m : Mesh) : List (ℕ × ℕ) :=
   let gs := goodFaces m
-  let tree := Tree.build (gs.map fun g => (g.box, g))
+  let s := coarseScale m
+  let tree := Tree.build (gs.map fun g => (g.box.coarse s, g))
   gs.flatMap fun g₁ =>
-    (((tree.query g₁.box).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
+    (((tree.query (g₁.box.coarse s)).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
       GoodFace.k).mergeSort.map (g₁.k, ·)
 
 /-- Check 6. Coordinates are first scaled to integers (scaling changes no answer). -/
