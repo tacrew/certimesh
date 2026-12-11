@@ -1,14 +1,20 @@
-"""Time Blender's own way of finding intersecting faces (as the 3D-Print Toolbox does: a BVH
-tree of the mesh overlapped with itself, in floating point) against the meshcheck extension's
-fast checker, on the same meshes, inside Blender.
+"""Where the time goes when a Blender user checks a mesh, and how Blender's own way of finding
+intersecting faces compares (the 3D-Print Toolbox's: a BVH tree of the mesh overlapped with
+itself, in floating point).
 
-Run: blender -b --python blender/tests/bench_bvh.py -- FILE.stl|FILE.obj ... > out.jsonl
-Each line: {"file", "faces", "bvh_s", "bvh_faces", "mc_s", "mc_pairs", "mc_faces"}; the meshcheck time
-covers all eight checks (the mesh read through the extension, as when checking an object).
+Run: blender -b --python blender/tests/bench_blender.py -- FILE.stl|FILE.obj ... > out.jsonl
+Each line, seconds: "read" (the mesh out of Blender), "fast" (the fast checker, all eight
+checks), "write" (the mesh as text for the proved checker), "proved" (the proved checker
+itself), "all" (Check Mesh as the button runs it), "bvh" (the toolbox's overlap), with
+"bvh_faces" and "faces_hit" (faces it and meshcheck find in intersecting pairs) and
+"blender_mb" / "proved_mb" (peak memory of Blender and of the proved checker's process).
 """
 import json
 import os
+import resource
+import subprocess
 import sys
+import tempfile
 import time
 
 import bmesh
@@ -18,7 +24,8 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
 from realdata import read_obj, read_stl  # noqa: E402
 
-mcb = __import__("bl_ext.user_default.meshcheck", fromlist=["checkers"])
+mcb = __import__("bl_ext.user_default.meshcheck", fromlist=["checkers", "mesh"])
+ck, md = mcb.checkers, mcb.mesh
 
 for path in sys.argv[sys.argv.index("--") + 1:]:
     V, F = (read_stl if path.lower().endswith(".stl") else read_obj)(path)
@@ -27,22 +34,47 @@ for path in sys.argv[sys.argv.index("--") + 1:]:
     me.update()
     o = bpy.data.objects.new("m", me)
     bpy.context.scene.collection.objects.link(o)
-    # the toolbox: bmesh, BVH tree, overlap with itself, minus pairs sharing a vertex
-    t = time.perf_counter()
+    rec = {"file": os.path.basename(path), "faces": len(F)}
+    tm = lambda: time.perf_counter()  # noqa: E731
+
+    t = tm()
+    co, tris, _ = md.read(me)
+    w = md.world(co, o.matrix_world)
+    rec["read"] = round(tm() - t, 3)
+
+    t = tm()
+    import meshcheck as mc
+    r = mc.check(w.tolist(), tris.tolist(), base=0, max_pairs=ck.MAX_PAIRS)
+    rec["fast"] = round(tm() - t, 3)
+    fast_faces = {k for p in r["checks"]["self_intersection"]["pairs"] for k in p}
+
+    with tempfile.TemporaryDirectory() as d:
+        t = tm()
+        obj = os.path.join(d, "m.obj")
+        with open(obj, "w", encoding="ascii", newline="\n") as f:
+            f.write("".join(["v %r %r %r\n" % tuple(v) for v in w.tolist()]))
+            f.write("".join(["f %d %d %d\n" % (a + 1, b + 1, c + 1) for a, b, c in tris.tolist()]))
+        rec["write"] = round(tm() - t, 3)
+        t = tm()
+        p = subprocess.run(["/usr/bin/time", "-f", "MAXRSS %M", ck.lean_path(), "--json",
+                            "--max-pairs", str(ck.MAX_PAIRS), obj], capture_output=True, text=True)
+        rec["proved"] = round(tm() - t, 3)
+        rec["proved_mb"] = round(int(p.stderr.split("MAXRSS ")[-1].split()[0]) / 1024, 1)
+
+    t = tm()
+    ck.check_object(o, verify=True)
+    rec["all"] = round(tm() - t, 3)
+
+    t = tm()
     bm = bmesh.new()
     bm.from_mesh(me)
     tree = BVHTree.FromBMesh(bm, epsilon=0.00001)
     overlap = tree.overlap(tree)
-    faces = {i for pair in overlap for i in pair}
-    bvh_s = time.perf_counter() - t
+    rec["bvh"] = round(tm() - t, 3)
     bm.free()
-    t = time.perf_counter()
-    r = mcb.check_object(o, verify=False)
-    mc_s = time.perf_counter() - t
-    print(json.dumps({"file": os.path.basename(path), "faces": len(F), "bvh_s": round(bvh_s, 3),
-                      "bvh_faces": len(faces), "mc_s": round(mc_s, 3),
-                      "mc_pairs": len(r["checks"]["self_intersection"]["pairs"]),
-                      "mc_faces": len({k for d in r["checks"]["self_intersection"]["pairs"] for k in d})}),
-          flush=True)
+    rec["bvh_faces"] = len({i for pair in overlap for i in pair})
+    rec["faces_hit"] = len(fast_faces)
+    rec["blender_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+    print(json.dumps(rec), flush=True)
     bpy.data.objects.remove(o)
     bpy.data.meshes.remove(me)

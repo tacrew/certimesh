@@ -38,6 +38,17 @@ theorem mk_ints {k : ℕ} {f : Face} {p q r : Point} {a b c : IPoint}
     exact ⟨IPoint.toPoint_of ha, IPoint.toPoint_of hb, IPoint.toPoint_of hc⟩
   · cases h
 
+theorem anyOf_sound {f : IPoint → Bool} {ls : List (Unit → List IPoint)}
+    (h : anyOf f ls = true) : ∃ y, f y = true := by
+  induction ls with
+  | nil => simp [anyOf] at h
+  | cons l ls ih =>
+    simp only [anyOf, Bool.or_eq_true] at h
+    rcases h with h | h
+    · obtain ⟨y, -, hy⟩ := List.any_eq_true.mp h
+      exact ⟨y, hy⟩
+    · exact ih h
+
 theorem mk_dirs {k : ℕ} {f : Face} {p q r : Point} {y : IPoint} {c : ℤ}
     (h : (y, c) ∈ (mkGoodFace k f p q r).dirs) :
     0 ≤ dot y.toPoint p + c ∧ 0 ≤ dot y.toPoint q + c ∧ 0 ≤ dot y.toPoint r + c := by
@@ -110,7 +121,7 @@ theorem certOk_sound {k₁ k₂ : ℕ} {f₁ f₂ : Face} {p q r p' q' r' : Poin
       · cases h
       · rename_i a' b' c' hint'
         obtain ⟨rfl, rfl, rfl⟩ := mk_ints hint'
-        obtain ⟨y, -, hok⟩ := List.any_eq_true.mp h
+        obtain ⟨y, hok⟩ := anyOf_sound h
         obtain ⟨h1, h2, h3⟩ := offsetOn_le a' b' c' y
         simp only [Bool.and_eq_true] at hok
         exact cert_sound h1 h2 h3 hok.1.1 hok.1.2 hok.2

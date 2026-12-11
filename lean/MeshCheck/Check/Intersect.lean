@@ -164,8 +164,8 @@ structure GoodFace where
 def GoodFace.box (g : GoodFace) : Box := triBox g.p g.q g.r
 
 /-- The normal, both ways, each with the offset that makes `y · z + c ≥ 0` on the triangle
-(0 at its lowest corner). Kept with each face; the other directions are worked out per pair
-(keeping the side normals too took four times the memory and saved no time). -/
+(0 at its lowest corner). Kept with each face; the in-plane side normals are worked out per
+pair (`sideNormals`; kept with every face they took four times the memory). -/
 def certDirs (p q r : IPoint) : List (IPoint × ℤ) :=
   let n := icross (q.sub p) (r.sub p)
   [n, n.neg].map fun y => (y, -(min (idot y p) (min (idot y q) (idot y r))))
@@ -194,6 +194,21 @@ def hasCorner (f : Face) (i : ℕ) : Bool := i == f.a || i == f.b || i == f.c
 
 /-- The offset that makes `y · z + c` ≥ 0 at the corners `a b c`, 0 at the lowest. -/
 def offsetOn (a b c y : IPoint) : ℤ := -(min (idot y a) (min (idot y b) (idot y c)))
+
+/-- Some direction in one of the lists passes `f`. The lists are built one at a time, each only
+when the ones before hold none (cheap ones first; the last, with 18 cross products, is rarely
+needed). -/
+def anyOf (f : IPoint → Bool) : List (Unit → List IPoint) → Bool
+  | [] => false
+  | l :: ls => (l ()).any f || anyOf f ls
+
+/-- The in-plane normals of the sides of `abc`, both ways: they separate faces in one plane
+(flat parts of a model). Worked out per pair; kept with every face they took most of the
+memory. -/
+def sideNormals (a b c : IPoint) : List IPoint :=
+  let m := icross (b.sub a) (c.sub a)
+  let ds := [icross m (b.sub a), icross m (c.sub b), icross m (a.sub c)]
+  ds ++ ds.map IPoint.neg
 
 /-- Directions worth trying for a pair, from the shape of `g₁ = pqr` (corners numbered by
 `f₁`) and the corners `abc` of `g₂` (numbered by `f₂`). Any list is safe: `certOk` checks
@@ -239,8 +254,10 @@ def certOk (g₁ g₂ : GoodFace) : Bool :=
       match g₂.ints with
       | none => false
       | some (a, b, c) =>
-        (pairDirs p q r g₁.f a b c g₂.f ++ g₁.dirs.map Prod.fst ++ edgeDirs p q r a b c).any fun y =>
-          okAll y (offsetOn a b c y)
+        anyOf (fun y => okAll y (offsetOn a b c y))
+          [fun _ => pairDirs p q r g₁.f a b c g₂.f, fun _ => sideNormals a b c,
+            fun _ => sideNormals p q r, fun _ => g₁.dirs.map Prod.fst,
+            fun _ => edgeDirs p q r a b c]
 
 /-- The linear program for corner `i` (0, 1, 2) of `g₁`: variables `λ₀ λ₁ λ₂ μ₀ μ₁ μ₂ ≥ 0`
 with `Σλ = Σμ`, `Σ λ·corner(g₁) = Σ μ·corner(g₂)` and `λᵢ = 1`. Feasible exactly when the
