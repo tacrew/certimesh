@@ -163,12 +163,12 @@ structure GoodFace where
 
 def GoodFace.box (g : GoodFace) : Box := triBox g.p g.q g.r
 
-/-- The normal and the in-plane side normals, both ways, each with the offset that makes
-`y · z + c ≥ 0` on the triangle (0 at its lowest corner). -/
+/-- The normal, both ways, each with the offset that makes `y · z + c ≥ 0` on the triangle
+(0 at its lowest corner). Kept with each face; the other directions are worked out per pair
+(keeping the side normals too took four times the memory and saved no time). -/
 def certDirs (p q r : IPoint) : List (IPoint × ℤ) :=
   let n := icross (q.sub p) (r.sub p)
-  let ds := [n, icross n (q.sub p), icross n (r.sub q), icross n (p.sub r)]
-  (ds ++ ds.map IPoint.neg).map fun y => (y, -(min (idot y p) (min (idot y q) (idot y r))))
+  [n, n.neg].map fun y => (y, -(min (idot y p) (min (idot y q) (idot y r))))
 
 def mkGoodFace (k : ℕ) (f : Face) (p q r : Point) : GoodFace :=
   let ints := match p.toIPoint?, q.toIPoint?, r.toIPoint? with

@@ -8,7 +8,9 @@ def stage {α : Type} (name : String) (f : Unit → α) (force : α → Nat) : I
   let x := f ()
   let n := force x
   let t1 ← IO.monoMsNow
-  IO.println s!"{name}: {t1 - t0} ms ({n})"
+  let status ← IO.FS.readFile "/proc/self/status"
+  let rss := (status.splitOn "\n").find? (·.startsWith "VmRSS") |>.getD ""
+  IO.println s!"{name}: {t1 - t0} ms ({n}) {rss}"
   return x
 
 def main (args : List String) : IO Unit := do
