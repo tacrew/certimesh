@@ -55,6 +55,32 @@ def test_summary():
     r = meshcheck.check_stl(os.path.join(ROOT, "tests", "stl_two_cubes_corner.stl"))
     assert r["summary"]["problems"][0]["kind"] == "pinched_vertex"
 
+def box(lo, hi, base):
+    """A closed axis-aligned box: 8 vertices, 12 outward triangles numbered from `base`."""
+    (x0, y0, z0), (x1, y1, z1) = lo, hi
+    v = [(x, y, z) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
+    q = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+    f = [t for a, b, c, d in q for t in ((a, b, c), (a, c, d))]
+    return v, [tuple(i + base for i in t) for t in f]
+
+
+def test_summary_intersections_per_pair_of_parts():
+    # a plate with two posts poking into it from below: one problem per post, located where
+    # the post meets the plate (not at the plate's centre)
+    V, F = [], []
+    for lo, hi in [((0, 0, 1), (10, 4, 1.5)), ((1, 1, 0), (2, 2, 1.2)), ((8, 2, 0), (9, 3, 1.2))]:
+        v, f = box(lo, hi, len(V))
+        V += v
+        F += f
+    s = meshcheck.check(V, F, summary=True)["summary"]
+    ps = [p for p in s["problems"] if p["kind"] == "self_intersection"]
+    assert sorted(p["shells"] for p in ps) == [[1, 2], [1, 3]], ps
+    for p in ps:
+        assert "if they are meant to be one solid, merge them" in p["message"], p["message"]
+        (x0, y0, z0), (x1, y1, z1) = p["bbox"]
+        assert 1 <= z0 and z1 <= 1.2 and x1 - x0 <= 1 and y1 - y0 <= 1, p["bbox"]
+
+
 def test_errors():
     for bad in [lambda: meshcheck.check([(float("nan"), 0, 0)], []),
                 lambda: meshcheck.check(V, TET, base=2),

@@ -488,46 +488,74 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             );
         }
     }
-    // 6. self-intersections, grouped into touching clusters
+    // 6. self-intersections: one problem per pair of shells that meet, and per cluster of
+    // touching faces within one shell
     if !r.self_intersections.is_empty() {
         let mut d = Dsu::new(valid.len());
         for &(a, b) in &r.self_intersections {
-            d.join(face_index[&a], face_index[&b]);
+            let (i, j) = (face_index[&a], face_index[&b]);
+            if shell_of[i] == shell_of[j] {
+                d.join(i, j);
+            }
         }
-        let mut clusters: BTreeMap<usize, (usize, Vec<usize>)> = BTreeMap::new();
-        let mut order: HashMap<usize, usize> = HashMap::new();
+        // where: the faces of an intersecting pair meet inside both their boxes, so the union
+        // of these overlaps bounds the intersection (closer than the faces' own boxes, which
+        // for a large face span far beyond it)
+        let face_box = |j: usize| {
+            let mut b = Bbox::empty();
+            for q in fpts(j) {
+                b.add(q);
+            }
+            b
+        };
+        let mut clusters: BTreeMap<usize, (usize, Vec<usize>, Bbox)> = BTreeMap::new();
+        let mut order: HashMap<(usize, usize), usize> = HashMap::new();
         for &(a, b) in &r.self_intersections {
-            let root = d.root(face_index[&a]);
+            let (i, j) = (face_index[&a], face_index[&b]);
+            let (si, sj) = (shell_of[i], shell_of[j]);
+            // shells are numbered from 1, so (0, root) never equals a pair of shells
+            let key = if si == sj { (0, d.root(i)) } else { (si.min(sj), si.max(sj)) };
             let next = order.len();
-            let id = *order.entry(root).or_insert(next);
-            let c = clusters.entry(id).or_insert((0, Vec::new()));
+            let id = *order.entry(key).or_insert(next);
+            let c = clusters.entry(id).or_insert((0, Vec::new(), Bbox::empty()));
             c.0 += 1;
             c.1.push(a);
             c.1.push(b);
+            let (bi, bj) = (face_box(i), face_box(j));
+            let mut lo = [0.0; 3];
+            let mut hi = [0.0; 3];
+            for k in 0..3 {
+                lo[k] = bi.lo[k].max(bj.lo[k]);
+                hi[k] = bi.hi[k].min(bj.hi[k]);
+                // the summary's coordinates may be transformed (rounded) copies of the checked
+                // ones, so the boxes may miss each other by a rounding error
+                if lo[k] > hi[k] {
+                    let m = lo[k] / 2.0 + hi[k] / 2.0;
+                    lo[k] = m;
+                    hi[k] = m;
+                }
+            }
+            c.2.add(lo);
+            c.2.add(hi);
         }
         let total = clusters.len();
-        for (k, (pairs, mut faces)) in clusters.into_values().enumerate() {
+        let shell_text = |s: usize| {
+            format!(
+                "shell {} has {} around {}",
+                s,
+                count(sh_faces[s], "face", "faces"),
+                show(&pt(sh_box[s].centre()))
+            )
+        };
+        for (k, (pairs, mut faces, b)) in clusters.into_values().enumerate() {
             faces.sort_unstable();
             faces.dedup();
-            let mut b = Bbox::empty();
             let mut shells: Vec<usize> = Vec::new();
             for f in &faces {
-                let j = face_index[f];
-                for q in fpts(j) {
-                    b.add(q);
-                }
-                shells.push(shell_of[j]);
+                shells.push(shell_of[face_index[f]]);
             }
             shells.sort_unstable();
             shells.dedup();
-            let what = if shells.len() >= 2 {
-                format!(
-                    "separate parts (shells {}) intersect each other",
-                    list_text(&shells)
-                )
-            } else {
-                format!("the surface of shell {} passes through itself", shells[0])
-            };
             // parts that only meet along an unwelded seam touch there, which counts as intersecting
             let seam = !seam_vertices.is_empty()
                 && faces.iter().all(|f| {
@@ -536,21 +564,39 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
                         .iter()
                         .any(|v| seam_vertices.contains(v))
                 });
-            let what = if seam {
-                what + ", probably only where they touch along the unwelded seam (check 3)"
+            let (what, parts) = if shells.len() >= 2 {
+                (
+                    format!(
+                        "separate parts (shells {} and {}) intersect each other",
+                        shells[0], shells[1]
+                    ),
+                    format!("; {}, {}", shell_text(shells[0]), shell_text(shells[1])),
+                )
             } else {
-                what
+                (
+                    format!("the surface of shell {} passes through itself", shells[0]),
+                    String::new(),
+                )
+            };
+            let hint = if seam {
+                ", probably only where they touch along the unwelded seam (check 3)"
+            } else if shells.len() >= 2 {
+                "; if they are meant to be one solid, merge them (e.g. a Boolean union)"
+            } else {
+                ""
             };
             add(
                 6,
                 "self_intersection",
                 format!(
-                    "intersection {} of {}: {} ({}), around {}{}",
+                    "intersection {} of {}: {} ({}), around {}{}{}{}",
                     k + 1,
                     total,
                     what,
                     count(pairs, "face pair", "face pairs"),
                     show(&pt(b.centre())),
+                    parts,
+                    hint,
                     nums("faces", &faces)
                 ),
                 json!({"shells": shells, "pairs": pairs, "faces": ids(&faces),

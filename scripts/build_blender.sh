@@ -32,6 +32,10 @@ strip -o "$BUILD/lean/meshcheck-lean" lean/.lake/build/bin/meshcheck
 scripts/build_lean_windows.sh
 cp "$HOME/.cache/meshcheck-blender/lean-windows/meshcheck-lean.exe" "$BUILD/lean/"
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' blender/meshcheck/blender_manifest.toml)
+# Blender keeps an installed wheel whose file name is unchanged, so an update of the extension
+# would keep the old fast checker: the wheel's version must move with the extension's.
+PYVERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/python/pyproject.toml)
+[ "$PYVERSION" = "$VERSION" ] || { echo "version $VERSION in blender_manifest.toml but $PYVERSION in rust/python/pyproject.toml: keep them equal"; exit 1; }
 rm -rf blender/dist && mkdir -p blender/dist
 for P in linux_x64 windows_x64; do
   S="$BUILD/src-$P"

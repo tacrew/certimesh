@@ -27,6 +27,7 @@ cc -Wall -o rust/target/smoke rust/capi/examples/smoke.c -Irust/capi/include -Lr
 (cd rust/capi/examples && "$ROOT/rust/target/smoke")
 echo "== Python"
 if [ ! -x .venv/bin/maturin ]; then python3 -m venv .venv && .venv/bin/pip -q install maturin numpy; fi
+rm -f rust/target/wheels/meshcheck-*.whl
 (cd rust/python && "$ROOT/.venv/bin/maturin" build -q --release -o "$ROOT/rust/target/wheels" >/dev/null)
 .venv/bin/pip -q install --force-reinstall --no-deps rust/target/wheels/meshcheck-*.whl
 .venv/bin/python rust/python/tests/test_meshcheck.py

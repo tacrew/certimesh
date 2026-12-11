@@ -381,8 +381,8 @@ def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
     (check 6: two triangles that share a point, other than through shared vertex numbers;
     triangles of different objects share none, so touching counts). Only triangles whose box
     meets another object's box take part. Returns {"pairs": {(i, j): [(t, u), ...]}} with
-    object indices i < j into `objects` and their triangle numbers, "around": the mean of
-    those triangles' corners per pair, "polygons": per object, the polygon of each triangle,
+    object indices i < j into `objects` and their triangle numbers, "bbox" and "around": per
+    pair, a box around where they meet and its centre, "polygons": per object, the polygon of each triangle,
     "applied": per object, whether its modifiers were applied, and "proved": None, or {"agrees": ...} when the proved checker ran (its pairs are the ones
     returned). Raises ValueError if the triangles cannot be checked (e.g. a NaN)."""
     import numpy as np
@@ -429,12 +429,17 @@ def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
             proved = lean["checks"]["self_intersection"]["pairs"]
             r["proved"] = {"agrees": sorted(map(tuple, proved)) == sorted(map(tuple, fast))}
             r["pairs"] = cross(proved)
-    r["around"] = {}
+    # where: two intersecting triangles meet inside both their boxes
+    r["around"], r["bbox"] = {}, {}
     for (i, j), tu in r["pairs"].items():
         (wa, ta, _, _), (wb, tb, _, _) = parts[i], parts[j]
-        pts = np.concatenate([wa[ta[[t for t, _ in tu]]].reshape(-1, 3),
-                              wb[tb[[u for _, u in tu]]].reshape(-1, 3)])
-        r["around"][(i, j)] = tuple(float(x) for x in pts.mean(axis=0))
+        pa = wa[ta[[t for t, _ in tu]]]
+        pb = wb[tb[[u for _, u in tu]]]
+        lo = np.maximum(pa.min(axis=1), pb.min(axis=1))
+        hi = np.minimum(pa.max(axis=1), pb.max(axis=1))
+        lo, hi = lo.min(axis=0), hi.max(axis=0)
+        r["bbox"][(i, j)] = (tuple(map(float, lo)), tuple(map(float, hi)))
+        r["around"][(i, j)] = tuple(float(x) for x in (lo + hi) / 2)
     return r
 
 

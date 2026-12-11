@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "meshcheck"
-version = "0.1.0"
+version = "0.3.0"
 description = "Exact triangle-mesh checker (Rust port of a checker proved correct in Lean 4)"
 requires-python = ">=3.10"
 license = "GPL-3.0-or-later"
