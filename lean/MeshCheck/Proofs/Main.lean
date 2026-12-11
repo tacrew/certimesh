@@ -45,25 +45,22 @@ theorem check_correct : (check m).Correct m := by
       fun x hx => directedEdges_nodup (mem_good_distinct m hx)
   have h_bnd : ListsWithFaces ((check m).boundary.map Report.unordered) m.boundaryEdges
       m.facesOn := by
-    have := listsWithFaces_unordered m (P := fun n => n == 1) rfl <| listsWithFaces_groups
-      (sides m.vertices.length m) (facesOnKey m) (fun _ _ => mem_sides m) hnd_s (fun n => n == 1) rfl
-      (fun x y => pairLe x.1 y.1)
+    have := listsWithFaces_unordered m (P := fun n => n == 1) rfl <| listsWithFaces_sidesWhere m
+      edgeKeys edgeKeys_snd (facesOnKey m) (fun _ _ => mem_sides m) hnd_s (fun n => n == 1) rfl
     have hs : {e | (fun n => n == 1) (m.facesOn e).ncard = true} = m.boundaryEdges := by
       ext e; simp [boundaryEdges]
     rw [hs] at this; exact this
   have h_nm : ListsWithFaces ((check m).nonManifold.map Report.unordered) m.nonManifoldEdges
       m.facesOn := by
-    have := listsWithFaces_unordered m (P := fun n => decide (3 ≤ n)) rfl <| listsWithFaces_groups
-      (sides m.vertices.length m) (facesOnKey m) (fun _ _ => mem_sides m) hnd_s
-      (fun n => decide (3 ≤ n)) rfl
-      (fun x y => pairLe x.1 y.1)
+    have := listsWithFaces_unordered m (P := fun n => decide (3 ≤ n)) rfl <|
+      listsWithFaces_sidesWhere m edgeKeys edgeKeys_snd (facesOnKey m) (fun _ _ => mem_sides m)
+        hnd_s (fun n => decide (3 ≤ n)) rfl
     have hs : {e | (fun n => decide (3 ≤ n)) (m.facesOn e).ncard = true} = m.nonManifoldEdges := by
       ext e; simp [nonManifoldEdges]
     rw [hs] at this; exact this
   have h_mis : ListsWithFaces (check m).misoriented m.misorientedEdges m.facesAlong := by
-    have := listsWithFaces_groups (directedSides m.vertices.length m) m.facesAlong
+    have := listsWithFaces_sidesWhere m Face.directedEdges directedEdges_snd m.facesAlong
       (fun _ _ => mem_directedSides m) hnd_d (fun n => decide (2 ≤ n)) rfl
-      (fun x y => pairLe x.1 y.1)
     have hs : {d | (fun n => decide (2 ≤ n)) (m.facesAlong d).ncard = true} =
         m.misorientedEdges := by
       ext d; simp [misorientedEdges]

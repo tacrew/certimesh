@@ -83,7 +83,7 @@ spec's unordered pair `s(a, b)`, so the pairs printed are the spec's edges.
   `Classical.choice`, `Quot.sound`).
 - The compiler and runtime: `check` is trusted to run as its Lean definition says. In particular
   the runtime implementations of `Nat`/`Int` big-number arithmetic (GMP), `Array`,
-  `Std.HashMap` and `List.mergeSort` (where `@[csimp]` swaps an implementation in, the swap is
+  `Std.HashMap`, `Array.mergeSort` and `List.mergeSort` (where `@[csimp]` swaps an implementation in, the swap is
   proved correct).
 - Parallel evaluation (`Check/Par.lean`): in the logic `Task.spawn f` is just the value `f ()`,
   and the parallel `parMap`, `par2` and the rest are proved equal to `List.map` and the like

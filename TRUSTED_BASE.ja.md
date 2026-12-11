@@ -74,7 +74,7 @@ Rust 版との差分テストでも、ランダムな PLY（全型、余分な�
 
 - Lean 4 のカーネル（証明の検査）と、標準の3公理（`propext`, `Classical.choice`, `Quot.sound`）。
 - コンパイラと実行時ライブラリ：`check` は Lean の定義どおりにコンパイルされて動くと信頼している。
-  特に `Nat`/`Int` の多倍長演算（GMP）、`Array`、`Std.HashMap`、`List.mergeSort` の
+  特に `Nat`/`Int` の多倍長演算（GMP）、`Array`、`Std.HashMap`、`Array.mergeSort`、`List.mergeSort` の
   実行時の実装（`@[csimp]` で置き換えられるものは、置き換えの正しさが証明済み）。
 - 並列計算（`Check/Par.lean`）：論理の上では `Task.spawn f` は `f ()` の値そのもので、並列版の
   `parMap` などが `List.map` などと等しいことは証明済み（`Proofs/Par.lean`）。実行時のスレッドプールと

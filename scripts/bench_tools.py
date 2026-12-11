@@ -33,7 +33,7 @@ def worker(tool, path):
     # import first: the time is the work alone
     if tool == "mc":
         import meshcheck as mc
-        v, f = V.tolist(), F.tolist()  # what it takes; converted before the clock starts
+        v, f = V, F  # numpy arrays, as the other in-memory tools take them
     elif tool == "cgal":
         import igl.copyleft.cgal as cg
     elif tool == "meshlab":

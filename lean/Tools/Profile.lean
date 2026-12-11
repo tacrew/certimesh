@@ -82,6 +82,13 @@ def pairStats (s : Mesh) (lim : Nat) : IO Unit := do
   IO.println s!"{(← IO.monoMsNow) - t0} ms"
   for (k, v) in st.toList.mergeSort (fun a b => a.1 ≤ b.1) do IO.println s!"{k}: {v}"
 
+def undirected (n : Nat) (m : Spec.Mesh) :=
+  let a := sortedSides n m edgeKeys
+  (sidesWhere n m a (· == 1), sidesWhere n m a (3 ≤ ·))
+
+def directed (n : Nat) (m : Spec.Mesh) :=
+  sidesWhere n m (sortedSides n m Spec.Face.directedEdges) (2 ≤ ·)
+
 def main (args : List String) : IO Unit := do
   if args.contains "--words" then return ← wordsOnly args[0]!
   let base ← kb "VmRSS:"
@@ -96,8 +103,8 @@ def main (args : List String) : IO Unit := do
     | "checks12" => stage st (fun _ => let vs := m.vertices.toArray
         (facesWhere m fun f => !allInRange n f) ++
         (facesWhere m fun f => indexValid n f && degenerate vs f)) List.length
-    | "und" => stage st (fun _ => groups (sides n m)) List.length
-    | "dir" => stage st (fun _ => groups (directedSides n m)) List.length
+    | "und" => stage st (fun _ => undirected n m) fun x => x.1.length + x.2.length
+    | "dir" => stage st (fun _ => directed n m) List.length
     | "scale" => stage st (fun _ => scaleMesh (intScale m) m) (fun m => m.vertices.length)
     | "good" => stage st (fun _ => goodFaces s) List.length
     | "tree" => stage st (fun _ => let cs := coarseShift s

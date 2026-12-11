@@ -13,3 +13,4 @@ import MeshCheck.Proofs.Sanity
 import MeshCheck.Spec.Tet
 import MeshCheck.Check.Tet
 import MeshCheck.Proofs.Tet
+import MeshCheck.Proofs.Runs

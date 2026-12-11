@@ -1,5 +1,5 @@
 import MeshCheck.Proofs.SpecLemmas
-import MeshCheck.Proofs.Group
+import MeshCheck.Proofs.Runs
 import MeshCheck.Proofs.Par
 
 /-!
@@ -180,6 +180,57 @@ theorem listsWithFaces_groups {κ : Type} [BEq κ] [LawfulBEq κ] [Hashable κ]
     have hp' := (List.mergeSort_perm (entries xs e).reverse (fun a b => decide (a ≤ b)))
     refine ⟨hp'.nodup_iff.mpr (List.nodup_reverse.mpr (hnd e)), fun k => ?_⟩
     rw [hp'.mem_iff, List.mem_reverse, mem_entries, hS]
+
+/-! ## Sides grouped by sorting -/
+
+/-- Packed sides fit: their second vertex is at most the number of vertices, their face number
+at most the number of faces. -/
+theorem sides_bounds (key : Face → List (ℕ × ℕ))
+    (hkey : ∀ f : Face, ∀ e ∈ key f, e.2 = f.a ∨ e.2 = f.b ∨ e.2 = f.c) :
+    ∀ p ∈ ((numbered m).filter fun x => indexValid m.vertices.length x.1).flatMap
+      (fun x => (key x.1).map (·, x.2)),
+      p.1.2 < m.vertices.length + 1 ∧ p.2 < m.faces.length + 1 := by
+  intro p hp
+  simp only [List.mem_flatMap, List.mem_map] at hp
+  obtain ⟨x, hx, e, he, rfl⟩ := hp
+  obtain ⟨hf, hv⟩ := (mem_good m).mp hx
+  obtain ⟨⟨-, ha⟩, ⟨-, hb⟩, ⟨-, hc⟩, -⟩ := hv
+  refine ⟨?_, ?_⟩
+  · rcases hkey x.1 e he with h | h | h <;> simp only [h] <;> omega
+  · obtain ⟨f, k⟩ := x
+    cases k with
+    | zero => simp [Mesh.face] at hf
+    | succ i =>
+      simp only [Mesh.face] at hf
+      have := (List.getElem?_eq_some_iff.mp hf).1
+      simp only; omega
+
+theorem edgeKeys_snd (f : Face) : ∀ e ∈ edgeKeys f, e.2 = f.a ∨ e.2 = f.b ∨ e.2 = f.c := by
+  intro e he
+  simp only [edgeKeys, spair, List.mem_cons, List.not_mem_nil, or_false] at he
+  rcases he with rfl | rfl | rfl <;> simp only <;> omega
+
+theorem directedEdges_snd (f : Face) :
+    ∀ e ∈ f.directedEdges, e.2 = f.a ∨ e.2 = f.b ∨ e.2 = f.c := by
+  intro e he
+  simp only [Face.directedEdges, List.mem_cons, List.not_mem_nil, or_false] at he
+  rcases he with rfl | rfl | rfl <;> simp
+
+/-- The sides on a number of faces satisfying `P`, as `check` lists them from the sorted
+array of packed sides, are exactly the sides `e` with `P (S e).ncard`, each with exactly its
+faces `S e`. -/
+theorem listsWithFaces_sidesWhere (key : Face → List (ℕ × ℕ))
+    (hkey : ∀ f : Face, ∀ e ∈ key f, e.2 = f.a ∨ e.2 = f.b ∨ e.2 = f.c) (S : ℕ × ℕ → Set ℕ)
+    (hS : ∀ e k, (e, k) ∈ ((numbered m).filter fun x => indexValid m.vertices.length x.1).flatMap
+      (fun x => (key x.1).map (·, x.2)) ↔ k ∈ S e)
+    (hnd : ∀ e, (entries (((numbered m).filter fun x => indexValid m.vertices.length x.1).flatMap
+      (fun x => (key x.1).map (·, x.2))) e).Nodup)
+    (P : ℕ → Bool) (hP : P 0 = false) :
+    ListsWithFaces (sidesWhere m.vertices.length m (sortedSides m.vertices.length m key) P)
+      {e | P (S e).ncard = true} S := by
+  rw [sidesWhere_sortedSides]
+  exact listsWithFaces_runs _ _ _ (fun p hp => (sides_bounds m key hkey p hp).1)
+    (fun p hp => (sides_bounds m key hkey p hp).2) S hS hnd P hP
 
 /-- Renaming the keys of a list by a map that is one-to-one on them. -/
 theorem listsWithFaces_map {α β : Type} {l : List (α × List ℕ)} {S : Set α} {F : α → Set ℕ}

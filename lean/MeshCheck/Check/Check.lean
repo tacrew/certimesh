@@ -15,13 +15,11 @@ open Spec
 def checkWith (m : Mesh) (sis : List (Nat × Nat)) : Report :=
   let n := m.vertices.length
   let vs := m.vertices.toArray
-  let byEdge := fun (x y : (Nat × Nat) × List Nat) => pairLe x.1 y.1
-  -- one grouping at a time: the undirected one is dropped before the directed one is made
-  let und := groups (sides n m)
-  let boundary := (und.filter fun x => x.2.length == 1).mergeSort byEdge
-  let nonManifold := (und.filter fun x => 3 ≤ x.2.length).mergeSort byEdge
-  let misoriented := ((groups (directedSides n m)).filter fun x => 2 ≤ x.2.length).mergeSort
-    fun x y => pairLe x.1 y.1
+  -- one sorted array at a time: the undirected one is dropped before the directed one is made
+  let und := sortedSides n m edgeKeys
+  let boundary := sidesWhere n m und (· == 1)
+  let nonManifold := sidesWhere n m und (3 ≤ ·)
+  let misoriented := sidesWhere n m (sortedSides n m Face.directedEdges) (2 ≤ ·)
   { outOfRange := facesWhere m fun f => !allInRange n f
     repeatedIndex := facesWhere m fun f => !distinct f
     degenerate := facesWhere m fun f => indexValid n f && degenerate vs f
