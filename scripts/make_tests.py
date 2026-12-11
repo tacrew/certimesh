@@ -201,7 +201,7 @@ def main():
     write("isolated", [(0,0,0),(1,0,0),(0,1,0),(0,0,1),(5,5,5)], TET_F, "tetrahedron plus unused vertex 5")
     write("no_faces", [(0,0,0),(1,0,0),(0,1,0)], [], "three vertices, no faces")
     write("double_sided", [(0,0,0),(1,0,0),(0,1,0)], [(1,2,3),(1,3,2)],
-          "one triangle twice, opposite ways: a closed zero-thickness sheet (QUESTIONS.md Q4)")
+          "one triangle twice, opposite ways: a closed zero-thickness sheet (docs/checks.md)")
     stl_tests()
     ply_tests()
     # --- check 6: self-intersection ---

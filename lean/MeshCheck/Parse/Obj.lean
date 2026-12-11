@@ -10,7 +10,7 @@ public import MeshCheck.Check.Par
 /-!
 # OBJ subset → `Mesh`
 
-Trusted (see TRUSTED_BASE.md): this file is not proved.
+Trusted (see docs/proofs.md, "What is trusted"): this file is not proved.
 
 * `v x y z ...`: a vertex; the first three numbers are the coordinates, the rest are ignored.
 * `f i j k`: a triangle. Each item may be `v`, `v/vt`, `v//vn` or `v/vt/vn`; only `v` is used.

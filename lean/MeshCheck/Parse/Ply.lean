@@ -10,7 +10,7 @@ public import MeshCheck.Parse.Words
 /-!
 # PLY (ASCII or binary) → `Mesh`
 
-Trusted (see TRUSTED_BASE.md): this file is not proved. `rust/core/src/ply.rs` reads the same
+Trusted (see docs/proofs.md, "What is trusted"): this file is not proved. `rust/core/src/ply.rs` reads the same
 way, with the same messages.
 
 * The header: a `ply` line, `format ascii|binary_little_endian|binary_big_endian 1.0`,

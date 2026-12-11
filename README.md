@@ -1,7 +1,5 @@
 # meshcheck
 
-English | [日本語](README.ja.md)
-
 A checker for triangle meshes (OBJ, STL, PLY) whose verdicts are **proved correct in Lean 4**.
 Coordinates are read as IEEE-754 doubles and every computation uses their exact values
 (rationals): nothing is rounded, there are no tolerances. It only detects: it reports every
@@ -22,8 +20,8 @@ pipelines, asset validation, and language models that build models in Blender.
 8. Faces point outward: the enclosed volume is positive (catches inside-out and zero-thickness
    meshes).
 
-A mesh is OK when 5–8 hold. Isolated vertices are a warning. `QUESTIONS.md` records the fine points
-of each definition (every note has a Japanese version, `*.ja.md`).
+A mesh is OK when 5–8 hold. Isolated vertices are a warning. [docs/checks.md](docs/checks.md)
+gives the exact meaning of each check and how each file format is read.
 
 STL is read in binary and ASCII. STL has no shared vertices, so corners with exactly the same
 coordinates are merged first; corners that differ at all are not (the gap is reported as a hole).
@@ -52,9 +50,9 @@ does not change the verdict, and turning every face of an outward mesh over make
 check 8. With `--max-pairs N` the report is the same except that check 6 lists the first N
 pairs of its list, every one of them intersecting, with the same verdict (`checkCapped_*`).
 
-Not proved, and listed in `TRUSTED_BASE.md`: the file parsers (decimal to the nearest double
-is tested against Python on 20 000 cases), the output formatting, the Lean compiler and
-runtime. `PROOF_STATUS.md` describes the proofs.
+Not proved: the file parsers (decimal to the nearest double is tested against Python on
+20 000 cases), the output formatting, the Lean compiler and runtime.
+[docs/proofs.md](docs/proofs.md) describes the proofs and lists everything that is trusted.
 
 ## Use it
 
@@ -128,6 +126,11 @@ joined, a bug for objects meant to stay apart.
 
 The functions behind it (`feedback`, `feedback_all`, `between_objects`, `check_object`) are in
 the extension's module (`bl_ext.blender_org.meshcheck` when installed from extensions.blender.org).
+`check_object(obj)` returns the `--json` dict (numbered from 0) with `r["select"]` (the Blender
+elements to select for each check), `r["summary"]` (the summary above as JSON) and
+`r["proved"]` (the proved checker's verdict, `{"ok", "agrees"}`).
+`bpy.ops.mesh.meshcheck_select(kind="self_intersection")` selects the faces at fault. For files,
+`meshcheck-rs --summary model.stl` prints the same summary.
 
 ### Command line (proved checker)
 
@@ -167,6 +170,8 @@ cd rust && cargo build --release
 target/release/meshcheck-rs [--json] [--summary] model.obj
 ```
 
+Tetrahedra (`.msh`) are read by the CLI only; the C and Python interfaces take surfaces.
+
 - C: `rust/capi/include/meshcheck.h`, `libmeshcheck.so` / `.a`; example `rust/capi/examples/smoke.c`.
 - Python (3.11+): `cd rust/python && maturin build --release`; `meshcheck.check(vertices, faces)`
   (n×3 numpy arrays, read straight from their memory, or sequences), `meshcheck.check_obj(path)`,
@@ -174,7 +179,7 @@ target/release/meshcheck-rs [--json] [--summary] model.obj
 
 ## Why exact
 
-`DEMO.md` compares with a straightforward floating-point checker: one mesh where doubles call a
+[docs/comparison.md](docs/comparison.md) compares with a straightforward floating-point checker: one mesh where doubles call a
 valid triangle degenerate, one where they miss a degenerate one, and why no tolerance fixes
 both.
 
@@ -190,9 +195,17 @@ both.
 | `rust/` | the fast checker, C ABI, Python module |
 | `blender/` | the Blender extension and its tests |
 | `tests/` | test meshes and their expected results |
+| `docs/` | what is checked, what is proved and trusted, the comparison with floating point |
 | `scripts/check_all.sh` | builds everything, prints the proofs' axioms, runs every test |
+
+## Contributing
+
+Bug reports with a mesh that shows the problem are welcome as issues. Pull requests are not
+accepted.
 
 ## License
 
 GPL-3.0-or-later (`LICENSE`). Copyright 2026 tacrew. The Rust crates it uses (num-bigint,
-robust, serde_json, pyo3, …) are MIT / Apache-2.0, compatible with GPLv3.
+robust, serde_json, pyo3, …) are MIT / Apache-2.0, compatible with GPLv3. The proved checker's
+program includes the Lean runtime (Apache-2.0) and GMP (LGPL-3.0-or-later), linked statically;
+the source in this repository is what is needed to rebuild it with another GMP.

@@ -9,7 +9,7 @@ public import MeshCheck.Parse.Binary64
 /-!
 # Gmsh MSH (ASCII, versions 2.x and 4.1) → `TetMesh`
 
-Trusted (see TRUSTED_BASE.md): this file is not proved.
+Trusted (see docs/proofs.md, "What is trusted"): this file is not proved.
 
 * Lines are split on spaces, tabs and `\r`. A leading byte-order mark is skipped.
 * Sections `$MeshFormat`, `$Nodes`, `$Elements` are read; any other `$Name` section is skipped

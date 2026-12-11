@@ -6,7 +6,7 @@ import MeshCheck.Proofs.Main
 The program reads a file into a `CMesh` (coordinates as binary64 bit patterns) and reports
 `c.check` (or `c.checkCapped k`). These are `check c.toMesh` and `checkCapped c.toMesh k`, so
 `check_correct` holds for what the program prints (`CMesh.check_correct`). That `c.toMesh` is
-the mesh in the file is the parsers' part (TRUSTED_BASE.md §2, §3).
+the mesh in the file is the parsers' part (docs/proofs.md, "What is trusted").
 -/
 
 namespace MeshCheck.Check

@@ -6,7 +6,7 @@ public import MeshCheck.Spec.TetMesh
 @[expose] public section
 
 /-!
-# Spec: tetrahedral meshes (phase 5)
+# Spec: tetrahedral meshes
 
 A tetrahedral mesh is valid when
 

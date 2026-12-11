@@ -14,7 +14,7 @@ A mesh is what the OBJ file says, with nothing interpreted yet:
   checked here (that is check 1).
 
 Coordinates are exact rationals. Each one is the exact value of the IEEE-754 double that the
-file's decimal text reads as (see TRUSTED_BASE.md). Everything after that is exact: no
+file's decimal text reads as (see docs/proofs.md). Everything after that is exact: no
 function in the spec or in the checker rounds.
 -/
 

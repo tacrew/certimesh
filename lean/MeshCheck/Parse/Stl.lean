@@ -11,7 +11,7 @@ public import Std.Data.HashMap
 /-!
 # STL (binary or ASCII) → `Mesh`
 
-Trusted (see TRUSTED_BASE.md): this file is not proved.
+Trusted (see docs/proofs.md, "What is trusted"): this file is not proved.
 
 * Binary when the file has at least 84 bytes and exactly `84 + 50 n` bytes, `n` being the
   facet count at byte 80; otherwise ASCII, which must start with `solid`.

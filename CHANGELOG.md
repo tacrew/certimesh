@@ -8,8 +8,8 @@ First release.
   consistent orientation, watertight, no self-intersections, no pinched vertices, outward
   normals; isolated vertices as a warning. Exact arithmetic throughout.
 - The checker is written in Lean 4 with a proof that every verdict and every list of problems
-  is exactly what the specification says (`check_correct`, see PROOF_STATUS.md; what is trusted
-  is listed in TRUSTED_BASE.md).
+  is exactly what the specification says (`check_correct`; see docs/proofs.md for what is proved and what is
+  trusted).
 - A fast Rust version of the same checks (CLI, C library, Python module), tested to agree with
   the Lean version byte for byte.
 - Input: OBJ, STL (binary and ASCII), PLY (ASCII and binary), Gmsh MSH (tetrahedra).

@@ -1,7 +1,5 @@
 # Compared with a floating-point checker
 
-(Japanese: DEMO.ja.md)
-
 `scripts/naive_check.py` (NumPy, about 50 lines) is a straightforward checker that computes cross
 products in doubles. A face is degenerate when its cross product has length 0 (default) or at
 most `--eps`. The edge checks are combinatorial and agree with the Lean version; only the

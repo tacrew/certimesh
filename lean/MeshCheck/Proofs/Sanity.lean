@@ -4,7 +4,7 @@ import MeshCheck.Proofs.Main
 # Sanity theorems about the spec
 
 The main theorem says the checker computes the spec. These say the spec means what the docs
-say it means (QUESTIONS.md Q27), so that a slip in a definition would show up as a theorem that
+say it means (docs/checks.md, check 8), so that a slip in a definition would show up as a theorem that
 does not go through.
 
 * Moving a mesh changes no verdict (`ok_translate`): in particular the enclosed volume of a

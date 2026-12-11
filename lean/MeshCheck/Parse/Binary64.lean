@@ -5,7 +5,7 @@ module
 /-!
 # Decimal text → the exact value of the nearest IEEE-754 double
 
-Trusted (see TRUSTED_BASE.md): this file is not proved. It does not use Lean's `Float`:
+Trusted (see docs/proofs.md, "What is trusted"): this file is not proved. It does not use Lean's `Float`:
 the decimal is read as an exact fraction of natural numbers and rounded to binary64 with
 integer arithmetic (one division with remainder), round-to-nearest, ties-to-even, as
 IEEE-754 does by default.

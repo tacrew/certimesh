@@ -5,7 +5,7 @@ module
 /-!
 # Words of a text, read one at a time
 
-Trusted (see TRUSTED_BASE.md): this file is not proved.
+Trusted (see docs/proofs.md, "What is trusted"): this file is not proved.
 
 The ASCII STL and PLY readers take the words of the file (split at space, tab, CR and LF) one
 at a time from its bytes, so that a large file is never held as millions of separate strings.
