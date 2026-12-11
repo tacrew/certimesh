@@ -115,11 +115,179 @@ theorem certOk_sound {k₁ k₂ : ℕ} {f₁ f₂ : Face} {p q r p' q' r' : Poin
         simp only [Bool.and_eq_true] at hok
         exact cert_sound h1 h2 h3 hok.1.1 hok.1.2 hok.2
 
+/-! ## A side through the other face -/
+
+/-- `det[b - a, c - a, d - a]` over the rationals. -/
+def vol (a b c d : Point) : ℚ := dot (cross (b.sub a) (c.sub a)) (d.sub a)
+
+theorem ivol_cast (a b c d : IPoint) :
+    ((ivol a b c d : ℤ) : ℚ) = vol a.toPoint b.toPoint c.toPoint d.toPoint := by
+  simp only [ivol, vol, idot, icross, IPoint.sub, dot, cross, Point.sub, IPoint.toPoint]
+  push_cast; ring
+
+theorem side_cast (a t₀ t₁ t₂ : IPoint) :
+    ((idot (icross (t₁.sub t₀) (t₂.sub t₀)) (a.sub t₀) : ℤ) : ℚ) =
+      vol t₀.toPoint t₁.toPoint t₂.toPoint a.toPoint := by
+  simp only [vol, idot, icross, IPoint.sub, dot, cross, Point.sub, IPoint.toPoint]
+  push_cast; ring
+
+/-- The volumes of the line `a b` against the sides of `t₀ t₁ t₂` add up to the difference of
+those of `b` and `a` against the triangle. -/
+theorem vol_sum (a b t₀ t₁ t₂ : Point) :
+    vol a b t₁ t₂ + vol a b t₂ t₀ + vol a b t₀ t₁ = vol t₀ t₁ t₂ b - vol t₀ t₁ t₂ a := by
+  simp only [vol, dot, cross, Point.sub]; ring
+
+/-- ... and, as weights of the corners, give the point where the line meets the plane. -/
+theorem vol_point (a b t₀ t₁ t₂ : Point) :
+    vol a b t₁ t₂ * t₀.x + vol a b t₂ t₀ * t₁.x + vol a b t₀ t₁ * t₂.x =
+        vol t₀ t₁ t₂ b * a.x - vol t₀ t₁ t₂ a * b.x ∧
+      vol a b t₁ t₂ * t₀.y + vol a b t₂ t₀ * t₁.y + vol a b t₀ t₁ * t₂.y =
+        vol t₀ t₁ t₂ b * a.y - vol t₀ t₁ t₂ a * b.y ∧
+      vol a b t₁ t₂ * t₀.z + vol a b t₂ t₀ * t₁.z + vol a b t₀ t₁ * t₂.z =
+        vol t₀ t₁ t₂ b * a.z - vol t₀ t₁ t₂ a * b.z := by
+  simp only [vol, dot, cross, Point.sub]; refine ⟨?_, ?_, ?_⟩ <;> ring
+
+/-- When `segThrough` holds, some point is a combination of `a b` and of `t₀ t₁ t₂` with
+nonnegative weights (`u v` and `w₀ w₁ w₂`), the same positive total on both sides. -/
+theorem segThrough_sound {a b t₀ t₁ t₂ : IPoint}
+    (h : segThrough (icross (t₁.sub t₀) (t₂.sub t₀)) a b t₀ t₁ t₂ = true) :
+    ∃ u v w₀ w₁ w₂ : ℚ, 0 ≤ u ∧ 0 ≤ v ∧ 0 ≤ w₀ ∧ 0 ≤ w₁ ∧ 0 ≤ w₂ ∧ 0 < u + v ∧
+      u + v = w₀ + w₁ + w₂ ∧
+      u * a.toPoint.x + v * b.toPoint.x =
+        w₀ * t₀.toPoint.x + w₁ * t₁.toPoint.x + w₂ * t₂.toPoint.x ∧
+      u * a.toPoint.y + v * b.toPoint.y =
+        w₀ * t₀.toPoint.y + w₁ * t₁.toPoint.y + w₂ * t₂.toPoint.y ∧
+      u * a.toPoint.z + v * b.toPoint.z =
+        w₀ * t₀.toPoint.z + w₁ * t₁.toPoint.z + w₂ * t₂.toPoint.z := by
+  simp only [segThrough, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨hd, hb⟩, ha⟩, h₀⟩, h₁⟩, h₂⟩ := h
+  have cle : ∀ {x y : ℤ}, x ≤ y → (x : ℚ) ≤ y := fun h => by exact_mod_cast h
+  have cne : ∀ {x : ℤ}, x ≠ 0 → (x : ℚ) ≠ 0 := fun h => by exact_mod_cast h
+  have hd := cne hd
+  have hb := cle hb
+  have ha := cle ha
+  have h₀ := cle h₀
+  have h₁ := cle h₁
+  have h₂ := cle h₂
+  push_cast [side_cast, ivol_cast] at hd hb ha h₀ h₁ h₂
+  set A := a.toPoint
+  set B := b.toPoint
+  set T₀ := t₀.toPoint
+  set T₁ := t₁.toPoint
+  set T₂ := t₂.toPoint
+  set sa := vol T₀ T₁ T₂ A
+  set sb := vol T₀ T₁ T₂ B
+  set d := sb - sa
+  have hd' : d ≠ 0 := hd
+  have hb' : 0 ≤ d * sb := hb
+  have ha' : d * sa ≤ 0 := ha
+  have w₀' : 0 ≤ d * vol A B T₁ T₂ := h₀
+  have w₁' : 0 ≤ d * vol A B T₂ T₀ := h₁
+  have w₂' : 0 ≤ d * vol A B T₀ T₁ := h₂
+  have hs := vol_sum A B T₀ T₁ T₂
+  obtain ⟨px, py, pz⟩ := vol_point A B T₀ T₁ T₂
+  refine ⟨d * sb, -(d * sa), d * vol A B T₁ T₂, d * vol A B T₂ T₀, d * vol A B T₀ T₁,
+    hb', by linarith, w₀', w₁', w₂', ?_, ?_, ?_, ?_, ?_⟩
+  · have : 0 < d * d := mul_self_pos.mpr hd'
+    linarith
+  · linear_combination (-d) * hs
+  · linear_combination (-d) * px
+  · linear_combination (-d) * py
+  · linear_combination (-d) * pz
+
+/-- Nonnegative weights `l` on `g₁`'s corners, positive at corner `i`, and `m` on `g₂`'s, of
+one point with one total, solve `lp g₁ g₂ i` once divided by the weight at `i`. -/
+theorem lp_of_weights (g₁ g₂ : GoodFace) (i : Fin 3) (w : Fin 6 → ℚ) (h0 : ∀ j, 0 ≤ w j)
+    (hs : w 0 + w 1 + w 2 - w 3 - w 4 - w 5 = 0)
+    (hx : w 0 * g₁.p.x + w 1 * g₁.q.x + w 2 * g₁.r.x - w 3 * g₂.p.x - w 4 * g₂.q.x -
+      w 5 * g₂.r.x = 0)
+    (hy : w 0 * g₁.p.y + w 1 * g₁.q.y + w 2 * g₁.r.y - w 3 * g₂.p.y - w 4 * g₂.q.y -
+      w 5 * g₂.r.y = 0)
+    (hz : w 0 * g₁.p.z + w 1 * g₁.q.z + w 2 * g₁.r.z - w 3 * g₂.p.z - w 4 * g₂.q.z -
+      w 5 * g₂.r.z = 0)
+    (hi : 0 < w (Fin.castLE (by omega) i)) : ∃ z, Lin.Sat (lp g₁ g₂ i) z := by
+  refine ⟨fun j => w j / w (Fin.castLE (by omega) i), ?_⟩
+  rw [lp_sat_iff]
+  refine ⟨fun j => div_nonneg (h0 j) hi.le, ?_, ?_, ?_, ?_, div_self hi.ne'⟩
+  · linear_combination (w (Fin.castLE (by omega) i))⁻¹ * hs
+  · linear_combination (w (Fin.castLE (by omega) i))⁻¹ * hx
+  · linear_combination (w (Fin.castLE (by omega) i))⁻¹ * hy
+  · linear_combination (w (Fin.castLE (by omega) i))⁻¹ * hz
+
+/-- Faces sharing no corner meet when nonnegative weights `l` on `g₁`'s corners (positive
+total) and `m` on `g₂`'s give one point with one total. -/
+theorem meets_of_weights (g₁ g₂ : GoodFace)
+    (hnd : cross (g₁.q.sub g₁.p) (g₁.r.sub g₁.p) ≠ Point.zero) {sa sb sc : Prop}
+    (hsa : ¬sa) (hsb : ¬sb) (hsc : ¬sc) (l₀ l₁ l₂ m₀ m₁ m₂ : ℚ)
+    (hl₀ : 0 ≤ l₀) (hl₁ : 0 ≤ l₁) (hl₂ : 0 ≤ l₂) (hm₀ : 0 ≤ m₀) (hm₁ : 0 ≤ m₁) (hm₂ : 0 ≤ m₂)
+    (hpos : 0 < l₀ + l₁ + l₂) (hs : l₀ + l₁ + l₂ = m₀ + m₁ + m₂)
+    (hx : l₀ * g₁.p.x + l₁ * g₁.q.x + l₂ * g₁.r.x = m₀ * g₂.p.x + m₁ * g₂.q.x + m₂ * g₂.r.x)
+    (hy : l₀ * g₁.p.y + l₁ * g₁.q.y + l₂ * g₁.r.y = m₀ * g₂.p.y + m₁ * g₂.q.y + m₂ * g₂.r.y)
+    (hz : l₀ * g₁.p.z + l₁ * g₁.q.z + l₂ * g₁.r.z = m₀ * g₂.p.z + m₁ * g₂.q.z + m₂ * g₂.r.z) :
+    Meets g₁.p g₁.q g₁.r g₂.p g₂.q g₂.r sa sb sc := by
+  rw [meets_iff_lp g₁ g₂ hnd]
+  have h0 : ∀ j, 0 ≤ (![l₀, l₁, l₂, m₀, m₁, m₂] : Fin 6 → ℚ) j := by
+    intro j; fin_cases j <;> simpa
+  have go := fun i hi => lp_of_weights g₁ g₂ i ![l₀, l₁, l₂, m₀, m₁, m₂] h0
+    (by simp only [Matrix.cons_val]; linarith) (by simp only [Matrix.cons_val]; linarith)
+    (by simp only [Matrix.cons_val]; linarith) (by simp only [Matrix.cons_val]; linarith) hi
+  rcases hl₀.lt_or_eq with h | h
+  · exact Or.inl ⟨hsa, go 0 (by simpa using h)⟩
+  rcases hl₁.lt_or_eq with h' | h'
+  · exact Or.inr (Or.inl ⟨hsb, go 1 (by simpa using h')⟩)
+  · exact Or.inr (Or.inr ⟨hsc, go 2 (by simp; linarith)⟩)
+
+theorem sideMeets_sound {k₁ k₂ : ℕ} {f₁ f₂ : Face} {p q r p' q' r' : Point}
+    (hnd : cross (q.sub p) (r.sub p) ≠ Point.zero)
+    (h : sideMeets (mkGoodFace k₁ f₁ p q r) (mkGoodFace k₂ f₂ p' q' r') = true) :
+    Meets p q r p' q' r' (f₂.Has f₁.a) (f₂.Has f₁.b) (f₂.Has f₁.c) := by
+  have e : ∀ i, hasCorner f₂ i = false → ¬f₂.Has i := fun i hi hh => by
+    rw [← hasCorner_iff] at hh; simp_all
+  unfold sideMeets at h
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+  obtain ⟨⟨⟨ha₀, hb₀⟩, hc₀⟩, h⟩ := h
+  have ha : ¬f₂.Has f₁.a := e _ ha₀
+  have hb : ¬f₂.Has f₁.b := e _ hb₀
+  have hc : ¬f₂.Has f₁.c := e _ hc₀
+  clear ha₀ hb₀ hc₀ e
+  split at h
+  · rename_i a b c a' b' c' hint hint'
+    obtain ⟨rfl, rfl, rfl⟩ := mk_ints hint
+    obtain ⟨rfl, rfl, rfl⟩ := mk_ints hint'
+    have M := meets_of_weights (mkGoodFace k₁ f₁ a.toPoint b.toPoint c.toPoint)
+      (mkGoodFace k₂ f₂ a'.toPoint b'.toPoint c'.toPoint) hnd ha hb hc
+    simp only [mkGoodFace] at M
+    simp only [Bool.or_eq_true] at h
+    rcases h with ((((h | h) | h) | h) | h) | h
+    · obtain ⟨u, v, w₀, w₁, w₂, hu, hv, h₀, h₁, h₂, hp, hs, hx, hy, hz⟩ := segThrough_sound h
+      exact M u v 0 w₀ w₁ w₂ hu hv le_rfl h₀ h₁ h₂ (by linarith) (by linarith)
+        (by linear_combination hx) (by linear_combination hy) (by linear_combination hz)
+    · obtain ⟨u, v, w₀, w₁, w₂, hu, hv, h₀, h₁, h₂, hp, hs, hx, hy, hz⟩ := segThrough_sound h
+      exact M 0 u v w₀ w₁ w₂ le_rfl hu hv h₀ h₁ h₂ (by linarith) (by linarith)
+        (by linear_combination hx) (by linear_combination hy) (by linear_combination hz)
+    · obtain ⟨u, v, w₀, w₁, w₂, hu, hv, h₀, h₁, h₂, hp, hs, hx, hy, hz⟩ := segThrough_sound h
+      exact M v 0 u w₀ w₁ w₂ hv le_rfl hu h₀ h₁ h₂ (by linarith) (by linarith)
+        (by linear_combination hx) (by linear_combination hy) (by linear_combination hz)
+    · obtain ⟨u, v, w₀, w₁, w₂, hu, hv, h₀, h₁, h₂, hp, hs, hx, hy, hz⟩ := segThrough_sound h
+      exact M w₀ w₁ w₂ u v 0 h₀ h₁ h₂ hu hv le_rfl (by linarith) (by linarith)
+        (by linear_combination -hx) (by linear_combination -hy) (by linear_combination -hz)
+    · obtain ⟨u, v, w₀, w₁, w₂, hu, hv, h₀, h₁, h₂, hp, hs, hx, hy, hz⟩ := segThrough_sound h
+      exact M w₀ w₁ w₂ 0 u v h₀ h₁ h₂ le_rfl hu hv (by linarith) (by linarith)
+        (by linear_combination -hx) (by linear_combination -hy) (by linear_combination -hz)
+    · obtain ⟨u, v, w₀, w₁, w₂, hu, hv, h₀, h₁, h₂, hp, hs, hx, hy, hz⟩ := segThrough_sound h
+      exact M w₀ w₁ w₂ v 0 u h₀ h₁ h₂ hv le_rfl hu (by linarith) (by linarith)
+        (by linear_combination -hx) (by linear_combination -hy) (by linear_combination -hz)
+  · cases h
+
 theorem intersects_iff {k₁ k₂ : ℕ} {f₁ f₂ : Face} {p q r p' q' r' : Point}
     (hnd : cross (q.sub p) (r.sub p) ≠ Point.zero) :
     intersects (mkGoodFace k₁ f₁ p q r) (mkGoodFace k₂ f₂ p' q' r') = true ↔
       Meets p q r p' q' r' (f₂.Has f₁.a) (f₂.Has f₁.b) (f₂.Has f₁.c) := by
   unfold intersects
+  split
+  · rename_i hs
+    simp only [true_iff]
+    exact sideMeets_sound hnd hs
   split
   · rename_i hc
     simp only [Bool.false_eq_true, false_iff]

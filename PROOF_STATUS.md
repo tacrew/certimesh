@@ -62,7 +62,11 @@ ASCII (`Parse/Msh.lean`, trusted). The Rust version (not proved) agrees in the d
 - `Proofs/Intersect.lean`: soundness of integer certificates (`certOk_sound`; the directions
   tried are each face's normal and edge normals, and per pair the other face's normal, planes
   tilted about a shared vertex and the cross products of their sides; every direction is verified before use, so how they are chosen
-  does not matter for correctness), correctness of one pair's verdict (`intersects_iff`), the set
+  does not matter for correctness), the side test for faces with no shared vertex
+(`sideMeets_sound`: when a side of one passes through the other by integer volume signs, the
+volumes themselves are weights of a common point, by two polynomial identities `vol_sum`,
+`vol_point`; it is asked first and only its "they meet" answer is used), correctness of one
+pair's verdict (`intersects_iff`), the set
   of faces compared (`mem_goodFaces`), the list of pairs exactly and without repeats
   (`selfIntersectionsOf_spec`; the tree compares boxes rounded outward to coarse integer units,
   and overlapping boxes still overlap after rounding: `Box.overlaps_coarse`), answers unchanged

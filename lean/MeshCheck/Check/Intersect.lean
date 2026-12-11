@@ -253,8 +253,38 @@ def lp (g₁ g₂ : GoodFace) (i : Fin 3) : List (Lin 6) :=
     [⟨#v[1, 1, 1, -1, -1, -1], 0, true⟩, coord Point.x, coord Point.y, coord Point.z,
       ⟨e (Fin.castLE (by omega) i), -1, true⟩]
 
+/-- `det[b - a, c - a, d - a]`: six times the signed volume of `a b c d`. -/
+def ivol (a b c d : IPoint) : ℤ := idot (icross (b.sub a) (c.sub a)) (d.sub a)
+
+/-- The segment `a b` meets the closed triangle `t₀ t₁ t₂`, by signs alone (`n` is the
+triangle's normal `(t₁ - t₀) × (t₂ - t₀)`). With `sa`, `sb` the volumes of `a`, `b` against the
+triangle and `Wᵢ` those of the line `a b` against its sides, `ΣWᵢ = sb - sa` and
+`Σ Wᵢ tᵢ = sb a - sa b`; so when `d = sb - sa ≠ 0` and `d sb`, `-d sa` and every `d Wᵢ` are
+`≥ 0`, they are weights of one point of both. (It answers false for a segment in the plane.) -/
+def segThrough (n a b t₀ t₁ t₂ : IPoint) : Bool :=
+  let sa := idot n (a.sub t₀)
+  let sb := idot n (b.sub t₀)
+  let d := sb - sa
+  d != 0 && 0 ≤ d * sb && d * sa ≤ 0 &&
+    0 ≤ d * ivol a b t₁ t₂ && 0 ≤ d * ivol a b t₂ t₀ && 0 ≤ d * ivol a b t₀ t₁
+
+/-- Faces with no vertex number in common that meet, found by `segThrough` for a side of one
+and the other face. False tells nothing. -/
+def sideMeets (g₁ g₂ : GoodFace) : Bool :=
+  !hasCorner g₂.f g₁.f.a && !hasCorner g₂.f g₁.f.b && !hasCorner g₂.f g₁.f.c &&
+    match g₁.ints, g₂.ints with
+    | some (p, q, r), some (a, b, c) =>
+      let n₁ := icross (q.sub p) (r.sub p)
+      let n₂ := icross (b.sub a) (c.sub a)
+      segThrough n₂ p q a b c || segThrough n₂ q r a b c || segThrough n₂ r p a b c ||
+        segThrough n₁ a b p q r || segThrough n₁ b c p q r || segThrough n₁ c a p q r
+    | _, _ => false
+
+/-- The faces meet outside their shared part: `sideMeets` for most crossing pairs, else no
+certificate and a feasible linear program. -/
 def intersects (g₁ g₂ : GoodFace) : Bool :=
-  if certOk g₁ g₂ then false
+  if sideMeets g₁ g₂ then true
+  else if certOk g₁ g₂ then false
   else
     (!hasCorner g₂.f g₁.f.a && Lin.feasible (lp g₁ g₂ 0)) ||
     (!hasCorner g₂.f g₁.f.b && Lin.feasible (lp g₁ g₂ 1)) ||
