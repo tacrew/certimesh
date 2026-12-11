@@ -2,7 +2,6 @@ module
 
 public import MeshCheck.Check.Checker
 public import MeshCheck.Check.Linear
-public import MeshCheck.Spec.Intersect
 
 @[expose] public section
 
@@ -21,6 +20,10 @@ public import MeshCheck.Spec.Intersect
 namespace MeshCheck.Check
 
 open Spec
+
+local notation "ℕ" => Nat
+local notation "ℤ" => Int
+local notation "ℚ" => Rat
 
 /-! ## Points -/
 

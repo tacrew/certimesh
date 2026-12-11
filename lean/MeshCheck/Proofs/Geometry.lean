@@ -1,6 +1,7 @@
 import MeshCheck.Proofs.Tactics
 import MeshCheck.Proofs.Linear
 import MeshCheck.Check.Intersect
+import MeshCheck.Spec.Intersect
 
 /-!
 # Geometry of one pair of faces

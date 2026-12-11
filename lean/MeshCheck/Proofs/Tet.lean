@@ -1,5 +1,6 @@
 import MeshCheck.Proofs.Main
 import MeshCheck.Check.Tet
+import MeshCheck.Spec.Tet
 
 /-!
 # The tet checker is correct

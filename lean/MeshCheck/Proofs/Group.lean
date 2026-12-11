@@ -1,4 +1,5 @@
 import MeshCheck.Check.Checker
+import MeshCheck.Spec.Report
 
 /-!
 # `group` and `groups` are correct

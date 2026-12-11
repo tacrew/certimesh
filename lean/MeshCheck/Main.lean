@@ -2,7 +2,6 @@ import MeshCheck.Check.Tet
 import MeshCheck.Parse.Obj
 import MeshCheck.Parse.Msh
 import MeshCheck.Parse.Stl
-import Lean.Data.Json
 
 /-!
 # CLI: `lake exe meshcheck [--json] model.obj|model.stl` (surface) or `model.msh` (tetrahedra)
@@ -13,7 +12,81 @@ them. For tet meshes it also renames: vertex numbers to Gmsh node tags, tet numb
 tags, boundary face numbers to (element tag, face 1–4 of `Tet.faces`).
 -/
 
-open MeshCheck Spec Check Parse Lean
+open MeshCheck Spec Check Parse
+
+local notation "ℕ" => Nat
+local notation "ℤ" => Int
+
+/-! ## JSON
+
+Written here rather than taken from `Lean.Data.Json`, which would link the whole Lean compiler
+into the program. -/
+
+inductive Json where
+  | null
+  | bool (b : Bool)
+  | int (n : ℤ)
+  | str (s : String)
+  | arr (xs : Array Json)
+  | obj (kvs : List (String × Json))
+
+namespace Json
+
+def escape (s : String) : String :=
+  s.foldl (fun acc c => acc ++ match c with
+    | '"' => "\\\""
+    | '\\' => "\\\\"
+    | '\n' => "\\n"
+    | '\r' => "\\r"
+    | '\t' => "\\t"
+    | c => if c.toNat < 0x20 then
+        let h := Nat.toDigits 16 c.toNat
+        "\\u" ++ String.ofList (List.replicate (4 - h.length) '0' ++ h)
+      else c.toString) ""
+
+def quote (s : String) : String := "\"" ++ escape s ++ "\""
+
+def mkObj (kvs : List (String × Json)) : Json := .obj kvs
+
+/-- Scalars and arrays of scalars on one line; objects and other arrays one item per line. -/
+partial def render (indent : String) : Json → String
+  | .null => "null"
+  | .bool b => toString b
+  | .int n => toString n
+  | .str s => quote s
+  | .arr xs =>
+    if xs.isEmpty then "[]"
+    else if xs.all fun x => match x with | .arr _ | .obj _ => false | _ => true then
+      "[" ++ ", ".intercalate (xs.toList.map (render indent)) ++ "]"
+    else
+      let i := indent ++ "  "
+      "[\n" ++ ",\n".intercalate (xs.toList.map fun x => i ++ render i x) ++ "\n" ++ indent ++ "]"
+  | .obj kvs =>
+    if kvs.isEmpty then "{}"
+    else
+      let i := indent ++ "  "
+      "{\n" ++ ",\n".intercalate (kvs.map fun (k, v) => i ++ quote k ++ ": " ++ render i v) ++
+        "\n" ++ indent ++ "}"
+
+def pretty (j : Json) : String := render "" j
+
+partial def compress : Json → String
+  | .arr xs => "[" ++ ",".intercalate (xs.toList.map compress) ++ "]"
+  | .obj kvs => "{" ++ ",".intercalate (kvs.map fun (k, v) => quote k ++ ":" ++ compress v) ++ "}"
+  | j => render "" j
+
+end Json
+
+class ToJson (α : Type) where
+  toJson : α → Json
+
+export ToJson (toJson)
+
+instance : ToJson Bool := ⟨.bool⟩
+instance : ToJson ℕ := ⟨fun n => .int n⟩
+instance : ToJson ℤ := ⟨.int⟩
+instance : ToJson String := ⟨.str⟩
+instance {α : Type} [ToJson α] : ToJson (List α) := ⟨fun xs => .arr (xs.map toJson).toArray⟩
 
 def edgeJson (e : ℕ × ℕ) (faces : List ℕ) : Json :=
   Json.mkObj [("edge", toJson [e.1, e.2]), ("faces", toJson faces)]
@@ -31,8 +104,8 @@ def reportJson (path : String) (m : Mesh) (r : Report) : Json :=
       ("degenerate", Json.mkObj [("ok", toJson r.check2),
         ("faces", toJson r.degenerate)]),
       ("edges", Json.mkObj [("ok", toJson r.check3),
-        ("boundary", Json.arr (r.boundary.map fun x => edgeJson (sorted x.1) x.2).toArray),
-        ("non_manifold", Json.arr (r.nonManifold.map fun x => edgeJson (sorted x.1) x.2).toArray)]),
+        ("boundary", Json.arr (r.boundary.map fun x => edgeJson x.1 x.2).toArray),
+        ("non_manifold", Json.arr (r.nonManifold.map fun x => edgeJson x.1 x.2).toArray)]),
       ("orientation", Json.mkObj [("ok", toJson r.check4),
         ("edges", Json.arr (r.misoriented.map fun x => edgeJson x.1 x.2).toArray)]),
       ("watertight", Json.mkObj [("ok", toJson r.check5)]),
@@ -73,9 +146,9 @@ def reportText (path : String) (m : Mesh) (r : Report) : String := Id.run do
     out := out ++ s!"       degenerate: faces {showList r.degenerate toString}\n"
   out := out ++ s!"[{verdict r.check3}] 3. every edge on exactly 2 faces\n"
   unless r.boundary.isEmpty do
-    out := out ++ s!"       boundary edges (1 face): {showList r.boundary fun x => showEdge (sorted x.1) x.2}\n"
+    out := out ++ s!"       boundary edges (1 face): {showList r.boundary fun x => showEdge x.1 x.2}\n"
   unless r.nonManifold.isEmpty do
-    out := out ++ s!"       non-manifold edges (3+ faces): {showList r.nonManifold fun x => showEdge (sorted x.1) x.2}\n"
+    out := out ++ s!"       non-manifold edges (3+ faces): {showList r.nonManifold fun x => showEdge x.1 x.2}\n"
   out := out ++ s!"[{verdict r.check4}] 4. consistent orientation\n"
   unless r.misoriented.isEmpty do
     out := out ++ s!"       directed edge walked by 2+ faces: {showList r.misoriented fun x => showEdge x.1 x.2}\n"
@@ -143,8 +216,8 @@ def tetReportJson (path : String) (msh : Msh) (nm : Names) (r : TetReport) : Jso
       ("boundary", Json.mkObj [("ok", toJson r.check5),
         ("faces", toJson r.boundary.length),
         ("degenerate_faces", Json.arr (s.degenerate.map bf).toArray),
-        ("open_edges", edges (s.boundary.map fun x => (sorted x.1, x.2))),
-        ("non_manifold_edges", edges (s.nonManifold.map fun x => (sorted x.1, x.2))),
+        ("open_edges", edges s.boundary),
+        ("non_manifold_edges", edges s.nonManifold),
         ("misoriented_edges", edges s.misoriented),
         ("self_intersections", Json.arr (s.selfIntersections.map fun d =>
           Json.arr #[bf d.1, bf d.2]).toArray),
@@ -196,10 +269,10 @@ def tetReportText (path : String) (msh : Msh) (nm : Names) (r : TetReport) : Str
     out := out ++ s!"       degenerate faces: {showList s.degenerate bf}
 "
   unless s.boundary.isEmpty do
-    out := out ++ s!"       open edges: {showList s.boundary fun x => edge (sorted x.1) x.2}
+    out := out ++ s!"       open edges: {showList s.boundary fun x => edge x.1 x.2}
 "
   unless s.nonManifold.isEmpty do
-    out := out ++ s!"       non-manifold edges: {showList s.nonManifold fun x => edge (sorted x.1) x.2}
+    out := out ++ s!"       non-manifold edges: {showList s.nonManifold fun x => edge x.1 x.2}
 "
   unless s.misoriented.isEmpty do
     out := out ++ s!"       misoriented edges: {showList s.misoriented fun x => edge x.1 x.2}

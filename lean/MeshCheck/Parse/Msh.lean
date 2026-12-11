@@ -1,6 +1,7 @@
 module
 
-public import MeshCheck.Spec.Tet
+public import MeshCheck.Spec.TetMesh
+public import Std.Data.HashMap
 public import MeshCheck.Parse.Binary64
 
 @[expose] public section
@@ -27,6 +28,10 @@ Trusted (see TRUSTED_BASE.md): this file is not proved.
 namespace MeshCheck.Parse
 
 open Spec
+
+local notation "ℕ" => Nat
+local notation "ℤ" => Int
+local notation "ℚ" => Rat
 
 /-- A parsed MSH file: the mesh and the Gmsh tags of its vertices and tets. -/
 structure Msh where

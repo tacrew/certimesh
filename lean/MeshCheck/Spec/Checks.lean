@@ -1,6 +1,7 @@
 module
 
 public import MeshCheck.Spec.Mesh
+public import Mathlib.Data.Rat.Defs
 public import Mathlib.Data.Set.Card
 public import Mathlib.Data.Sym.Sym2
 
@@ -88,9 +89,7 @@ def EdgeManifold : Prop := ∀ e ∈ m.edges, (m.facesOn e).ncard = 2
 
 /-! ## Check 4: consistent orientation -/
 
-/-- The three sides of a face in the order the face walks them: a→b, b→c, c→a. -/
-def _root_.MeshCheck.Spec.Face.directedEdges (f : Face) : List (ℕ × ℕ) :=
-  [(f.a, f.b), (f.b, f.c), (f.c, f.a)]
+/-! `Face.directedEdges` (a→b, b→c, c→a) is in `Spec/Mesh.lean`. -/
 
 /-- The index-valid faces that walk from vertex `d.1` to vertex `d.2`. -/
 def facesAlong (d : ℕ × ℕ) : Set ℕ :=

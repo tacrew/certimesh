@@ -1,7 +1,5 @@
 module
 
-public import Mathlib.Data.Rat.Floor
-
 @[expose] public section
 
 /-!
@@ -14,13 +12,17 @@ round-to-nearest, ties-to-even, as IEEE-754 does by default.
 
 namespace MeshCheck.Parse
 
+local notation "ℕ" => Nat
+local notation "ℤ" => Int
+local notation "ℚ" => Rat
+
 /-- `2 ^ z` as a rational, for any integer `z`. -/
 def pow2 (z : ℤ) : ℚ :=
   if 0 ≤ z then (2 : ℚ) ^ z.toNat else 1 / (2 : ℚ) ^ (-z).toNat
 
 /-- Round `x ≥ 0` to the nearest natural number, ties to even. -/
 def roundHalfEven (x : ℚ) : ℕ :=
-  let fl := ⌊x⌋.toNat
+  let fl := x.floor.toNat
   let frac := x - fl
   if frac < 1 / 2 then fl
   else if 1 / 2 < frac then fl + 1
@@ -30,7 +32,7 @@ def roundHalfEven (x : ℚ) : ℕ :=
 Signed zero is not kept: `-0.0` is `0`. -/
 def roundBinary64 (q : ℚ) : Option ℚ :=
   if q = 0 then some 0 else
-  let a := |q|
+  let a := if q < 0 then -q else q
   -- 2^e ≤ a < 2^(e+1)
   let e0 : ℤ := (Nat.log2 a.num.natAbs : ℤ) - (Nat.log2 a.den : ℤ)
   let e := if a < pow2 e0 then e0 - 1 else e0

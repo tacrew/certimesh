@@ -19,6 +19,9 @@ Faces with a missing vertex count 0 (check 1 already reports them).
 
 namespace MeshCheck.Spec
 
+local notation "ℤ" => Int
+local notation "ℚ" => Rat
+
 /-- `u · v`. -/
 def dot (u v : Point) : ℚ := u.x * v.x + u.y * v.y + u.z * v.z
 

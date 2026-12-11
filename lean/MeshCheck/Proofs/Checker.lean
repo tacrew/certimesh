@@ -61,9 +61,16 @@ theorem degenerate_iff (f : Face) : degenerate m.vertices.toArray f = true ↔ m
 
 /-! ## Sides of faces -/
 
-theorem edges_nodup {f : Face} (h : f.Distinct) : f.edges.Nodup := by
+theorem edgeKeys_nodup {f : Face} (h : f.Distinct) : (edgeKeys f).Nodup := by
   obtain ⟨hab, hbc, hac⟩ := h
-  simp [Face.edges]
+  simp [edgeKeys, spair]
+  omega
+
+/-- The sorted pairs of `edgeKeys` are the sides of `Face.edges`. -/
+theorem mem_edgeKeys {f : Face} {e : ℕ × ℕ} : e ∈ edgeKeys f ↔ e.1 ≤ e.2 ∧ s(e.1, e.2) ∈ f.edges := by
+  obtain ⟨u, v⟩ := e
+  simp only [edgeKeys, spair, Face.edges, List.mem_cons, List.not_mem_nil, or_false,
+    Prod.mk.injEq, Sym2.eq_iff]
   omega
 
 theorem directedEdges_nodup {f : Face} (h : f.Distinct) : f.directedEdges.Nodup := by
@@ -119,12 +126,18 @@ theorem mem_good_distinct {x : Face × ℕ}
     (h : x ∈ (numbered m).filter (fun x => indexValid m.vertices.length x.1)) : x.1.Distinct :=
   ((mem_good m).mp h).2.2.2.2
 
-theorem mem_sides {e : Sym2 ℕ} {k : ℕ} : (e, k) ∈ sides m.vertices.length m ↔ k ∈ m.facesOn e := by
-  simp only [sides, List.mem_flatMap, List.mem_map, Prod.mk.injEq, mem_good, facesOn,
-    Set.mem_ofPred_eq]
+/-- The faces on the edge named by the sorted pair `e` (none if `e` is not sorted). -/
+def facesOnKey (e : ℕ × ℕ) : Set ℕ := {k | e.1 ≤ e.2 ∧ k ∈ m.facesOn s(e.1, e.2)}
+
+theorem mem_sides {e : ℕ × ℕ} {k : ℕ} : (e, k) ∈ sides m.vertices.length m ↔ k ∈ facesOnKey m e := by
+  simp only [sides, List.mem_flatMap, List.mem_map, Prod.mk.injEq, mem_good, facesOnKey,
+    facesOn, Set.mem_ofPred_eq]
   constructor
-  · rintro ⟨⟨f, k'⟩, ⟨hf, hv⟩, e', he, rfl, rfl⟩; exact ⟨f, hf, hv, he⟩
-  · rintro ⟨f, hf, hv, he⟩; exact ⟨(f, k), ⟨hf, hv⟩, e, he, rfl, rfl⟩
+  · rintro ⟨⟨f, k'⟩, ⟨hf, hv⟩, e', he, rfl, rfl⟩
+    obtain ⟨hle, hmem⟩ := mem_edgeKeys.mp he
+    exact ⟨hle, f, hf, hv, hmem⟩
+  · rintro ⟨hle, f, hf, hv, he⟩
+    exact ⟨(f, k), ⟨hf, hv⟩, e, mem_edgeKeys.mpr ⟨hle, he⟩, rfl, rfl⟩
 
 theorem mem_directedSides {d : ℕ × ℕ} {k : ℕ} : (d, k) ∈ directedSides m.vertices.length m ↔ k ∈ m.facesAlong d := by
   simp only [directedSides, List.mem_flatMap, List.mem_map, Prod.mk.injEq, mem_good, facesAlong,
@@ -165,6 +178,67 @@ theorem listsWithFaces_groups {κ : Type} [BEq κ] [LawfulBEq κ] [Hashable κ]
     have hp' := (List.mergeSort_perm (entries xs e).reverse (fun a b => decide (a ≤ b)))
     refine ⟨hp'.nodup_iff.mpr (List.nodup_reverse.mpr (hnd e)), fun k => ?_⟩
     rw [hp'.mem_iff, List.mem_reverse, mem_entries, hS]
+
+/-- Renaming the keys of a list by a map that is one-to-one on them. -/
+theorem listsWithFaces_map {α β : Type} {l : List (α × List ℕ)} {S : Set α} {F : α → Set ℕ}
+    {T : Set β} {G : β → Set ℕ} (φ : α → β)
+    (hinj : ∀ a ∈ S, ∀ b ∈ S, φ a = φ b → a = b)
+    (hT : ∀ y, y ∈ T ↔ ∃ a ∈ S, φ a = y)
+    (hF : ∀ a ∈ S, F a = G (φ a))
+    (h : ListsWithFaces l S F) :
+    ListsWithFaces (l.map fun x => (φ x.1, x.2)) T G := by
+  obtain ⟨⟨hnd, hmem⟩, hfaces⟩ := h
+  have hin : ∀ x ∈ l, x.1 ∈ S := fun x hx => (hmem _).mp (List.mem_map_of_mem hx)
+  refine ⟨⟨?_, fun y => ?_⟩, fun p hp => ?_⟩
+  · have he : (l.map fun x => (φ x.1, x.2)).map Prod.fst = (l.map Prod.fst).map φ := by
+      simp [List.map_map, Function.comp_def]
+    rw [he]
+    exact hnd.map_on fun a ha b hb hab => hinj a ((hmem a).mp ha) b ((hmem b).mp hb) hab
+  · rw [hT]
+    simp only [List.map_map, Function.comp_def, List.mem_map]
+    constructor
+    · rintro ⟨x, hx, rfl⟩; exact ⟨x.1, hin x hx, rfl⟩
+    · rintro ⟨a, ha, rfl⟩
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ((hmem a).mpr ha)
+      exact ⟨x, hx, rfl⟩
+  · obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
+    rw [← hF _ (hin x hx)]
+    exact hfaces x hx
+
+/-- From edges as sorted pairs to edges as unordered pairs. -/
+theorem listsWithFaces_unordered {l : List ((ℕ × ℕ) × List ℕ)} {P : ℕ → Bool} (hP : P 0 = false)
+    (h : ListsWithFaces l {e | P (facesOnKey m e).ncard = true} (facesOnKey m)) :
+    ListsWithFaces (l.map Report.unordered) {e | P (m.facesOn e).ncard = true} m.facesOn := by
+  have hle : ∀ e : ℕ × ℕ, P (facesOnKey m e).ncard = true → e.1 ≤ e.2 := by
+    intro e he
+    by_contra hlt
+    have h0 : facesOnKey m e = ∅ := by ext k; simp [facesOnKey, hlt]
+    rw [h0, Set.ncard_empty, hP] at he
+    exact Bool.false_ne_true he
+  have hF : ∀ e : ℕ × ℕ, e.1 ≤ e.2 → facesOnKey m e = m.facesOn s(e.1, e.2) := by
+    intro e he; ext k; simp [facesOnKey, he]
+  refine listsWithFaces_map (fun e => s(e.1, e.2)) (fun a ha b hb hab => ?_) (fun y => ?_)
+    (fun a ha => hF a (hle a ha)) h
+  · have h1 := hle a ha
+    have h2 := hle b hb
+    rcases Sym2.eq_iff.mp hab with ⟨h3, h4⟩ | ⟨h3, h4⟩
+    · exact Prod.ext h3 h4
+    · exact Prod.ext (by omega) (by omega)
+  · induction y using Sym2.ind with
+    | _ u v =>
+      have hs : s(min u v, max u v) = s(u, v) := by
+        rcases le_total u v with huv | huv
+        · simp [min_eq_left huv, max_eq_right huv]
+        · simp [min_eq_right huv, max_eq_left huv, Sym2.eq_swap]
+      simp only [Set.mem_ofPred_eq]
+      constructor
+      · intro hy
+        refine ⟨(min u v, max u v), ?_, hs⟩
+        rw [hF _ (by dsimp only; omega)]
+        simpa [hs] using hy
+      · rintro ⟨a, ha, hau⟩
+        rw [← hau, ← hF a (hle a ha)]
+        exact ha
 
 /-! ## Isolated vertices -/
 

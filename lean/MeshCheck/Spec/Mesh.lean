@@ -1,7 +1,5 @@
 module
 
-public import Mathlib.Data.Rat.Defs
-
 @[expose] public section
 
 /-!
@@ -21,6 +19,10 @@ function in the spec or in the checker rounds.
 -/
 
 namespace MeshCheck.Spec
+
+-- This file needs no Mathlib, so that the checker built from it does not either.
+local notation "ℕ" => Nat
+local notation "ℚ" => Rat
 
 /-- A point (or a vector) with exact rational coordinates. -/
 structure Point where
@@ -60,5 +62,9 @@ def Mesh.vertex (m : Mesh) : ℕ → Option Point
 def Mesh.face (m : Mesh) : ℕ → Option Face
   | 0 => none
   | k + 1 => m.faces[k]?
+
+/-- The three sides of a face in the order the face walks them: a→b, b→c, c→a. -/
+def Face.directedEdges (f : Face) : List (ℕ × ℕ) :=
+  [(f.a, f.b), (f.b, f.c), (f.c, f.a)]
 
 end MeshCheck.Spec

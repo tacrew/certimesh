@@ -38,22 +38,25 @@ theorem check_correct : (check m).Correct m := by
       ext k; simp [degenerateFaces, indexValid_iff, degenerate_iff]
     rw [hs] at h; exact h
   have hnd_s : ∀ e, (entries (sides m.vertices.length m) e).Nodup :=
-    entries_flatMap_nodup _ Face.edges (good_snd_nodup m)
-      fun x hx => edges_nodup (mem_good_distinct m hx)
+    entries_flatMap_nodup _ edgeKeys (good_snd_nodup m)
+      fun x hx => edgeKeys_nodup (mem_good_distinct m hx)
   have hnd_d : ∀ d, (entries (directedSides m.vertices.length m) d).Nodup :=
     entries_flatMap_nodup _ Face.directedEdges (good_snd_nodup m)
       fun x hx => directedEdges_nodup (mem_good_distinct m hx)
-  have h_bnd : ListsWithFaces (check m).boundary m.boundaryEdges m.facesOn := by
-    have := listsWithFaces_groups (sides m.vertices.length m) m.facesOn (fun _ _ => mem_sides m) hnd_s
-      (fun n => n == 1) rfl
-      (fun x y => pairLe (sorted x.1) (sorted y.1))
+  have h_bnd : ListsWithFaces ((check m).boundary.map Report.unordered) m.boundaryEdges
+      m.facesOn := by
+    have := listsWithFaces_unordered m (P := fun n => n == 1) rfl <| listsWithFaces_groups
+      (sides m.vertices.length m) (facesOnKey m) (fun _ _ => mem_sides m) hnd_s (fun n => n == 1) rfl
+      (fun x y => pairLe x.1 y.1)
     have hs : {e | (fun n => n == 1) (m.facesOn e).ncard = true} = m.boundaryEdges := by
       ext e; simp [boundaryEdges]
     rw [hs] at this; exact this
-  have h_nm : ListsWithFaces (check m).nonManifold m.nonManifoldEdges m.facesOn := by
-    have := listsWithFaces_groups (sides m.vertices.length m) m.facesOn (fun _ _ => mem_sides m) hnd_s
+  have h_nm : ListsWithFaces ((check m).nonManifold.map Report.unordered) m.nonManifoldEdges
+      m.facesOn := by
+    have := listsWithFaces_unordered m (P := fun n => decide (3 ≤ n)) rfl <| listsWithFaces_groups
+      (sides m.vertices.length m) (facesOnKey m) (fun _ _ => mem_sides m) hnd_s
       (fun n => decide (3 ≤ n)) rfl
-      (fun x y => pairLe (sorted x.1) (sorted y.1))
+      (fun x y => pairLe x.1 y.1)
     have hs : {e | (fun n => decide (3 ≤ n)) (m.facesOn e).ncard = true} = m.nonManifoldEdges := by
       ext e; simp [nonManifoldEdges]
     rw [hs] at this; exact this
@@ -71,13 +74,16 @@ theorem check_correct : (check m).Correct m := by
       Bool.and_eq_true]
   have v2 : (check m).check2 = true ↔ m.NoDegenerateFaces := by
     rw [noDegenerateFaces_iff, ← isEmpty_iff h_deg, Report.check2]
+  have e_bnd : (check m).boundary.isEmpty = true ↔ m.boundaryEdges = ∅ := by
+    rw [← isEmpty_iff' h_bnd]; simp
+  have e_nm : (check m).nonManifold.isEmpty = true ↔ m.nonManifoldEdges = ∅ := by
+    rw [← isEmpty_iff' h_nm]; simp
   have v3 : (check m).check3 = true ↔ m.EdgeManifold := by
-    rw [edgeManifold_iff, ← isEmpty_iff' h_bnd, ← isEmpty_iff' h_nm, Report.check3,
-      Bool.and_eq_true]
+    rw [edgeManifold_iff, ← e_bnd, ← e_nm, Report.check3, Bool.and_eq_true]
   have v4 : (check m).check4 = true ↔ m.OrientationConsistent := by
     rw [orientationConsistent_iff, ← isEmpty_iff' h_mis, Report.check4]
   have v5 : (check m).check5 = true ↔ m.Watertight := by
-    rw [Watertight, Report.check5, ← v1, ← v2, ← v3, ← v4, ← isEmpty_iff' h_bnd]
+    rw [Watertight, Report.check5, ← v1, ← v2, ← v3, ← v4, ← e_bnd]
     simp only [Bool.and_eq_true, and_assoc]
   have h_si : ListsExactly (check m).selfIntersections m.selfIntersections :=
     selfIntersections_spec m

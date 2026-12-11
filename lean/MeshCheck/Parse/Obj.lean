@@ -23,6 +23,10 @@ namespace MeshCheck.Parse
 
 open Spec
 
+local notation "ℕ" => Nat
+local notation "ℤ" => Int
+local notation "ℚ" => Rat
+
 /-- The vertex number of one `f` item, given how many vertices have been read so far.
 The number must be `-?[0-9]+`. -/
 def faceIndex (nv : ℕ) (item : String) : Except String ℕ := do

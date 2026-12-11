@@ -1,6 +1,6 @@
 module
 
-public import MeshCheck.Spec.Report
+public import MeshCheck.Spec.Output
 public import Std.Data.HashMap
 public import Std.Data.HashSet
 
@@ -12,19 +12,23 @@ public import Std.Data.HashSet
 `check : Mesh → Report` computes every list of `Report` exactly (rational arithmetic only).
 Edges are grouped with a hash map, so the whole check takes expected O(n log n) time
 (the log is for sorting the output).
+
+No file under `Check/` or `Parse/` imports Mathlib: the checker program links only what it uses.
 -/
 
 namespace MeshCheck.Check
 
 open Spec
 
-/-- The sorted form of an unordered pair: `(min, max)`. -/
-def sorted (e : Sym2 ℕ) : ℕ × ℕ :=
-  Sym2.lift ⟨fun a b => (min a b, max a b), fun a b => by dsimp only; rw [min_comm, max_comm]⟩ e
+local notation "ℕ" => Nat
+local notation "ℤ" => Int
+local notation "ℚ" => Rat
 
-/-- Unordered pairs hash through their sorted form. -/
-instance : Hashable (Sym2 ℕ) where
-  hash e := hash (sorted e)
+/-- An unordered pair of vertex numbers as `(smaller, larger)`. -/
+def spair (a b : ℕ) : ℕ × ℕ := (min a b, max a b)
+
+/-- The three sides of a face as sorted pairs (`Face.edges` of the spec, unordered pairs). -/
+def edgeKeys (f : Face) : List (ℕ × ℕ) := [spair f.a f.b, spair f.b f.c, spair f.c f.a]
 
 /-- Lexicographic `≤` on pairs, used only to order the output. -/
 def pairLe (p q : ℕ × ℕ) : Bool := p.1 < q.1 || (p.1 == q.1 && p.2 ≤ q.2)
@@ -70,9 +74,9 @@ def groups {κ : Type} [BEq κ] [Hashable κ] (xs : List (κ × ℕ)) : List (κ
   (group xs).toList.map fun x => (x.1, x.2.mergeSort)
 
 /-- `(e, k)` for each side `e` of each index-valid face `k` (`n` = number of vertices). -/
-def sides (n : ℕ) (m : Mesh) : List (Sym2 ℕ × ℕ) :=
+def sides (n : ℕ) (m : Mesh) : List ((ℕ × ℕ) × ℕ) :=
   ((numbered m).filter (fun x => indexValid n x.1)).flatMap
-    fun x => x.1.edges.map (·, x.2)
+    fun x => (edgeKeys x.1).map (·, x.2)
 
 /-- `(d, k)` for each directed side `d` of each index-valid face `k` (`n` = number of vertices). -/
 def directedSides (n : ℕ) (m : Mesh) : List ((ℕ × ℕ) × ℕ) :=

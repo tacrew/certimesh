@@ -87,7 +87,8 @@ scripts/build_blender.sh --test   # さらに見つかった全 Blender（ヘッ
 - Windows 用の Lean のプログラムは `scripts/build_lean_windows.sh`：Linux で Lake が出した C
   （プラットフォームに依存しない）を、Windows 版 Lean ツールチェーン自身の `leanc.exe` で WSL から
   コンパイル・リンクする（ツールチェーンは Windows の一時フォルダに展開するだけ）。全テストファイルで
-  Linux 版と出力が1文字も違わないことを確認済み。zip は各プラットフォーム約35MB。
+  Linux 版と出力が1文字も違わないことを確認済み。Lean のプログラムは Mathlib を含まないので
+  約4MB、zip は Linux 用 2.0MB・Windows 用 2.5MB。
 - インストール：Blender の 編集 › プリファレンス › 拡張機能 › 「ディスクからインストール」で zip を選ぶ。
 - 使い方：3D ビューのサイドバー（N）の「Mesh Check」タブ、またはオブジェクトメニューの「Check Mesh」。
   各検査の件数が出て、違反した面・辺・頂点をボタン1つで選択できる（編集モードに入る）。

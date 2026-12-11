@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 export PATH="$HOME/.elan/bin:$PATH"
 (cd lean && lake build && lake build meshcheck binary64dump)
+echo "== the checker program links no Mathlib (or any other package)"
+if grep -q "/packages/" lean/.lake/build/bin/meshcheck.rsp; then echo "meshcheck links a package"; exit 1; fi
 echo "== axioms (expect only propext, Classical.choice, Quot.sound)"
 (cd lean && lake env lean Tools/Axioms.lean)
 if grep -rnw "sorry\|admit\|axiom" lean/MeshCheck; then echo "found sorry/admit/axiom"; exit 1; fi

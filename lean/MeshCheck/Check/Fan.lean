@@ -19,6 +19,10 @@ namespace MeshCheck.Check
 
 open Spec
 
+local notation "ℕ" => Nat
+local notation "ℤ" => Int
+local notation "ℚ" => Rat
+
 /-- `(v, (k, w₁, w₂))` for each corner `v` of each index-valid face `k`. -/
 def corners (n : ℕ) (m : Mesh) : List (ℕ × ℕ × ℕ × ℕ) :=
   ((numbered m).filter (fun x => indexValid n x.1)).flatMap fun (f, k) =>
@@ -57,6 +61,10 @@ end MeshCheck.Check
 namespace MeshCheck.Check
 
 open Spec
+
+local notation "ℕ" => Nat
+local notation "ℤ" => Int
+local notation "ℚ" => Rat
 
 /-! Check 8 -/
 

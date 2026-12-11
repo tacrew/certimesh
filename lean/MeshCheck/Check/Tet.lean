@@ -1,7 +1,7 @@
 module
 
 public import MeshCheck.Check.Check
-public import MeshCheck.Spec.Tet
+public import MeshCheck.Spec.TetMesh
 
 @[expose] public section
 
@@ -10,6 +10,10 @@ public import MeshCheck.Spec.Tet
 namespace MeshCheck.Check
 
 open Spec
+
+local notation "ℕ" => Nat
+local notation "ℤ" => Int
+local notation "ℚ" => Rat
 
 instance : Hashable (ℕ × ℕ × ℕ) where
   hash x := mixHash (hash x.1) (mixHash (hash x.2.1) (hash x.2.2))

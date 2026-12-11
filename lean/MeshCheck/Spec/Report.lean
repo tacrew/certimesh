@@ -3,13 +3,15 @@ module
 public import MeshCheck.Spec.Intersect
 public import MeshCheck.Spec.Vertex
 public import MeshCheck.Spec.Volume
+public import MeshCheck.Spec.Output
 
 @[expose] public section
 
 /-!
 # Spec: what the checker promises
 
-The checker (in `Check/`) maps a `Mesh` to a `Report`. The main theorem (in `Proofs/`) will be
+The checker (in `Check/`) maps a `Mesh` to a `Report` (in `Spec/Output.lean`). The main
+theorem (in `Proofs/`) is
 
     theorem check_correct (m : Mesh) : (check m).Correct m
 
@@ -21,40 +23,6 @@ The checker (in `Check/`) maps a `Mesh` to a `Report`. The main theorem (in `Pro
 
 namespace MeshCheck.Spec
 
-/-- What the checker returns. Lists come in any order. Edge violations carry the faces on the
-edge (face numbers, 1-based). -/
-structure Report where
-  outOfRange : List ℕ
-  repeatedIndex : List ℕ
-  degenerate : List ℕ
-  boundary : List (Sym2 ℕ × List ℕ)
-  nonManifold : List (Sym2 ℕ × List ℕ)
-  misoriented : List ((ℕ × ℕ) × List ℕ)
-  selfIntersections : List (ℕ × ℕ)
-  pinched : List ℕ
-  /-- The sign of `volume6`: 1, 0 or -1. -/
-  volumeSign : ℤ
-  isolated : List ℕ
-
-namespace Report
-
-variable (r : Report)
-
-/-! The verdicts shown to the user are read off the lists. -/
-
-def check1 : Bool := r.outOfRange.isEmpty && r.repeatedIndex.isEmpty
-def check2 : Bool := r.degenerate.isEmpty
-def check3 : Bool := r.boundary.isEmpty && r.nonManifold.isEmpty
-def check4 : Bool := r.misoriented.isEmpty
-def check5 : Bool := r.check1 && r.check2 && r.check3 && r.check4 && r.boundary.isEmpty
-def check6 : Bool := r.selfIntersections.isEmpty
-def check7 : Bool := r.pinched.isEmpty
-def check8 : Bool := r.volumeSign == 1
-/-- The overall verdict (OK / NG). Isolated vertices are a warning and do not count. -/
-def ok : Bool := r.check5 && r.check6 && r.check7 && r.check8
-
-end Report
-
 /-- `l` lists exactly the members of `s`, each once. -/
 def ListsExactly {α : Type} (l : List α) (s : Set α) : Prop :=
   l.Nodup ∧ ∀ x, x ∈ l ↔ x ∈ s
@@ -63,6 +31,9 @@ def ListsExactly {α : Type} (l : List α) (s : Set α) : Prop :=
 def ListsWithFaces {α : Type} (l : List (α × List ℕ)) (s : Set α) (faces : α → Set ℕ) :
     Prop :=
   ListsExactly (l.map Prod.fst) s ∧ ∀ p ∈ l, ListsExactly p.2 (faces p.1)
+
+/-- An edge of the report as an unordered pair, with its faces. -/
+def Report.unordered (x : (ℕ × ℕ) × List ℕ) : Sym2 ℕ × List ℕ := (s(x.1.1, x.1.2), x.2)
 
 open Mesh in
 /-- The report `r` is correct for the mesh `m`. -/
@@ -82,8 +53,8 @@ def Report.Correct (r : Report) (m : Mesh) : Prop :=
   ListsExactly r.outOfRange m.outOfRangeFaces ∧
   ListsExactly r.repeatedIndex m.repeatedIndexFaces ∧
   ListsExactly r.degenerate m.degenerateFaces ∧
-  ListsWithFaces r.boundary m.boundaryEdges m.facesOn ∧
-  ListsWithFaces r.nonManifold m.nonManifoldEdges m.facesOn ∧
+  ListsWithFaces (r.boundary.map Report.unordered) m.boundaryEdges m.facesOn ∧
+  ListsWithFaces (r.nonManifold.map Report.unordered) m.nonManifoldEdges m.facesOn ∧
   ListsWithFaces r.misoriented m.misorientedEdges m.facesAlong ∧
   ListsExactly r.selfIntersections m.selfIntersections ∧
   ListsExactly r.pinched m.pinchedVertices ∧

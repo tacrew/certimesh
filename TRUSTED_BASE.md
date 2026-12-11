@@ -47,8 +47,12 @@ CLI での番号の付け替え（節点番号→タグ、境界面→要素タ�
 ## 4. CLI の出力（`lean/MeshCheck/Main.lean`）
 
 `check` の結果を人が読む形式と JSON に整形する部分。判定と一覧は `check` の値をそのまま
-出しているが、整形自体（例：人が読む形式の20件での打ち切り、辺を `(min, max)` で表示）は
-証明していない。終了コードは `ok` から決めている。
+出しているが、整形自体（例：人が読む形式の20件での打ち切り）は証明していない。JSON の書き出しも
+このファイルにある小さな実装（`Lean.Data.Json` を使うと Lean のコンパイラ全体がプログラムに
+リンクされ、90MB を超えるため）。終了コードは `ok` から決めている。
+
+辺は `Report` では整列した番号の組 `(a, b)`（`a < b`）で持つ。`Report.Correct` はそれを仕様の
+順序なし対 `s(a, b)` に読み替えて述べているので、表示される組は仕様の辺そのもの。
 
 ## 5. Lean とその実行環境
 
@@ -56,7 +60,11 @@ CLI での番号の付け替え（節点番号→タグ、境界面→要素タ�
 - コンパイラと実行時ライブラリ：`check` は Lean の定義どおりにコンパイルされて動くと信頼している。
   特に `Nat`/`Int` の多倍長演算（GMP）、`Array`、`Std.HashMap`、`List.mergeSort` の
   実行時の実装（`@[csimp]` で置き換えられるものは、置き換えの正しさが証明済み）。
-- Mathlib v4.36.0（`ℚ`, `Sym2`, `Set.ncard` などの定義）。
+- Mathlib v4.36.0（仕様の `Sym2`, `Set.ncard` などの定義）。検査プログラムそのもの（`Check/`、
+  `Parse/`、`Spec/Mesh.lean`・`Volume.lean`・`Output.lean`・`TetMesh.lean`、`Main.lean`）は
+  Mathlib を import せず、Lean 本体の `Rat` などだけで書いてある。証明はこれらの定義に対して
+  Mathlib を使って行う。`scripts/check_all.sh` は、プログラムが Mathlib などのパッケージを
+  リンクしていないことも確かめる。
 
 ## 6. Rust 版（`rust/`）
 

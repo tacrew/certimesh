@@ -16,7 +16,7 @@ def check (m : Mesh) : Report :=
   let vs := m.vertices.toArray
   let und := groups (sides n m)
   let dir := groups (directedSides n m)
-  let byEdge := fun (x y : Sym2 ℕ × List ℕ) => pairLe (sorted x.1) (sorted y.1)
+  let byEdge := fun (x y : (Nat × Nat) × List Nat) => pairLe x.1 y.1
   { outOfRange := facesWhere m fun f => !allInRange n f
     repeatedIndex := facesWhere m fun f => !distinct f
     degenerate := facesWhere m fun f => indexValid n f && degenerate vs f

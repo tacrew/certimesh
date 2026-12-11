@@ -1,6 +1,7 @@
 module
 
 public import MeshCheck.Spec.Report
+public import MeshCheck.Spec.TetMesh
 
 @[expose] public section
 
@@ -22,53 +23,9 @@ T2–T5 look only at tets that pass T1.
 
 namespace MeshCheck.Spec
 
-/-- A tetrahedron by four vertex numbers (1-based). -/
-structure Tet where
-  a : ℕ
-  b : ℕ
-  c : ℕ
-  d : ℕ
-  deriving DecidableEq
-
-def Tet.corners (t : Tet) : List ℕ := [t.a, t.b, t.c, t.d]
-
-/-- The four faces, each oriented outward when the tet's volume is positive (the faces of the
-oriented boundary `∂[a,b,c,d]`). -/
-def Tet.faces (t : Tet) : List Face :=
-  [⟨t.b, t.c, t.d⟩, ⟨t.a, t.d, t.c⟩, ⟨t.a, t.b, t.d⟩, ⟨t.a, t.c, t.b⟩]
-
-/-- A triangle as its sorted vertex numbers (the same for every order of the corners). -/
-def Face.key (f : Face) : ℕ × ℕ × ℕ :=
-  (min f.a (min f.b f.c), f.a + f.b + f.c - min f.a (min f.b f.c) - max f.a (max f.b f.c),
-    max f.a (max f.b f.c))
-
-/-- An oriented triangle as its vertex numbers turned to start at the smallest (the same for
-the three rotations of one orientation). -/
-def Face.rot (f : Face) : ℕ × ℕ × ℕ :=
-  if f.a ≤ f.b ∧ f.a ≤ f.c then (f.a, f.b, f.c) else if f.b ≤ f.c then (f.b, f.c, f.a)
-  else (f.c, f.a, f.b)
-
-/-- Six times the signed volume of the tet `p q r s`. -/
-def vol6 (p q r s : Point) : ℚ :=
-  let u := q.sub p
-  let w := cross (r.sub p) (s.sub p)
-  u.x * w.x + u.y * w.y + u.z * w.z
-
-structure TetMesh where
-  vertices : List Point
-  tets : List Tet
-
 namespace TetMesh
 
 variable (m : TetMesh)
-
-/-- Vertex number `i` (1-based). -/
-def vertex (i : ℕ) : Option Point := (Mesh.mk m.vertices []).vertex i
-
-/-- Tet number `k` (1-based). -/
-def tet : ℕ → Option Tet
-  | 0 => none
-  | k + 1 => m.tets[k]?
 
 def InRange (i : ℕ) : Prop := 1 ≤ i ∧ i ≤ m.vertices.length
 
@@ -125,29 +82,9 @@ def isolatedVertices : Set ℕ := {i | m.InRange i ∧ ∀ t ∈ m.tets, i ∉ t
 
 end TetMesh
 
-/-- What the tet checker returns. -/
-structure TetReport where
-  outOfRange : List ℕ
-  repeatedIndex : List ℕ
-  flat : List ℕ
-  inverted : List ℕ
-  nonConforming : List ((ℕ × ℕ × ℕ) × List ℕ)
-  misoriented : List ((ℕ × ℕ × ℕ) × List ℕ)
-  boundary : List Face
-  /-- The surface checks of the boundary. -/
-  surface : Report
-  isolated : List ℕ
-
 namespace TetReport
 
 variable (r : TetReport)
-
-def check1 : Bool := r.outOfRange.isEmpty && r.repeatedIndex.isEmpty
-def check2 : Bool := r.flat.isEmpty && r.inverted.isEmpty
-def check3 : Bool := r.nonConforming.isEmpty
-def check4 : Bool := r.misoriented.isEmpty
-def check5 : Bool := r.surface.ok
-def ok : Bool := r.check1 && r.check2 && r.check3 && r.check4 && r.check5
 
 open TetMesh in
 /-- The report `r` is correct for the tet mesh `m`. -/

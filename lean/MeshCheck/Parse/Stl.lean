@@ -27,6 +27,10 @@ namespace MeshCheck.Parse
 
 open Spec
 
+local notation "ℕ" => Nat
+local notation "ℤ" => Int
+local notation "ℚ" => Rat
+
 instance : Hashable ℚ where
   hash q := mixHash (hash q.num) (hash q.den)
 

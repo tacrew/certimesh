@@ -1,8 +1,5 @@
 module
 
-public import Mathlib.Data.Rat.Defs
-public import Mathlib.Data.List.FinRange
-
 @[expose] public section
 
 /-!
@@ -15,6 +12,9 @@ Exponential in general; used here only for 6 variables and 11 constraints.
 -/
 
 namespace MeshCheck.Check
+
+local notation "ℕ" => Nat
+local notation "ℚ" => Rat
 
 structure Lin (n : ℕ) where
   a : Vector ℚ n
