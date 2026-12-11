@@ -166,7 +166,9 @@ pub fn self_intersections(tris: &[Tri]) -> Vec<(usize, usize)> {
 }
 
 /// The first `limit` pairs of `self_intersections` (sorted), without looking for the rest:
-/// the faces are taken in order (`tris` is sorted by number), each one's pairs sorted.
+/// the faces are taken in order (`tris` is sorted by number), each one's pairs sorted. Runs on
+/// all cores: pieces of faces in order, each piece's pairs kept in its place; with a limit,
+/// the first pieces are small and grow, and no more are started once enough pairs are found.
 pub fn self_intersections_upto(tris: &[Tri], limit: usize) -> Vec<(usize, usize)> {
     let boxes: Vec<Bx> = tris.iter().map(Bx::of).collect();
     let dirs: Vec<[DirBox; 3]> = tris
@@ -174,27 +176,83 @@ pub fn self_intersections_upto(tris: &[Tri], limit: usize) -> Vec<(usize, usize)
         .map(|t| [0, 1, 2].map(|i| dir_box(t, i)))
         .collect();
     let tree = build(&boxes, (0..tris.len()).collect());
-    let mut out = Vec::new();
-    let mut cand = Vec::new();
-    let mut mine = Vec::new();
-    for (i, t) in tris.iter().enumerate() {
-        if out.len() >= limit {
-            break;
-        }
-        cand.clear();
-        query(&tree, &boxes, &boxes[i], &mut cand);
-        mine.clear();
-        for &j in &cand {
-            let u = &tris[j];
-            if t.k < u.k && !dirs_apart(t, &dirs[i], u, &dirs[j]) && intersects(t, u) {
-                mine.push(u.k);
+    // the pairs of faces `from..to`, in order
+    let pairs = |from: usize, to: usize| {
+        let mut out = Vec::new();
+        let mut cand = Vec::new();
+        let mut mine = Vec::new();
+        for (i, t) in tris.iter().enumerate().take(to).skip(from) {
+            cand.clear();
+            query(&tree, &boxes, &boxes[i], &mut cand);
+            mine.clear();
+            for &j in &cand {
+                let u = &tris[j];
+                if t.k < u.k && !dirs_apart(t, &dirs[i], u, &dirs[j]) && intersects(t, u) {
+                    mine.push(u.k);
+                }
             }
+            mine.sort_unstable();
+            out.extend(mine.iter().map(|&k| (t.k, k)));
         }
-        mine.sort_unstable();
-        out.extend(mine.iter().map(|&k| (t.k, k)));
+        out
+    };
+    let mut out = Vec::new();
+    let (mut from, mut size) = (
+        0,
+        if limit == usize::MAX {
+            tris.len()
+        } else {
+            4096
+        },
+    );
+    while from < tris.len() && out.len() < limit {
+        let to = tris.len().min(from + size);
+        out.extend(in_pieces(from, to, 256, &pairs));
+        from = to;
+        size = size.saturating_mul(2);
     }
     out.truncate(limit);
     out
+}
+
+/// `f(from, to)` over `from..to` in pieces of `piece`, on all cores, concatenated in order.
+fn in_pieces<T: Send>(
+    from: usize,
+    to: usize,
+    piece: usize,
+    f: &(impl Fn(usize, usize) -> Vec<T> + Sync),
+) -> Vec<T> {
+    let n = (to - from).div_ceil(piece);
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |x| x.get())
+        .min(n);
+    if threads <= 1 {
+        return f(from, to);
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut done: Vec<(usize, Vec<T>)> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if k >= n {
+                            break mine;
+                        }
+                        let a = from + k * piece;
+                        mine.push((k, f(a, to.min(a + piece))));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().expect("a worker panicked"))
+            .collect()
+    });
+    done.sort_unstable_by_key(|d| d.0);
+    done.into_iter().flat_map(|d| d.1).collect()
 }
 
 fn shared(a: &Tri, b: &Tri) -> [bool; 3] {
