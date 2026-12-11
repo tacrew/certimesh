@@ -209,6 +209,7 @@ both.
 
 Bug reports with a mesh that shows the problem are welcome as issues. Pull requests are not
 accepted.
+Security problems (a file that crashes a checker, or a wrong OK): see [SECURITY.md](SECURITY.md).
 
 ## License
 
