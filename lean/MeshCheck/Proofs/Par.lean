@@ -1,0 +1,42 @@
+import MeshCheck.Check.Par
+import MeshCheck.Proofs.Tactics
+
+/-! # The parallel list functions are the sequential ones -/
+
+namespace MeshCheck.Check
+
+variable {α β : Type}
+
+theorem flatten_chunks (n : ℕ) (xs : List α) : (chunks n xs).flatten = xs := by
+  fun_induction chunks n xs with
+  | case1 => rfl
+  | case2 x xs ih => simp [ih]
+
+theorem spawn_get {γ : Type} (f : Unit → γ) : (Task.spawn f).get = f () := rfl
+
+/-- Pieces computed in parallel and joined in order: the same as on the whole list. -/
+theorem par_eq (g : List α → List β) (hg : ∀ a b, g (a ++ b) = g a ++ g b) (hn : g [] = [])
+    (xs : List α) :
+    ((chunks grain xs).map fun c => Task.spawn fun _ => g c).flatMap Task.get = g xs := by
+  have h : ∀ cs : List (List α), (cs.map fun c => Task.spawn fun _ => g c).flatMap Task.get =
+      g cs.flatten := by
+    intro cs
+    induction cs with
+    | nil => simp [hn]
+    | cons c cs ih => simp only [List.map_cons, List.flatMap_cons, spawn_get, ih,
+        List.flatten_cons, hg]
+  rw [h, flatten_chunks]
+
+theorem parFlatMap_eq (f : α → List β) (xs : List α) : parFlatMap f xs = xs.flatMap f :=
+  par_eq (·.flatMap f) (fun _ _ => List.flatMap_append) rfl xs
+
+theorem parMap_eq (f : α → β) (xs : List α) : parMap f xs = xs.map f :=
+  par_eq (·.map f) (fun _ _ => List.map_append) rfl xs
+
+theorem parFilterMap_eq (f : α → Option β) (xs : List α) : parFilterMap f xs = xs.filterMap f :=
+  par_eq (·.filterMap f) (fun _ _ => List.filterMap_append) rfl xs
+
+theorem parFilter_eq (p : α → Bool) (xs : List α) : parFilter p xs = xs.filter p :=
+  par_eq (·.filter p) (fun a b => List.filter_append a b) rfl xs
+
+end MeshCheck.Check

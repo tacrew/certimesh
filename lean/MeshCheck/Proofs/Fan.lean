@@ -304,7 +304,17 @@ theorem volumeSign_spec : volumeSign m = qsign m.volume6 := by
     | cons f l ih =>
       intro s
       rw [List.foldl_cons, ih, hf, List.map_cons, List.sum_cons, add_assoc]
-  show qsign (m.faces.foldl (fun s f => s + faceVolume6 m.vertices.toArray f) 0) = _
-  rw [hfold, zero_add]; rfl
+  have hparts : ∀ (xs : List ℚ) (s : ℚ), xs.foldl (· + ·) s = s + xs.sum := by
+    intro xs
+    induction xs with
+    | nil => simp
+    | cons x xs ih => intro s; rw [List.foldl_cons, ih, List.sum_cons, add_assoc]
+  have hsum : ∀ xs : List Face,
+      ((chunks grain xs).map fun c => (c.map m.faceVolume6).sum).sum = (xs.map m.faceVolume6).sum := by
+    intro xs
+    conv_rhs => rw [← flatten_chunks grain xs]
+    rw [List.map_flatten, List.sum_flatten, List.map_map]; rfl
+  simp only [volumeSign, parMap_eq, List.map_map, Function.comp_def, hfold, zero_add]
+  rw [hparts, zero_add, hsum]; rfl
 
 end MeshCheck.Check

@@ -142,7 +142,7 @@ theorem not_degenerate_cross (m : Mesh) {f : Face} {p q r : Point} (hd : ¬m.Deg
 theorem mem_goodFaces (m : Mesh) {g : GoodFace} : g ∈ goodFaces m ↔
     ∃ k f p q r, g = mkGoodFace k f p q r ∧ m.face k = some f ∧ m.Proper f ∧
       m.vertex f.a = some p ∧ m.vertex f.b = some q ∧ m.vertex f.c = some r := by
-  simp only [goodFaces, List.mem_filterMap]
+  simp only [goodFaces, parFilterMap_eq, List.mem_filterMap]
   constructor
   · rintro ⟨⟨f, k⟩, hmem, hg⟩
     split at hg
@@ -181,6 +181,7 @@ theorem goodFaces_k_inj (m : Mesh) {g g' : GoodFace} (hg : g ∈ goodFaces m)
 
 theorem goodFaces_k_nodup (m : Mesh) : ((goodFaces m).map GoodFace.k).Nodup := by
   have hnd : (goodFaces m).Nodup := by
+    rw [goodFaces, parFilterMap_eq]
     apply List.Nodup.filterMap _ ((numbered_snd_nodup m).of_map _)
     intro x x' g hx hx'
     have k1 : g.k = x.2 := by
@@ -264,7 +265,7 @@ theorem selfIntersectionsOf_spec (m : Mesh) :
     ListsExactly (selfIntersectionsOf m) m.selfIntersections := by
   constructor
   · -- no pair twice
-    simp only [selfIntersectionsOf]
+    simp only [selfIntersectionsOf, parFlatMap_eq, parMap_eq]
     rw [List.nodup_flatMap]
     constructor
     · intro g₁ _
@@ -280,7 +281,7 @@ theorem selfIntersectionsOf_spec (m : Mesh) :
       obtain ⟨_, -, rfl⟩ := List.mem_map.mp hy
       exact hab (Prod.mk.inj hxy).1
   · rintro ⟨k₁, k₂⟩
-    simp only [selfIntersectionsOf, List.mem_flatMap, List.mem_map, (List.mergeSort_perm _ _).mem_iff,
+    simp only [selfIntersectionsOf, parFlatMap_eq, parMap_eq, List.mem_flatMap, List.mem_map, (List.mergeSort_perm _ _).mem_iff,
       List.mem_filter, Bool.and_eq_true, decide_eq_true_eq, Prod.mk.injEq,
       mem_query m (fun g => g.box.coarse (coarseScale m)),
       Mesh.selfIntersections, Set.mem_ofPred_eq]

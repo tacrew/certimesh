@@ -60,6 +60,9 @@ CLI での番号の付け替え（節点番号→タグ、境界面→要素タ�
 - コンパイラと実行時ライブラリ：`check` は Lean の定義どおりにコンパイルされて動くと信頼している。
   特に `Nat`/`Int` の多倍長演算（GMP）、`Array`、`Std.HashMap`、`List.mergeSort` の
   実行時の実装（`@[csimp]` で置き換えられるものは、置き換えの正しさが証明済み）。
+- 並列計算（`Check/Par.lean`）：論理の上では `Task.spawn f` は `f ()` の値そのもので、並列版の
+  `parMap` などが `List.map` などと等しいことは証明済み（`Proofs/Par.lean`）。実行時のスレッドプールと
+  `Task` の実装（いつどのスレッドで計算するか）は信頼している。
 - Mathlib v4.36.0（仕様の `Sym2`, `Set.ncard` などの定義）。検査プログラムそのもの（`Check/`、
   `Parse/`、`Spec/Mesh.lean`・`Volume.lean`・`Output.lean`・`TetMesh.lean`、`Main.lean`）は
   Mathlib を import せず、Lean 本体の `Rat` などだけで書いてある。証明はこれらの定義に対して

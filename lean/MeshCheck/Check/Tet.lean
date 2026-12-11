@@ -22,7 +22,7 @@ instance : Hashable (ℕ × ℕ × ℕ) where
 def tnumbered (m : TetMesh) : List (Tet × ℕ) := m.tets.zipIdx.map fun x => (x.1, x.2 + 1)
 
 def tetsWhere (m : TetMesh) (p : Tet → Bool) : List ℕ :=
-  ((tnumbered m).filter fun x => p x.1).map Prod.snd
+  (parFilter (fun x => p x.1) (tnumbered m)).map Prod.snd
 
 def tAllInRange (n : ℕ) (t : Tet) : Bool := t.corners.all (inRange n)
 

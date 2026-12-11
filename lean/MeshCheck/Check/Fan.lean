@@ -73,8 +73,10 @@ def faceVolume6 (vs : Array Point) (f : Face) : ℚ :=
   | some p, some q, some r => dot p (cross q r)
   | _, _, _ => 0
 
+/-- The sign of the sum, the pieces summed in parallel. -/
 def volumeSign (m : Mesh) : ℤ :=
   let vs := m.vertices.toArray
-  qsign (m.faces.foldl (fun s f => s + faceVolume6 vs f) 0)
+  let part (c : List Face) : ℚ := c.foldl (fun s f => s + faceVolume6 vs f) 0
+  qsign ((parMap part (chunks grain m.faces)).foldl (· + ·) 0)
 
 end MeshCheck.Check

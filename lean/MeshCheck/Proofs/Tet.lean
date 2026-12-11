@@ -46,8 +46,9 @@ theorem mem_tets_iff {t : Tet} : t ∈ m.tets ↔ ∃ k, m.tet k = some t := by
 
 theorem tetsWhere_spec (p : Tet → Bool) :
     ListsExactly (tetsWhere m p) {k | ∃ t, m.tet k = some t ∧ p t = true} := by
+  rw [tetsWhere, parFilter_eq]
   refine ⟨(tnumbered_snd_nodup m).sublist (List.filter_sublist.map _), fun k => ?_⟩
-  simp only [tetsWhere, List.mem_map, List.mem_filter, Set.mem_ofPred_eq]
+  simp only [List.mem_map, List.mem_filter, Set.mem_ofPred_eq]
   constructor
   · rintro ⟨⟨t, k⟩, ⟨h, hp⟩, rfl⟩; exact ⟨t, (mem_tnumbered m).mp h, hp⟩
   · rintro ⟨t, h, hp⟩; exact ⟨(t, k), ⟨(mem_tnumbered m).mpr h, hp⟩, rfl⟩

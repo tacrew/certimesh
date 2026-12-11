@@ -41,8 +41,8 @@ lake exe meshcheck --json model.stl   # JSON
 | `scripts/` | テスト実行、浮動小数点版の比較用チェッカー |
 | `PROOF_STATUS.md` / `TRUSTED_BASE.md` / `QUESTIONS.md` / `DEMO.md` | 証明の状況 / 信頼部分 / 仕様の決定事項 / 浮動小数点版との比較 |
 
-Lean 版の速さ：10万面のトーラスで約7.5秒、10万面の平らな格子で約2.4秒（検査6が大半）、
-20万要素の四面体メッシュで約8秒。
+Lean 版の速さ：10万面のトーラスで約3秒、10万面の平らな格子で約1.7秒、20万要素の四面体メッシュで
+約3.8秒（重い段階は並列に計算する。16スレッドでの値）。
 
 ## Rust 版（フェーズ2・3）
 
@@ -75,7 +75,7 @@ target/release/meshcheck-rs [--json] model.obj      # CLI（Lean 版と同じ出
 
 両方で同じ三角形を検査し、判定と違反の一覧（全8項目と警告）が完全に一致することを毎回確かめる。
 食い違えば「CHECKERS DISAGREE」と出し、証明済みの側の判定を採る。証明済みの検査器は大きなメッシュで
-遅い（10万面で約7秒、Rust は 0.3 秒）ので、パネルの「Proved Checker」や `verify=False` で切れる。
+遅い（10万面で約3秒、Rust は 0.2 秒）ので、パネルの「Proved Checker」や `verify=False` で切れる。
 
 ```
 scripts/build_blender.sh          # blender/dist/ に Linux 用と Windows 用の zip を作る

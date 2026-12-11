@@ -213,13 +213,13 @@ variable (m)
 /-- `t · (p × q)` for a directed side `p → q`. -/
 def sideTerm (d : ℕ × ℕ) : ℚ :=
   match m.vertex d.1, m.vertex d.2 with
-  | some p, some q => Spec.dot t (cross p q)
+  | some p, some q => dot t (cross p q)
   | _, _ => 0
 
 theorem sideTerm_swap (d : ℕ × ℕ) : sideTerm t m d.swap = - sideTerm t m d := by
   obtain ⟨u, v⟩ := d
   simp only [sideTerm, Prod.swap_prod_mk]
-  cases m.vertex u <;> cases m.vertex v <;> simp [Spec.dot, cross]; ring
+  cases m.vertex u <;> cases m.vertex v <;> simp [dot, cross]; ring
 
 theorem faceVolume6_translate {f : Face} (hv : m.IndexValid f) :
     (translate t m).faceVolume6 f =
@@ -229,7 +229,7 @@ theorem faceVolume6_translate {f : Face} (hv : m.IndexValid f) :
   obtain ⟨r, hr⟩ := vertex_of_inRange m hv.2.2.1
   simp only [Mesh.faceVolume6, translate_vertex, hp, hq, hr, Option.map_some, Face.directedEdges,
     List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, sideTerm]
-  simp only [Spec.dot, cross, tr]
+  simp only [dot, cross, tr]
   ring
 
 theorem volume6_translate (hw : m.Watertight) : (translate t m).volume6 = m.volume6 := by
@@ -271,7 +271,7 @@ theorem volume6_flip : (flip m).volume6 = - m.volume6 := by
   have hf : ∀ f : Face, (flip m).faceVolume6 ⟨f.a, f.c, f.b⟩ = - m.faceVolume6 f := by
     intro f
     simp only [Mesh.faceVolume6, flip_vertex]
-    cases m.vertex f.a <;> cases m.vertex f.b <;> cases m.vertex f.c <;> simp [Spec.dot, cross]; ring
+    cases m.vertex f.a <;> cases m.vertex f.b <;> cases m.vertex f.c <;> simp [dot, cross]; ring
   have h : (flip m).volume6 = (m.faces.map fun f => (flip m).faceVolume6 ⟨f.a, f.c, f.b⟩).sum := by
     simp only [Mesh.volume6]
     rw [show (flip m).faces = m.faces.map fun f => (⟨f.a, f.c, f.b⟩ : Face) from rfl, List.map_map]

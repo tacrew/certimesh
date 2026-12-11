@@ -34,3 +34,4 @@ def main (args : List String) : IO Unit := do
   let _ ← stage "selfIntersections" (fun _ => selfIntersections m) List.length
   let _ ← stage "pinched" (fun _ => pinched n m) List.length
   let _ ← stage "volumeSign" (fun _ => volumeSign m) Int.natAbs
+  let _ ← stage "volumeSign (scaled)" (fun _ => volumeSign s) Int.natAbs

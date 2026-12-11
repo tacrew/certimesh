@@ -3,6 +3,7 @@ module
 public import MeshCheck.Spec.Output
 public import Std.Data.HashMap
 public import Std.Data.HashSet
+public import MeshCheck.Check.Par
 
 @[expose] public section
 
@@ -39,7 +40,7 @@ def numbered (m : Mesh) : List (Face × ℕ) :=
 
 /-- The numbers of the faces satisfying `p`, in file order. -/
 def facesWhere (m : Mesh) (p : Face → Bool) : List ℕ :=
-  ((numbered m).filter (fun x => p x.1)).map Prod.snd
+  (parFilter (fun x => p x.1) (numbered m)).map Prod.snd
 
 /-! Check 1 -/
 

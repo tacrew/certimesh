@@ -72,6 +72,13 @@ T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検�
   なる（`swap_mem_sides`）ので、囲む体積は原点の位置によらない（`volume6_translate`）。全部の面を
   裏返すと体積の符号が逆になり（`volume6_flip`）、裏返したメッシュは検査8で NG になる（`outward_flip`）。
 
+## 並列計算
+
+面や四面体ごとの重い計算（比べる面の準備、箱、自己交差の判定、退化・範囲の判定、体積）は、
+リストを小分けにして `Task` で並列に計算し、順に連結する（`Check/Par.lean`）。値としては普通の
+`List.map` などと同じであることを証明し（`parMap_eq` など、`Proofs/Par.lean`）、各証明の最初で
+書き換える。
+
 ## 検査プログラムと Mathlib
 
 検査プログラム（`Check/`, `Parse/`, `Main.lean` と、それが使う `Spec/Mesh.lean`・`Volume.lean`・

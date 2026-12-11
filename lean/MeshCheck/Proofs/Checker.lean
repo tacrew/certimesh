@@ -1,5 +1,6 @@
 import MeshCheck.Proofs.SpecLemmas
 import MeshCheck.Proofs.Group
+import MeshCheck.Proofs.Par
 
 /-!
 # Checks 1–5 and the warning are computed exactly
@@ -33,8 +34,9 @@ theorem numbered_snd_nodup : ((numbered m).map Prod.snd).Nodup := by
 
 theorem facesWhere_spec (p : Face → Bool) :
     ListsExactly (facesWhere m p) {k | ∃ f, m.face k = some f ∧ p f = true} := by
+  rw [facesWhere, parFilter_eq]
   refine ⟨(numbered_snd_nodup m).sublist (List.filter_sublist.map _), fun k => ?_⟩
-  simp only [facesWhere, List.mem_map, List.mem_filter, Set.mem_ofPred_eq]
+  simp only [List.mem_map, List.mem_filter, Set.mem_ofPred_eq]
   constructor
   · rintro ⟨⟨f, k⟩, ⟨h, hp⟩, rfl⟩; exact ⟨f, (mem_numbered m).mp h, hp⟩
   · rintro ⟨f, h, hp⟩; exact ⟨(f, k), ⟨(mem_numbered m).mpr h, hp⟩, rfl⟩

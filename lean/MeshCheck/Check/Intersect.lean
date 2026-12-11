@@ -2,6 +2,7 @@ module
 
 public import MeshCheck.Check.Checker
 public import MeshCheck.Check.Linear
+public import MeshCheck.Spec.Volume
 
 @[expose] public section
 
@@ -26,8 +27,6 @@ local notation "ℤ" => Int
 local notation "ℚ" => Rat
 
 /-! ## Points -/
-
-def dot (u v : Point) : ℚ := u.x * v.x + u.y * v.y + u.z * v.z
 
 def Point.neg (u : Point) : Point := ⟨-u.x, -u.y, -u.z⟩
 
@@ -178,7 +177,7 @@ def mkGoodFace (k : ℕ) (f : Face) (p q r : Point) : GoodFace :=
 def goodFaces (m : Mesh) : List GoodFace :=
   let n := m.vertices.length
   let vs := m.vertices.toArray
-  (numbered m).filterMap fun x =>
+  (numbered m) |> parFilterMap fun x =>
     if indexValid n x.1 && !degenerate vs x.1 then
       match vertexAt vs x.1.a, vertexAt vs x.1.b, vertexAt vs x.1.c with
       | some p, some q, some r => some (mkGoodFace x.2 x.1 p q r)
@@ -260,8 +259,8 @@ def coarseScale (m : Mesh) : ℚ :=
 def selfIntersectionsOf (m : Mesh) : List (ℕ × ℕ) :=
   let gs := goodFaces m
   let s := coarseScale m
-  let tree := Tree.build (gs.map fun g => (g.box.coarse s, g))
-  gs.flatMap fun g₁ =>
+  let tree := Tree.build (gs |> parMap fun g => (g.box.coarse s, g))
+  gs |> parFlatMap fun g₁ =>
     (((tree.query (g₁.box.coarse s)).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
       GoodFace.k).mergeSort.map (g₁.k, ·)
 

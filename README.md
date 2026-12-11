@@ -70,7 +70,7 @@ intersecting parts, …), each with a button that selects it and turns the view 
 is checked as Blender triangulates it, with its exact float32 coordinates; "Apply Modifiers"
 checks it as exported.
 
-The proved checker takes about 7 s on 100 000 faces (the fast one 0.2 s); it can be switched off
+The proved checker takes about 3 s on 100 000 faces (the fast one 0.2 s); it can be switched off
 in the panel ("Proved Checker").
 
 Build: `scripts/build_blender.sh` writes `blender/dist/meshcheck-<version>-{linux,windows}_x64.zip`
@@ -127,8 +127,9 @@ cd lean && lake exe cache get && lake build meshcheck
 ```
 
 Exit code: 0 = OK, 1 = NG, 2 = the input could not be read. The program is about 4 MB: the
-checker is written without Mathlib, which only the proofs import. About 7.5 s for a
-100 000-face torus, 2.4 s for a flat 100 000-face grid, 8 s for 200 000 tetrahedra.
+checker is written without Mathlib, which only the proofs import. About 3 s for a
+100 000-face torus, 1.7 s for a flat 100 000-face grid, 3.8 s for 200 000 tetrahedra (the
+heavy steps run in parallel; times on 16 threads).
 
 ### Fast checker (Rust): CLI, C, Python
 
