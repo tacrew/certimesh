@@ -74,7 +74,7 @@ def add_shape():
         o = bpy.context.active_object
         o.data.extrude = r.choice([0.1, 0.5])
         o.data.bevel_depth = r.choice([0, 0.05])
-        o.data.fill_mode = r.choice(["FULL", "BOTH"]) if o.data.dimensions == "3D" else "BOTH"
+        o.data.fill_mode = r.choice(["FULL", "HALF"]) if o.data.dimensions == "3D" else "BOTH"
         ops.object.convert(target="MESH")
     else:
         ops.mesh.primitive_circle_add(vertices=r.choice([3, 12]), fill_type=r.choice(["NGON", "TRIFAN"]))
