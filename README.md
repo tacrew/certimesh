@@ -143,7 +143,9 @@ heavy steps run in parallel; times on 16 threads).
 bounds, big integers when the filter cannot decide), separating planes for self-intersections,
 and an exact linear program for the rest. It is tested against the Lean checker
 (`scripts/difftest.py`: random and adversarial meshes; the JSON, text, exit codes and error
-messages must be identical).
+messages must be identical), and both checkers by metamorphic tests (`scripts/metamorphic.py`:
+renumbered, reordered, moved, scaled, mirrored and reversed meshes must give the matching
+answers).
 
 ```
 cd rust && cargo build --release

@@ -22,6 +22,8 @@ echo "== Rust"
 (cd rust && cargo build --release -q && cargo test -q --release 2>&1 | grep "test result" | grep -v " 0 passed" && cargo clippy -q --release --all-targets -- -D warnings)
 echo "== Lean vs Rust"
 python3 scripts/difftest.py 2000 --seed "$(date +%s)"
+echo "== metamorphic: renumbered, reordered, moved, scaled, mirrored, reversed meshes"
+python3 scripts/metamorphic.py 1000 --seed 3
 echo "== JSON with awkward file names (Lean and Rust)"
 python3 scripts/test_json_names.py
 if command -v cmd.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1; then

@@ -137,4 +137,6 @@ objects' triangles. Splitting those pairs into overlap, inside and touch is not 
 come from a floating-point orient3d with Shewchuk's error bound, and from Python's `Fraction`
 exactly when the bound cannot tell. Inside or not is the parity of a ray's crossings with the
 surface; a degenerate hit (an edge, a corner, a face's plane) is retried in another direction.
-For large objects, at most 64 corners of the inner object are looked at.
+For large objects, at most 64 corners of the inner object are looked at. `blender/tests/crosscheck_between.py`
+compares the split with Blender's own floating-point geometry (BVH overlap and ray casting) on
+random placements of closed primitives (1000 cases, no mismatch).
