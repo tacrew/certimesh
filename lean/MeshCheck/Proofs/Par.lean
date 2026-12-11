@@ -39,4 +39,7 @@ theorem parFilterMap_eq (f : α → Option β) (xs : List α) : parFilterMap f x
 theorem parFilter_eq (p : α → Bool) (xs : List α) : parFilter p xs = xs.filter p :=
   par_eq (·.filter p) (fun a b => List.filter_append a b) rfl xs
 
+theorem par2_eq {γ : Type} (n : ℕ) (f : Unit → β) (g : Unit → γ) : par2 n f g = (f (), g ()) := by
+  unfold par2; split <;> rfl
+
 end MeshCheck.Check

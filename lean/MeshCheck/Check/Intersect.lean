@@ -2,6 +2,7 @@ module
 
 public import MeshCheck.Check.Checker
 public import MeshCheck.Check.Linear
+public import MeshCheck.Check.Par
 public import MeshCheck.Spec.Volume
 
 @[expose] public section
@@ -135,7 +136,10 @@ def build (xs : List (Box × α)) : Tree α :=
     let ax := longestAxis b
     let s := ((xs.map fun x => (centre2 x.1 ax, x)).mergeSort fun u v => decide (u.1 ≤ v.1)).map
       Prod.snd
-    node b (build (s.take (s.length / 2))) (build (s.drop (s.length / 2)))
+    -- the two halves in parallel when they are large
+    let lr := par2 xs.length (fun _ => build (s.take (s.length / 2)))
+      (fun _ => build (s.drop (s.length / 2)))
+    node b lr.1 lr.2
 termination_by xs.length
 decreasing_by
   all_goals simp only [List.length_take, List.length_drop, List.length_map, List.length_mergeSort, List.length_attach]

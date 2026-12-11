@@ -2,6 +2,7 @@ module
 
 public import MeshCheck.Spec.Mesh
 public import MeshCheck.Parse.Binary64
+public import MeshCheck.Check.Par
 
 @[expose] public section
 
@@ -27,23 +28,27 @@ local notation "ℕ" => Nat
 local notation "ℤ" => Int
 local notation "ℚ" => Rat
 
-/-- The vertex number of one `f` item, given how many vertices have been read so far.
-The number must be `-?[0-9]+`. -/
-def faceIndex (nv : ℕ) (item : String) : Except String ℕ := do
+/-- One `f` item read as `(negative?, number)`. The number must be `-?[0-9]+`. -/
+def faceItem (item : String) : Except String (Bool × ℕ) := do
   let v := (item.splitOn "/").headD ""
   let (neg, ds) := match v.toList with
     | '-' :: r => (true, r)
     | r => (false, r)
   if ds.isEmpty || !ds.all Char.isDigit then throw s!"bad face item: {item}"
-  let i : ℕ := (String.ofList ds).toNat!
-  if !neg then return i
-  else return nv + 1 - i  -- natural subtraction: a result ≤ 0 becomes 0
+  return (neg, (String.ofList ds).toNat!)
 
-structure State where
-  vertices : Array Point := #[]
-  faces : Array Face := #[]
+/-- The vertex number of a face item, given how many vertices have been read so far. -/
+def faceIndex (nv : ℕ) : Bool × ℕ → ℕ
+  | (false, i) => i
+  | (true, i) => nv + 1 - i  -- natural subtraction: a result ≤ 0 becomes 0
 
-def parseLine (st : State) (line : String) : Except String State := do
+/-- What one line says, read on its own (lines are read in parallel). -/
+inductive Line where
+  | vertex (p : Point)
+  | face (i j k : Bool × ℕ)
+  | other
+
+def readLine (line : String) : Except String Line := do
   let line := (line.splitOn "#").headD ""
   let toks := (line.split (fun c => c == ' ' || c == '\t' || c == '\r')).toList.map
     (·.toString) |>.filter (· ≠ "")
@@ -51,33 +56,33 @@ def parseLine (st : State) (line : String) : Except String State := do
   | "v" :: rest =>
     if rest.any (·.endsWith "\\") then throw "line continuation (\\) is not supported"
     match rest with
-    | x :: y :: z :: _ =>
-      let p : Point := ⟨← parseDouble x, ← parseDouble y, ← parseDouble z⟩
-      return { st with vertices := st.vertices.push p }
+    | x :: y :: z :: _ => return .vertex ⟨← parseDouble x, ← parseDouble y, ← parseDouble z⟩
     | _ => throw "a vertex needs 3 coordinates"
   | "f" :: rest =>
     if rest.any (·.endsWith "\\") then throw "line continuation (\\) is not supported"
     match rest with
-    | [i, j, k] =>
-      let nv := st.vertices.size
-      let f : Face := ⟨← faceIndex nv i, ← faceIndex nv j, ← faceIndex nv k⟩
-      return { st with faces := st.faces.push f }
+    | [i, j, k] => return .face (← faceItem i) (← faceItem j) (← faceItem k)
     | _ =>
       if rest.length > 3 then throw s!"face with {rest.length} vertices (only triangles are supported)"
       else throw s!"face with {rest.length} vertices"
-  | _ => return st
+  | _ => return .other
 
-/-- Parse a whole OBJ text. Errors carry the line number. -/
+/-- Parse a whole OBJ text. Errors carry the line number (the first bad line's). -/
 def parseObj (text : String) : Except String Mesh := do
   -- A UTF-8 byte-order mark would otherwise hide the first line's keyword.
   let text := if text.startsWith "\uFEFF" then (text.drop 1).toString else text
-  let mut st : State := {}
+  let mut vertices : Array Point := #[]
+  let mut faces : Array Face := #[]
   let mut n := 0
-  for line in text.splitOn "\n" do
+  for l in Check.parMap readLine (text.splitOn "\n") do
     n := n + 1
-    match parseLine st line with
-    | .ok st' => st := st'
+    match l with
+    | .ok (.vertex p) => vertices := vertices.push p
+    | .ok (.face i j k) =>
+      let nv := vertices.size
+      faces := faces.push ⟨faceIndex nv i, faceIndex nv j, faceIndex nv k⟩
+    | .ok .other => pure ()
     | .error e => throw s!"line {n}: {e}"
-  return { vertices := st.vertices.toList, faces := st.faces.toList }
+  return { vertices := vertices.toList, faces := faces.toList }
 
 end MeshCheck.Parse

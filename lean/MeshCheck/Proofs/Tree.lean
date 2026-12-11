@@ -1,4 +1,5 @@
 import MeshCheck.Proofs.Geometry
+import MeshCheck.Proofs.Par
 
 /-!
 # Boxes and the bounding-volume tree
@@ -118,7 +119,7 @@ theorem build_items_perm (xs : List (Box × α)) : (build xs).items.Perm xs := b
   | case1 xs h => simp [items]
   | case2 xs h b ax s ihl ihr =>
     simp only [s, List.map_attach_eq_pmap, List.pmap_eq_map] at ihl ihr
-    simp only [items]
+    simp only [items, par2_eq]
     refine (ihl.append ihr).trans ?_
     rw [List.take_append_drop]
     have := List.mergeSort_perm (xs.map fun x => (centre2 x.1 ax, x))
@@ -130,6 +131,7 @@ theorem build_wf (xs : List (Box × α)) : (build xs).WF := by
   | case1 xs h => simp [WF]
   | case2 xs h b ax s ihl ihr =>
     simp only [s, List.map_attach_eq_pmap, List.pmap_eq_map] at ihl ihr
+    simp only [par2_eq]
     refine ⟨fun x hx => boxOf_sub xs x ?_, ihl, ihr⟩
     have hp := (build_items_perm (List.take (s.length / 2) s)).append
       (build_items_perm (List.drop (s.length / 2) s))
