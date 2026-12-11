@@ -124,7 +124,10 @@ Windows 用のプログラムは Linux で生成した C を Windows 版 Lean �
 （`scripts/build_lean_windows.sh`）。C コンパイラとリンカ、Lean の実行時ライブラリは信頼する。
 `scripts/compare_windows.sh` が全テストファイルで Linux 版と出力・終了コードが同じことを確かめる。
 
-証明済みの検査器は `checkers.PROVED_TIME_LIMIT` 秒（120秒）まで動かす。超えたら止めて、
+パネルからは、証明済みの検査器は Blender と並行して、時間制限なしに、終わるかユーザーが止めるまで動く。
+それまではパネルに高速版の結果を、そうと分かるように示す（「Fast checker; proving… N s」）。
+スクリプトが結果を待つとき（`check_object`、フィードバック関数、UI のない Blender）は
+`checkers.PROVED_TIME_LIMIT` 秒（120秒）まで動かす。超えたら止めて、
 高速版の判定だけを、そうと分かるように示す（「fast checker only: the proved checker did not finish
 within 120 s」）。交わる組が数百万ある（Lean は組ごとに証明する）メッシュで起こる
 （Wireframe モディファイアをかけた文字で940万組）。両方の検査器には交わる組を最大

@@ -258,6 +258,33 @@ assert len(si["pairs"]) == 2 and si["truncated"] and not mcb.checkers.ok(r), si
 assert r["proved"] is None or r["proved"]["agrees"], r["proved"]
 assert any(w["kind"] == "pairs_truncated" for w in r["summary"]["warnings"]), r["summary"]["warnings"]
 
+# the panel's way: the proved checker runs beside Blender and its result is taken later
+o = fresh("later", lambda bm: cube(bm))
+r = check_object(o, verify="later")
+run = r["proved_run"]
+assert r["proved"] is None and r["proved_note"] == "running" and run is not None, r["proved_note"]
+mcb._results[o.name] = r
+# while it runs the panel says so, with a stop button
+bpy.context.view_layer.objects.active = o
+used.clear()
+MESHCHECK_PT_panel.draw(types.SimpleNamespace(layout=Layout()), bpy.context)
+assert "TIME" in used and set(used) <= icons, used
+import time as _t
+deadline = _t.monotonic() + 60
+while mcb._poll_proved() is not None:
+    assert _t.monotonic() < deadline, "the proved checker did not finish"
+    _t.sleep(0.05)
+assert "proved_run" not in r and r["proved"] == {"ok": True, "agrees": True}, r["proved"]
+# a second look at a finished run gives the same result
+assert run.poll()["ok"] is True
+# stopping a run: the fast checker's result stays, marked as such
+r = check_object(o, verify="later")
+mcb._results[o.name] = r
+mcb._stop_proving(o.name, note="stopped")
+assert "proved_run" not in r and r["proved"] is None and r["proved_note"] == "stopped"
+assert mcb._poll_proved() is None
+mcb._results.clear()
+
 # out of time: the proved checker is stopped and the fast checker's verdict stands, said so
 limit = mcb.checkers.PROVED_TIME_LIMIT
 mcb.checkers.PROVED_TIME_LIMIT = 1e-6

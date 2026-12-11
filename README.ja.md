@@ -82,8 +82,11 @@ target/release/meshcheck-rs [--json] model.obj      # CLI（Lean 版と同じ出
 - **速い検査器（Rust）**：Python wheel。要約・場所・選択に使う。
 
 両方で同じ三角形を検査し、判定と違反の一覧（全8項目と警告）が完全に一致することを毎回確かめる。
-食い違えば「CHECKERS DISAGREE」と出し、証明済みの側の判定を採る。証明済みの検査器は大きなメッシュで
-遅い（10万面で約2秒、Rust は 0.2 秒）ので、パネルの「Proved Checker」や `verify=False` で切れる。
+食い違えば「CHECKERS DISAGREE」と出し、証明済みの側の判定を採る。パネルでは高速版の結果がすぐ出て、
+証明済みの検査器は Blender と並行して動く（その間も Blender は使え、パネルに「proving… N 秒」と止める
+ボタンが出る。18万面で約10秒、100万面で約25秒）。終われば証明済みの判定に置き換わる。
+パネルの「Proved Checker」や `verify=False` で切れる。スクリプトやフィードバック関数は
+`checkers.PROVED_TIME_LIMIT` 秒まで待つ。
 
 ```
 scripts/build_blender.sh          # blender/dist/ に Linux 用と Windows 用の zip を作る

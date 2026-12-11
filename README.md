@@ -71,8 +71,11 @@ intersecting parts, …), each with a button that selects it and turns the view 
 is checked as Blender triangulates it, with its exact float32 coordinates; "Apply Modifiers"
 checks it as exported.
 
-The proved checker takes about 2 s on 100 000 faces (the fast one 0.2 s); it can be switched off
-in the panel ("Proved Checker").
+The fast checker's result shows at once; the proved checker runs beside Blender, which stays
+usable, and the panel says "proving… N s" with a button to stop it until its verdict replaces
+the fast one (about 10 s for 180 000 faces, 25 s for a million). It can be switched off in the
+panel ("Proved Checker"). Scripts and the feedback functions wait for it, up to
+`checkers.PROVED_TIME_LIMIT` seconds.
 
 Build: `scripts/build_blender.sh` writes `blender/dist/meshcheck-<version>-{linux,windows}_x64.zip`
 (about 2 MB each; install with Preferences › Extensions › Install from Disk).

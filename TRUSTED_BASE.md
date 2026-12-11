@@ -146,8 +146,11 @@ Linux, with the Windows Lean toolchain's compiler (`scripts/build_lean_windows.s
 compiler, the linker and Lean's runtime are trusted. `scripts/compare_windows.sh` checks that it
 writes the same output and exit codes as the Linux program on every test file.
 
-The proved checker may run for `checkers.PROVED_TIME_LIMIT` seconds (120). Past that it is
-stopped and the fast checker's verdict is shown alone, marked as such ("fast checker only: the
+From the panel the proved checker runs beside Blender, with no time limit, until it finishes or
+the user stops it; until then the panel shows the fast checker's result, marked as such
+("Fast checker; proving… N s"). When a script waits for it (`check_object`, the feedback
+functions, Blender without a UI) it may run for `checkers.PROVED_TIME_LIMIT` seconds (120).
+Past that it is stopped and the fast checker's verdict is shown alone, marked as such ("fast checker only: the
 proved checker did not finish within 120 s"). This happens on meshes with millions of crossing
 pairs, each of which the Lean program proves separately (a text with a wireframe modifier:
 9.4 million pairs). Both checkers are also asked for at most `checkers.MAX_PAIRS` (100 000)

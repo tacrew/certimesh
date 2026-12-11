@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 import bpy
 import meshcheck as mc
@@ -51,9 +52,11 @@ def check_object(obj, use_modifiers=False, depsgraph=None, verify=True):
 
 LEAN_NAME = "meshcheck-lean.exe" if sys.platform == "win32" else "meshcheck-lean"
 
-# Seconds the proved checker may take before the fast checker's verdict stands alone. It is
-# slower than the fast one by about ten times, much more on meshes with millions of crossing
-# pairs (each needs a proof); Blender waits meanwhile. Set it higher to wait longer.
+# Seconds the proved checker may take, when a script waits for it (`check_object`, the
+# feedback functions, Blender without a UI), before the fast checker's verdict stands alone.
+# It is slower than the fast one by about ten times, much more on meshes with millions of
+# crossing pairs (each needs a proof). The panel's Check Mesh does not wait: the proved checker
+# runs beside Blender, with no limit, until it finishes or the user stops it.
 PROVED_TIME_LIMIT = 120
 
 # At most this many intersecting face pairs are looked for (by both checkers; the verdict is the
@@ -100,6 +103,70 @@ def _rebase(v):
     return v
 
 
+class ProvedRun:
+    """The proved checker running on a mesh in its own process, so that Blender need not wait:
+    `poll()` gives None while it runs, then its result (as `lean_check`'s); `cancel()` stops
+    it. Its output goes to a file, not a pipe: a long list of pairs would fill a pipe and stall
+    it."""
+
+    def __init__(self, exe, verts, tris, max_pairs=None):
+        if hasattr(verts, "tolist"):
+            verts = verts.tolist()
+        if hasattr(tris, "tolist"):
+            tris = tris.tolist()
+        self._dir = tempfile.TemporaryDirectory(prefix="meshcheck-")
+        path = os.path.join(self._dir.name, "mesh.obj")
+        with open(path, "w", encoding="ascii", newline="\n") as f:
+            f.write("".join(["v %r %r %r\n" % tuple(v) for v in verts]))
+            f.write("".join(["f %d %d %d\n" % (a + 1, b + 1, c + 1) for a, b, c in tris]))
+        self._out = open(os.path.join(self._dir.name, "out.json"), "w+b")
+        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        cap = ["--max-pairs", str(max_pairs)] if max_pairs else []
+        self.started = time.monotonic()
+        self._p = subprocess.Popen([exe, "--json", *cap, path], stdout=self._out,
+                                   stderr=subprocess.STDOUT, creationflags=flags)
+        self._result = None
+
+    def elapsed(self):
+        return time.monotonic() - self.started
+
+    def poll(self):
+        """None while running; then the result (raises RuntimeError if the checker failed)."""
+        if self._result is not None:
+            return self._result
+        if self._p.poll() is None:
+            return None
+        self._out.seek(0)
+        text = self._out.read().decode("utf-8", "replace")
+        code = self._p.returncode
+        self._close()
+        if code not in (0, 1):
+            raise RuntimeError(f"the proved checker failed: {text.strip()}")
+        self._result = _rebase(json.loads(text))
+        return self._result
+
+    def wait(self, timeout=None):
+        """The result, waiting at most `timeout` seconds (then subprocess.TimeoutExpired, and
+        the run is stopped)."""
+        try:
+            self._p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            self.cancel()
+            raise
+        return self.poll()
+
+    def cancel(self):
+        if self._p.poll() is None:
+            self._p.kill()
+            self._p.wait()
+        self._close()
+
+    def _close(self):
+        if not self._out.closed:
+            self._out.close()
+        self._dir.cleanup()
+
+
 def lean_check(verts, tris, timeout=None, max_pairs=None):
     """The proved checker's result for vertices (lists or n×3 arrays of doubles) and 0-based
     triangles, numbered 0-based like `check_object`'s, or None if this build has no proved
@@ -108,22 +175,7 @@ def lean_check(verts, tris, timeout=None, max_pairs=None):
     exe = lean_path()
     if exe is None:
         return None
-    if hasattr(verts, "tolist"):
-        verts = verts.tolist()
-    if hasattr(tris, "tolist"):
-        tris = tris.tolist()
-    with tempfile.TemporaryDirectory(prefix="meshcheck-") as d:
-        path = os.path.join(d, "mesh.obj")
-        with open(path, "w", encoding="ascii", newline="\n") as f:
-            f.write("".join(["v %r %r %r\n" % tuple(v) for v in verts]))
-            f.write("".join(["f %d %d %d\n" % (a + 1, b + 1, c + 1) for a, b, c in tris]))
-        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-        cap = ["--max-pairs", str(max_pairs)] if max_pairs else []
-        p = subprocess.run([exe, "--json", *cap, path], capture_output=True, text=True,
-                           timeout=timeout, creationflags=flags)
-    if p.returncode not in (0, 1):
-        raise RuntimeError(f"the proved checker failed: {(p.stderr or p.stdout).strip()}")
-    return _rebase(json.loads(p.stdout))
+    return ProvedRun(exe, verts, tris, max_pairs).wait(timeout)
 
 
 def proved_check(verts, tris):
@@ -135,12 +187,28 @@ def proved_check(verts, tris):
     return lean, "" if lean is not None else "no proved checker in this build"
 
 
+def start_proved(verts, tris):
+    """A `ProvedRun` on the mesh with no time limit (Blender carries on meanwhile; the user
+    can stop it), or None if this build has no proved checker."""
+    exe = lean_path()
+    return None if exe is None else ProvedRun(exe, verts, tris, MAX_PAIRS)
+
+
+def take_proved(r, lean):
+    """Put the proved checker's result `lean` into the fast checker's report `r`."""
+    r["proved"] = {"ok": lean["ok"], "agrees": _verdicts(lean) == _verdicts(r)}
+    r["proved_note"] = ""
+
+
 def _verdicts(r):
     return {"ok": r["ok"], "checks": r["checks"], "warnings": r["warnings"]}
 
 
 def check_mesh(mesh, matrix=None, verify=True):
-    """`check_object` for a mesh; `matrix` (to world space) only moves the summary's places."""
+    """`check_object` for a mesh; `matrix` (to world space) only moves the summary's places.
+    With `verify="later"` the proved checker is started and not waited for: the report says
+    "proved": None, "proved_note": "running", and "proved_run" holds the `ProvedRun`, whose
+    result `take_proved` puts in."""
     co, tris, polys = meshdata.read(mesh)
     verts, tl = co.tolist(), tris.tolist()
     wv = meshdata.world(co, matrix).tolist() if matrix is not None else None
@@ -150,10 +218,13 @@ def check_mesh(mesh, matrix=None, verify=True):
     # "proved": None (not run, not bundled or out of time: "proved_note" says which), else
     # whether the proved checker says OK and whether the fast checker's results are the same
     r["proved"], r["proved_note"] = None, "not asked for"
-    if verify:
+    if verify == "later":
+        r["proved_run"] = start_proved(verts, tl)
+        r["proved_note"] = "running" if r["proved_run"] else "no proved checker in this build"
+    elif verify:
         lean, r["proved_note"] = proved_check(verts, tl)
         if lean is not None:
-            r["proved"] = {"ok": lean["ok"], "agrees": _verdicts(lean) == _verdicts(r)}
+            take_proved(r, lean)
     polys = polys.tolist()
     r["triangle_polygons"] = polys
     c = r["checks"]

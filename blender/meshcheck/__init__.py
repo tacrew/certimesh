@@ -62,19 +62,86 @@ class MESHCHECK_OT_check(bpy.types.Operator):
         o = context.active_object
         if o.mode == "EDIT":
             o.update_from_editmode()
+        # in the UI the proved checker runs beside Blender (the panel shows the fast checker's
+        # result at once, then the verdict); a script without a UI waits for it
+        verify = self.verify and ("later" if not bpy.app.background else True)
+        _stop_proving(o.name)
         try:
             r = checkers.check_object(o, use_modifiers=self.use_modifiers,
-                                  depsgraph=context.evaluated_depsgraph_get(), verify=self.verify)
+                                      depsgraph=context.evaluated_depsgraph_get(), verify=verify)
         except (ValueError, RuntimeError, OSError) as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
         _results[o.name] = r
-        if r["proved"] and not r["proved"]["agrees"]:
-            print(f"meshcheck: {o.name}: {checkers.proved_line(r)}")
-        self.report({"INFO"} if checkers.ok(r) else {"WARNING"}, checkers.summary(r))
-        for area in context.screen.areas if context.screen else []:
-            area.tag_redraw()
+        if r.get("proved_run"):
+            if not bpy.app.timers.is_registered(_poll_proved):
+                bpy.app.timers.register(_poll_proved, first_interval=POLL_SECONDS)
+            self.report({"INFO"}, checkers.summary(r) + " (fast checker; proving…)")
+        else:
+            if r["proved"] and not r["proved"]["agrees"]:
+                print(f"meshcheck: {o.name}: {checkers.proved_line(r)}")
+            self.report({"INFO"} if checkers.ok(r) else {"WARNING"}, checkers.summary(r))
+        _redraw()
         return {"FINISHED"}
+
+
+class MESHCHECK_OT_stop(bpy.types.Operator):
+    """Stop the proved checker on the active object; the fast checker's result stays"""
+
+    bl_idname = "mesh.meshcheck_stop"
+    bl_label = "Stop Proving"
+    bl_options = {"REGISTER"}
+
+    def execute(self, context):
+        o = context.active_object
+        if o is not None:
+            _stop_proving(o.name, note="stopped")
+        _redraw()
+        return {"FINISHED"}
+
+
+# Seconds between looks at running proved checkers.
+POLL_SECONDS = 0.2
+
+
+def _redraw():
+    wm = bpy.context.window_manager
+    for w in wm.windows if wm else []:
+        for area in w.screen.areas:
+            area.tag_redraw()
+
+
+def _stop_proving(name, note=None):
+    r = _results.get(name)
+    run = r.pop("proved_run", None) if r else None
+    if run is not None:
+        run.cancel()
+        r["proved_note"] = note or "stopped"
+
+
+def _poll_proved():
+    """Timer: take the results of proved checkers that have finished; again while any run."""
+    running = False
+    for name, r in list(_results.items()):
+        run = r.get("proved_run")
+        if run is None:
+            continue
+        try:
+            lean = run.poll()
+        except (RuntimeError, ValueError, OSError) as e:
+            r.pop("proved_run")
+            r["proved_note"] = str(e)
+            print(f"meshcheck: {name}: {e}")
+            continue
+        if lean is None:
+            running = True
+            continue
+        r.pop("proved_run")
+        checkers.take_proved(r, lean)
+        if not r["proved"]["agrees"]:
+            print(f"meshcheck: {name}: {checkers.proved_line(r)}")
+    _redraw()  # also the seconds shown while proving
+    return POLL_SECONDS if running else None
 
 
 class MESHCHECK_OT_select(bpy.types.Operator):
@@ -160,10 +227,16 @@ class MESHCHECK_PT_panel(bpy.types.Panel):
         r = _results[o.name]
         layout.label(text=checkers.summary(r), icon="CHECKMARK" if checkers.ok(r) else "ERROR")
         p = r["proved"]
-        if p is None:
+        run = r.get("proved_run")
+        if run is not None:
+            row = layout.row()
+            row.label(text=f"Fast checker; proving… {run.elapsed():.0f} s", icon="TIME")
+            row.operator(MESHCHECK_OT_stop.bl_idname, text="", icon="CANCEL")
+        elif p is None:
             note = r.get("proved_note", "")
-            layout.label(text="Fast checker only" + (": proof out of time" if "finish" in note else ""),
-                         icon="INFO")
+            why = (": proof out of time" if "finish" in note else ": proof stopped" if note == "stopped"
+                   else "")
+            layout.label(text="Fast checker only" + why, icon="INFO")
         elif p["agrees"]:
             layout.label(text="Verified by the proved checker", icon="LOCKED")
         else:
@@ -191,7 +264,7 @@ def menu(self, context):
     self.layout.operator(MESHCHECK_OT_check.bl_idname)
 
 
-classes = (MESHCHECK_OT_check, MESHCHECK_OT_select, MESHCHECK_OT_show, MESHCHECK_OT_feedback,
+classes = (MESHCHECK_OT_check, MESHCHECK_OT_stop, MESHCHECK_OT_select, MESHCHECK_OT_show, MESHCHECK_OT_feedback,
            MESHCHECK_PT_panel)
 
 
@@ -202,6 +275,10 @@ def register():
 
 
 def unregister():
+    if bpy.app.timers.is_registered(_poll_proved):
+        bpy.app.timers.unregister(_poll_proved)
+    for name in list(_results):
+        _stop_proving(name)
     bpy.types.VIEW3D_MT_object.remove(menu)
     for c in reversed(classes):
         bpy.utils.unregister_class(c)
