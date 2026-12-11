@@ -22,6 +22,12 @@ echo "== Rust"
 (cd rust && cargo build --release -q && cargo test -q --release 2>&1 | grep "test result" | grep -v " 0 passed" && cargo clippy -q --release --all-targets -- -D warnings)
 echo "== Lean vs Rust"
 python3 scripts/difftest.py 2000 --seed "$(date +%s)"
+echo "== JSON with awkward file names (Lean and Rust)"
+python3 scripts/test_json_names.py
+if command -v cmd.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1; then
+  echo "== the Windows Lean program vs the Linux one"
+  scripts/compare_windows.sh
+fi
 echo "== C API"
 cc -Wall -o rust/target/smoke rust/capi/examples/smoke.c -Irust/capi/include -Lrust/target/release -l:libmeshcheck.a -lm -lpthread -ldl
 (cd rust/capi/examples && "$ROOT/rust/target/smoke")
