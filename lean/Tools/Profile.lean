@@ -53,6 +53,35 @@ def wordsOnly (path : String) : IO Unit := do
         if dbl then if let .ok _ := parseDouble t then ok := ok + 1
     IO.println s!"words{if dbl then " + parseDouble" else ""}: {(← IO.monoMsNow) - t0} ms, {n} words, {ok} numbers"
 
+/-- How the candidate pairs of the first `lim` faces are settled. -/
+def pairStats (s : Mesh) (lim : Nat) : IO Unit := do
+  let cs := coarseShift s
+  let gs := goodFaces s
+  let t := Tree.build (gs.map fun g => (g.coarseBox cs, g))
+  let mut st : Std.HashMap String Nat := {}
+  let t0 ← IO.monoMsNow
+  for g₁ in gs.take lim do
+    for g₂ in t.queryOnto (g₁.coarseBox cs) [] do
+      if g₁.k < g₂.k then
+        let shared := [g₁.f.a, g₁.f.b, g₁.f.c].countP (hasCorner g₂.f)
+        let key := if sideMeets g₁ g₂ then "sideMeets" else
+          match g₁.ints, g₂.ints with
+          | some (p, q, r), some (a, b, c) =>
+            let ok (y : IPoint) (c₀ : Int) (z : IPoint) (i : Nat) : Bool :=
+              if hasCorner g₂.f i then idot y z + c₀ ≤ 0 else idot y z + c₀ < 0
+            let okAll (y : IPoint) : Bool := let c₀ := offsetOn a b c y
+              ok y c₀ p g₁.f.a && ok y c₀ q g₁.f.b && ok y c₀ r g₁.f.c
+            let ls := [("normal2", if planeApart g₁ g₂ then [⟨0, 0, 0⟩] else []), ("pairDirs", pairDirs p q r g₁.f a b c g₂.f),
+              ("side2", sideNormals a b c), ("side1", sideNormals p q r), ("edge", edgeDirs p q r a b c)]
+            match ls.find? (fun l => if l.1 == "normal2" then !l.2.isEmpty else l.2.any okAll) with
+            | some l => l.1
+            | none => if intersects g₁ g₂ then "lp-meets" else "lp-apart"
+          | _, _ => "no ints"
+        let key := s!"shared {shared}: {key}"
+        st := st.insert key (st.getD key 0 + 1)
+  IO.println s!"{(← IO.monoMsNow) - t0} ms"
+  for (k, v) in st.toList.mergeSort (fun a b => a.1 ≤ b.1) do IO.println s!"{k}: {v}"
+
 def main (args : List String) : IO Unit := do
   if args.contains "--words" then return ← wordsOnly args[0]!
   let base ← kb "VmRSS:"
@@ -61,6 +90,7 @@ def main (args : List String) : IO Unit := do
   let n := m.vertices.length
   IO.println s!"parse: {(← IO.monoMsNow) - t0} ms, {n} vertices, {m.faces.length} faces, mesh {((← kb "VmRSS:") - base) / 1024} MB"
   let s := scaleMesh (intScale m) m
+  if args.contains "--pairs" then return ← pairStats s 100000
   for st in args.drop 1 do
     match st with
     | "checks12" => stage st (fun _ => let vs := m.vertices.toArray
@@ -70,8 +100,28 @@ def main (args : List String) : IO Unit := do
     | "dir" => stage st (fun _ => groups (directedSides n m)) List.length
     | "scale" => stage st (fun _ => scaleMesh (intScale m) m) (fun m => m.vertices.length)
     | "good" => stage st (fun _ => goodFaces s) List.length
-    | "tree" => stage st (fun _ => let cs := coarseScale s
-        Tree.build ((goodFaces s).map fun g => (g.box.coarse cs, g))) (fun t => t.items.length)
+    | "tree" => stage st (fun _ => let cs := coarseShift s
+        Tree.build ((goodFaces s).map fun g => (g.coarseBox cs, g))) (fun t => t.items.length)
+    | "boxes" => stage st (fun _ => let cs := coarseShift s
+        (goodFaces s).map fun g => (g.coarseBox cs, g)) List.length
+    | "query" => stage st (fun _ => let cs := coarseShift s
+        let gs := goodFaces s
+        let t := Tree.build (gs.map fun g => (g.coarseBox cs, g))
+        gs.foldl (fun n g => n + (t.queryOnto (g.coarseBox cs) []).length) 0) id
+    | "cands" => stage st (fun _ => let cs := coarseShift s
+        let gs := goodFaces s
+        let t := Tree.build (gs.map fun g => (g.coarseBox cs, g))
+        gs.foldl (fun n g => n + ((t.queryOnto (g.coarseBox cs) []).filter (g.k < ·.k)).length) 0) id
+    | "plane" => stage st (fun _ => let cs := coarseShift s
+        let gs := goodFaces s
+        let t := Tree.build (gs.map fun g => (g.coarseBox cs, g))
+        gs.foldl (fun n g => n + ((t.queryOnto (g.coarseBox cs) []).filter
+          (fun g₂ => g.k < g₂.k && planeApart g g₂)).length) 0) id
+    | "inter" => stage st (fun _ => let cs := coarseShift s
+        let gs := goodFaces s
+        let t := Tree.build (gs.map fun g => (g.coarseBox cs, g))
+        gs.foldl (fun n g => n + ((t.queryOnto (g.coarseBox cs) []).filter
+          (fun g₂ => g.k < g₂.k && intersects g g₂)).length) 0) id
     | "si" => stage st (fun _ => selfIntersections m) List.length
     | "pinched" => stage st (fun _ => pinched n m) List.length
     | "vol" => stage st (fun _ => volumeSign m) Int.natAbs

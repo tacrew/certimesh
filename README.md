@@ -146,7 +146,7 @@ like overlapping wireframes with hundreds of millions of crossing pairs; the Ble
 uses 100 000.
 
 Exit code: 0 = OK, 1 = NG, 2 = the input could not be read. The program is about 4 MB: the
-checker is written without Mathlib, which only the proofs import. About 2.2 s for a
+checker is written without Mathlib, which only the proofs import. About 1.9 s for a
 100 000-face torus, 1.1 s for a flat 100 000-face grid, 3.5 s for 200 000 tetrahedra (the
 heavy steps run in parallel; times on 16 threads).
 

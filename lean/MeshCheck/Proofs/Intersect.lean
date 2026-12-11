@@ -32,6 +32,7 @@ theorem mk_ints {k : ℕ} {f : Face} {p q r : Point} {a b c : IPoint}
     (h : (mkGoodFace k f p q r).ints = some (a, b, c)) :
     a.toPoint = p ∧ b.toPoint = q ∧ c.toPoint = r := by
   simp only [mkGoodFace] at h
+  unfold cornerInts at h
   split at h
   · rename_i a' b' c' ha hb hc
     cases h
@@ -48,23 +49,6 @@ theorem anyOf_sound {f : IPoint → Bool} {ls : List (Unit → List IPoint)}
     · obtain ⟨y, -, hy⟩ := List.any_eq_true.mp h
       exact ⟨y, hy⟩
     · exact ih h
-
-theorem mk_dirs {k : ℕ} {f : Face} {p q r : Point} {y : IPoint} {c : ℤ}
-    (h : (y, c) ∈ (mkGoodFace k f p q r).dirs) :
-    0 ≤ dot y.toPoint p + c ∧ 0 ≤ dot y.toPoint q + c ∧ 0 ≤ dot y.toPoint r + c := by
-  simp only [mkGoodFace] at h
-  split at h
-  · rename_i a b c' hint
-    have hp := mk_ints (k := k) (f := f) (p := p) (q := q) (r := r) (a := a) (b := b) (c := c')
-      (by simp [mkGoodFace, hint])
-    obtain ⟨rfl, rfl, rfl⟩ := hp
-    simp only [certDirs, List.mem_map] at h
-    obtain ⟨y', -, hy⟩ := h
-    simp only [Prod.mk.injEq] at hy
-    obtain ⟨rfl, rfl⟩ := hy
-    simp only [← idot_cast]
-    refine ⟨?_, ?_, ?_⟩ <;> push_cast <;> norm_cast <;> omega
-  · simp at h
 
 /-! ## One pair -/
 
@@ -102,29 +86,66 @@ theorem offsetOn_le (a b c y : IPoint) :
   simp only [offsetOn, ← idot_cast]
   refine ⟨?_, ?_, ?_⟩ <;> push_cast <;> norm_cast <;> omega
 
+theorem idot_sub (n z a : IPoint) : idot n z + -(idot n a) = idot n (z.sub a) := by
+  simp only [idot, IPoint.sub]; ring
+
+theorem idot_neg_sub (n z a : IPoint) : idot n.neg z + idot n a = -(idot n (z.sub a)) := by
+  simp only [idot, IPoint.neg, IPoint.sub]; ring
+
+/-- The normal of `abc` is orthogonal to its sides. -/
+theorem idot_normal (a b c : IPoint) :
+    idot (icross (b.sub a) (c.sub a)) (a.sub a) = 0 ∧ idot (icross (b.sub a) (c.sub a)) (b.sub a) = 0 ∧
+      idot (icross (b.sub a) (c.sub a)) (c.sub a) = 0 := by
+  simp only [idot, icross, IPoint.sub]; refine ⟨?_, ?_, ?_⟩ <;> ring
+
+theorem planeApart_sound {k₁ k₂ : ℕ} {f₁ f₂ : Face} {p q r p' q' r' : Point}
+    (h : planeApart (mkGoodFace k₁ f₁ p q r) (mkGoodFace k₂ f₂ p' q' r') = true) :
+    ¬Meets p q r p' q' r' (f₂.Has f₁.a) (f₂.Has f₁.b) (f₂.Has f₁.c) := by
+  unfold planeApart at h
+  split at h
+  · rename_i p₀ q₀ r₀ a b c h1 h2
+    obtain ⟨rfl, rfl, rfl⟩ := mk_ints h1
+    obtain ⟨rfl, rfl, rfl⟩ := mk_ints h2
+    simp only [show (mkGoodFace k₂ f₂ a.toPoint b.toPoint c.toPoint).f = f₂ from rfl,
+      show (mkGoodFace k₁ f₁ p₀.toPoint q₀.toPoint r₀.toPoint).f = f₁ from rfl,
+      Bool.or_eq_true, Bool.and_eq_true] at h
+    obtain ⟨ha, hb, hc⟩ := idot_normal a b c
+    set n := icross (b.sub a) (c.sub a)
+    rcases h with ⟨⟨h₁, h₂⟩, h₃⟩ | ⟨⟨h₁, h₂⟩, h₃⟩
+    · have on (z : IPoint) (hz : idot n (z.sub a) = 0) : 0 ≤ dot n.toPoint z.toPoint + ((-(idot n a) : ℤ) : ℚ) := by
+        rw [← idot_cast]; exact_mod_cast (show (0 : ℤ) ≤ idot n z + -(idot n a) by rw [idot_sub, hz])
+      have ok (z : IPoint) (i : ℕ) (hz : (if hasCorner f₂ i = true then decide (idot n (z.sub a) ≤ 0)
+          else decide (idot n (z.sub a) < 0)) = true) : okAt f₂ n (-(idot n a)) z i = true := by
+        unfold okAt; rw [idot_sub]; exact hz
+      exact cert_sound (on a ha) (on b hb) (on c hc) (ok _ _ h₁) (ok _ _ h₂) (ok _ _ h₃)
+    · have on (z : IPoint) (hz : idot n (z.sub a) = 0) : 0 ≤ dot n.neg.toPoint z.toPoint + ((idot n a : ℤ) : ℚ) := by
+        rw [← idot_cast]; exact_mod_cast (show (0 : ℤ) ≤ idot n.neg z + idot n a by rw [idot_neg_sub, hz]; rfl)
+      have ok (z : IPoint) (i : ℕ) (hz : (if hasCorner f₂ i = true then decide (0 ≤ idot n (z.sub a))
+          else decide (0 < idot n (z.sub a))) = true) : okAt f₂ n.neg (idot n a) z i = true := by
+        unfold okAt; rw [idot_neg_sub]
+        by_cases hh : hasCorner f₂ i = true <;> simp only [hh, ite_true, Bool.false_eq_true, ite_false,
+          decide_eq_true_eq] at hz ⊢ <;> omega
+      exact cert_sound (on a ha) (on b hb) (on c hc) (ok _ _ h₁) (ok _ _ h₂) (ok _ _ h₃)
+  · cases h
+
 theorem certOk_sound {k₁ k₂ : ℕ} {f₁ f₂ : Face} {p q r p' q' r' : Point}
     (h : certOk (mkGoodFace k₁ f₁ p q r) (mkGoodFace k₂ f₂ p' q' r') = true) :
     ¬Meets p q r p' q' r' (f₂.Has f₁.a) (f₂.Has f₁.b) (f₂.Has f₁.c) := by
   unfold certOk at h
+  simp only [Bool.or_eq_true] at h
+  rcases h with h | h
+  · exact planeApart_sound h
   split at h
+  · rename_i p₀ q₀ r₀ a b c h1 h2
+    obtain ⟨rfl, rfl, rfl⟩ := mk_ints h1
+    obtain ⟨rfl, rfl, rfl⟩ := mk_ints h2
+    simp only [show (mkGoodFace k₂ f₂ a.toPoint b.toPoint c.toPoint).f = f₂ from rfl,
+      show (mkGoodFace k₁ f₁ p₀.toPoint q₀.toPoint r₀.toPoint).f = f₁ from rfl] at h
+    obtain ⟨y, hok⟩ := anyOf_sound h
+    obtain ⟨h1, h2, h3⟩ := offsetOn_le a b c y
+    simp only [Bool.and_eq_true] at hok
+    exact cert_sound h1 h2 h3 hok.1.1 hok.1.2 hok.2
   · cases h
-  · rename_i a b c hint
-    obtain ⟨rfl, rfl, rfl⟩ := mk_ints hint
-    simp only [show (mkGoodFace k₁ f₁ a.toPoint b.toPoint c.toPoint).f = f₁ from rfl,
-      show (mkGoodFace k₂ f₂ p' q' r').f = f₂ from rfl, Bool.or_eq_true] at h
-    rcases h with h | h
-    · obtain ⟨⟨y, c₀⟩, hd, hok⟩ := List.any_eq_true.mp h
-      obtain ⟨h1, h2, h3⟩ := mk_dirs hd
-      simp only [Bool.and_eq_true] at hok
-      exact cert_sound h1 h2 h3 hok.1.1 hok.1.2 hok.2
-    · split at h
-      · cases h
-      · rename_i a' b' c' hint'
-        obtain ⟨rfl, rfl, rfl⟩ := mk_ints hint'
-        obtain ⟨y, hok⟩ := anyOf_sound h
-        obtain ⟨h1, h2, h3⟩ := offsetOn_le a' b' c' y
-        simp only [Bool.and_eq_true] at hok
-        exact cert_sound h1 h2 h3 hok.1.1 hok.1.2 hok.2
 
 /-! ## A side through the other face -/
 
@@ -318,6 +339,12 @@ theorem not_degenerate_cross (m : Mesh) {f : Face} {p q r : Point} (hd : ¬m.Deg
     (ha : m.vertex f.a = some p) (hb : m.vertex f.b = some q) (hc : m.vertex f.c = some r) :
     cross (q.sub p) (r.sub p) ≠ Point.zero := fun h => hd ⟨p, q, r, ha, hb, hc, h⟩
 
+theorem ipointAt_map {vs : Array Point} {i : ℕ} {p : Point} (h : vertexAt vs i = some p) :
+    ipointAt (vs.map Point.toIPoint?) i = p.toIPoint? := by
+  cases i with
+  | zero => simp [vertexAt] at h
+  | succ j => simp only [vertexAt] at h; simp [ipointAt, h]
+
 theorem mem_goodFaces (m : Mesh) {g : GoodFace} : g ∈ goodFaces m ↔
     ∃ k f p q r, g = mkGoodFace k f p q r ∧ m.face k = some f ∧ m.Proper f ∧
       m.vertex f.a = some p ∧ m.vertex f.b = some q ∧ m.vertex f.c = some r := by
@@ -329,6 +356,7 @@ theorem mem_goodFaces (m : Mesh) {g : GoodFace} : g ∈ goodFaces m ↔
       split at hg
       · rename_i p q r hp hq hr
         cases hg
+        rw [ipointAt_map hp, ipointAt_map hq, ipointAt_map hr]
         rw [vertexAt_toArray] at hp hq hr
         simp only [Bool.and_eq_true, Bool.not_eq_true'] at hv
         refine ⟨k, f, p, q, r, rfl, (mem_numbered m).mp hmem,
@@ -344,7 +372,12 @@ theorem mem_goodFaces (m : Mesh) {g : GoodFace} : g ∈ goodFaces m ↔
       cases h : degenerate m.vertices.toArray f
       · rfl
       · exact absurd ((degenerate_iff m f).mp h) hd
-    simp only [h1, h2, Bool.not_false, Bool.and_self, ite_true, vertexAt_toArray, hp, hq, hr]
+    have hp₀ : vertexAt m.vertices.toArray f.a = some p := by rw [vertexAt_toArray]; exact hp
+    have hq₀ : vertexAt m.vertices.toArray f.b = some q := by rw [vertexAt_toArray]; exact hq
+    have hr₀ : vertexAt m.vertices.toArray f.c = some r := by rw [vertexAt_toArray]; exact hr
+    simp only [h1, h2, Bool.not_false, Bool.and_self, ite_true, hp₀, hq₀, hr₀, ipointAt_map hp₀,
+      ipointAt_map hq₀, ipointAt_map hr₀]
+    rfl
 
 theorem goodFaces_k_inj (m : Mesh) {g g' : GoodFace} (hg : g ∈ goodFaces m)
     (hg' : g' ∈ goodFaces m) (hk : g.k = g'.k) : g = g' := by
@@ -396,7 +429,7 @@ theorem goodFaces_k_nodup (m : Mesh) : ((goodFaces m).map GoodFace.k).Nodup := b
 
 /-! ## The list of pairs -/
 
-theorem mem_query (m : Mesh) (bx : GoodFace → Box) (g₁ g₂ : GoodFace) :
+theorem mem_query (m : Mesh) (bx : GoodFace → IBox) (g₁ g₂ : GoodFace) :
     g₂ ∈ (Tree.build ((goodFaces m).map fun g => (bx g, g))).query (bx g₁) ↔
       g₂ ∈ goodFaces m ∧ (bx g₁).overlaps (bx g₂) = true := by
   rw [(Tree.query_build_perm _ _).mem_iff]
@@ -409,7 +442,7 @@ theorem mem_query (m : Mesh) (bx : GoodFace → Box) (g₁ g₂ : GoodFace) :
   · rintro ⟨hg, ho⟩
     exact ⟨(bx g₂, g₂), ⟨⟨g₂, hg, rfl⟩, ho⟩, rfl⟩
 
-theorem query_k_nodup (m : Mesh) (bx : GoodFace → Box) (b : Box) :
+theorem query_k_nodup (m : Mesh) (bx : GoodFace → IBox) (b : IBox) :
     (((Tree.build ((goodFaces m).map fun g => (bx g, g))).query b).map GoodFace.k).Nodup := by
   rw [((Tree.query_build_perm _ b).map _).nodup_iff, List.filter_map, List.map_map, List.map_map]
   exact (goodFaces_k_nodup m).sublist (List.filter_sublist.map _)
@@ -429,13 +462,31 @@ theorem coarse_le {s u v : ℚ} (hs : 0 < s) (h : u ≤ v) :
 
 theorem Box.overlaps_coarse {s : ℚ} (hs : 0 < s) {b c : Box} (h : b.overlaps c = true) :
     (b.coarse s).overlaps (c.coarse s) = true := by
-  simp only [Box.overlaps, Box.coarse, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
+  simp only [Box.overlaps, Box.coarse, IBox.overlaps, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
   obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := h
-  have d := fun {u v : ℚ} (h : u ≤ v) => decide_eq_true (coarse_le hs h)
+  have d := fun {u v : ℚ} (h : u ≤ v) =>
+    decide_eq_true (show (u / s).floor ≤ -(-(v / s)).floor by exact_mod_cast coarse_le hs h)
   exact ⟨⟨⟨⟨⟨d h1, d h2⟩, d h3⟩, d h4⟩, d h5⟩, d h6⟩
 
-theorem coarseScale_pos (m : Mesh) : 0 < coarseScale m := by
-  unfold coarseScale; positivity
+/-- A shift is division by a power of two, rounded down. -/
+theorem shiftRight_eq_floor (x : ℤ) (k : ℕ) : x >>> k = ⌊(x : ℚ) / 2 ^ k⌋ := by
+  rw [Int.shiftRight_eq_div_pow, show ((2 : ℚ) ^ k) = ((2 ^ k : ℕ) : ℚ) by push_cast; rfl,
+    Rat.floor_intCast_div_natCast]
+
+theorem iboxOf_eq (k : ℕ) (a b c : IPoint) :
+    iboxOf k a b c = (triBox a.toPoint b.toPoint c.toPoint).coarse (2 ^ k) := by
+  simp only [iboxOf, Box.coarse, triBox, IPoint.toPoint, IBox.mk.injEq]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [shiftRight_eq_floor] <;> push_cast <;>
+    first | rfl | (rw [neg_div]; rfl)
+
+theorem coarseBox_mk (k' : ℕ) (f : Face) (p q r : Point) (k : ℕ) :
+    (mkGoodFace k' f p q r).coarseBox k = (triBox p q r).coarse (2 ^ k) := by
+  unfold GoodFace.coarseBox
+  split
+  · rename_i a b c h
+    obtain ⟨rfl, rfl, rfl⟩ := mk_ints h
+    exact iboxOf_eq k a b c
+  · rfl
 
 theorem mkGoodFace_box (k : ℕ) (f : Face) (p q r : Point) :
     (mkGoodFace k f p q r).box = triBox p q r := rfl
@@ -450,6 +501,7 @@ theorem selfIntersectionsOf_spec (m : Mesh) :
     · intro g₁ _
       refine List.Nodup.map (fun a b h => by simpa using h) ?_
       refine (List.mergeSort_perm _ _).nodup_iff.mpr ?_
+      rw [Tree.queryOnto_eq, List.append_nil]
       exact (query_k_nodup m _ _).sublist (List.filter_sublist.map _)
     · have hp : (goodFaces m).Pairwise fun a b => a.k ≠ b.k := List.pairwise_map.mp (goodFaces_k_nodup m)
       refine hp.imp fun {a b} hab => ?_
@@ -462,7 +514,7 @@ theorem selfIntersectionsOf_spec (m : Mesh) :
   · rintro ⟨k₁, k₂⟩
     simp only [selfIntersectionsOf, parFlatMap_eq, parMap_eq, List.mem_flatMap, List.mem_map, (List.mergeSort_perm _ _).mem_iff,
       List.mem_filter, Bool.and_eq_true, decide_eq_true_eq, Prod.mk.injEq,
-      mem_query m (fun g => g.box.coarse (coarseScale m)),
+      Tree.queryOnto_eq, List.append_nil, mem_query m (fun g => g.coarseBox (coarseShift m)),
       Mesh.selfIntersections, Set.mem_ofPred_eq]
     constructor
     · rintro ⟨g₁, hg₁, _, ⟨g₂, ⟨⟨hg₂, -⟩, hlt, hint⟩, rfl⟩, rfl, rfl⟩
@@ -483,8 +535,8 @@ theorem selfIntersectionsOf_spec (m : Mesh) :
       refine ⟨mkGoodFace k₁ f p q r, (mem_goodFaces m).mpr ⟨_, _, _, _, _, rfl, hf, hpr, hp, hq, hr⟩,
         _, ⟨mkGoodFace k₂ f' p' q' r', ⟨⟨(mem_goodFaces m).mpr ⟨_, _, _, _, _, rfl, hf', hpr', hp',
           hq', hr'⟩, ?_⟩, hlt, ?_⟩, rfl⟩, rfl, rfl⟩
-      · rw [mkGoodFace_box, mkGoodFace_box]
-        exact Box.overlaps_coarse (coarseScale_pos m)
+      · rw [coarseBox_mk, coarseBox_mk]
+        exact Box.overlaps_coarse (by positivity)
           (Box.overlaps_of_contains (triBox_contains hx1) (triBox_contains hx2))
       · exact (intersects_iff (not_degenerate_cross m hpr.2 hp hq hr)).mpr
           ((intersect_iff m hp hq hr hp' hq' hr').mp hI)

@@ -18,25 +18,25 @@ open Spec
 def Box.Contains (b : Box) (x : Point) : Prop :=
   b.lo.x ≤ x.x ∧ x.x ≤ b.hi.x ∧ b.lo.y ≤ x.y ∧ x.y ≤ b.hi.y ∧ b.lo.z ≤ x.z ∧ x.z ≤ b.hi.z
 
-theorem Box.sub_refl (b : Box) : b.Sub b := by
-  simp [Box.Sub]
+theorem IBox.sub_refl (b : IBox) : b.Sub b := by
+  simp [IBox.Sub]
 
-theorem Box.sub_trans {a b c : Box} (h1 : a.Sub b) (h2 : b.Sub c) : a.Sub c := by
-  simp only [Box.Sub] at *
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> linarith
+theorem IBox.sub_trans {a b c : IBox} (h1 : a.Sub b) (h2 : b.Sub c) : a.Sub c := by
+  simp only [IBox.Sub] at *
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
 
-theorem Box.overlaps_mono {q b c : Box} (h : b.Sub c) (ho : q.overlaps b = true) :
+theorem IBox.overlaps_mono {q b c : IBox} (h : b.Sub c) (ho : q.overlaps b = true) :
     q.overlaps c = true := by
-  simp only [Box.overlaps, Box.Sub, Bool.and_eq_true, decide_eq_true_eq] at *
+  simp only [IBox.overlaps, IBox.Sub, Bool.and_eq_true, decide_eq_true_eq] at *
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
   obtain ⟨⟨⟨⟨⟨o1, o2⟩, o3⟩, o4⟩, o5⟩, o6⟩ := ho
-  refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> linarith
+  refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> omega
 
-theorem Box.sub_union_left (b c : Box) : b.Sub (b.union c) := by
-  simp [Box.Sub, Box.union]
+theorem IBox.sub_union_left (b c : IBox) : b.Sub (b.union c) := by
+  simp only [IBox.Sub, IBox.union]; omega
 
-theorem Box.sub_union_right (b c : Box) : c.Sub (b.union c) := by
-  simp [Box.Sub, Box.union]
+theorem IBox.sub_union_right (b c : IBox) : c.Sub (b.union c) := by
+  simp only [IBox.Sub, IBox.union]; omega
 
 theorem Box.overlaps_of_contains {b c : Box} {x : Point} (hb : b.Contains x) (hc : c.Contains x) :
     b.overlaps c = true := by
@@ -79,7 +79,7 @@ namespace Tree
 
 variable {α : Type}
 
-theorem query_eq (q : Box) : ∀ t : Tree α, t.WF →
+theorem query_eq (q : IBox) : ∀ t : Tree α, t.WF →
     t.query q = ((t.items.filter fun x => q.overlaps x.1).map Prod.snd)
   | leaf xs, _ => rfl
   | node b l r, ⟨hsub, hl, hr⟩ => by
@@ -90,21 +90,35 @@ theorem query_eq (q : Box) : ∀ t : Tree α, t.WF →
       symm
       rw [List.map_eq_nil_iff, List.filter_eq_nil_iff]
       intro x hx ho
-      exact hno (Box.overlaps_mono (hsub x hx) (by simpa using ho))
+      exact hno (IBox.overlaps_mono (hsub x hx) (by simpa using ho))
 
-theorem foldl_union_sub (xs : List (Box × α)) (init : Box) :
+theorem queryOnto_eq (q : IBox) : ∀ (t : Tree α) (acc : List α), t.queryOnto q acc = t.query q ++ acc
+  | leaf xs, acc => by
+    simp only [queryOnto, query]
+    induction xs with
+    | nil => rfl
+    | cons x xs ih =>
+      simp only [List.foldr_cons, ih, List.filter_cons]
+      split <;> simp_all
+  | node b l r, acc => by
+    simp only [queryOnto, query]
+    split
+    · rw [queryOnto_eq q l, queryOnto_eq q r, List.append_assoc]
+    · rfl
+
+theorem foldl_union_sub (xs : List (IBox × α)) (init : IBox) :
     init.Sub (xs.foldl (fun b y => b.union y.1) init) ∧
       ∀ x ∈ xs, x.1.Sub (xs.foldl (fun b y => b.union y.1) init) := by
   induction xs generalizing init with
-  | nil => simp [Box.sub_refl]
+  | nil => simp [IBox.sub_refl]
   | cons y ys ih =>
     obtain ⟨h1, h2⟩ := ih (init.union y.1)
-    refine ⟨Box.sub_trans (Box.sub_union_left _ _) h1, fun x hx => ?_⟩
+    refine ⟨IBox.sub_trans (IBox.sub_union_left _ _) h1, fun x hx => ?_⟩
     rcases List.mem_cons.mp hx with rfl | hx
-    · exact Box.sub_trans (Box.sub_union_right _ _) h1
+    · exact IBox.sub_trans (IBox.sub_union_right _ _) h1
     · exact h2 x hx
 
-theorem boxOf_sub (xs : List (Box × α)) : ∀ x ∈ xs, x.1.Sub (boxOf xs) := by
+theorem boxOf_sub (xs : List (IBox × α)) : ∀ x ∈ xs, x.1.Sub (boxOf xs) := by
   cases xs with
   | nil => simp
   | cons y ys =>
@@ -114,11 +128,11 @@ theorem boxOf_sub (xs : List (Box × α)) : ∀ x ∈ xs, x.1.Sub (boxOf xs) := 
     · exact h1
     · exact h2 x hx
 
-theorem build_items_perm (xs : List (Box × α)) : (build xs).items.Perm xs := by
+theorem build_items_perm (xs : List (IBox × α)) : (build xs).items.Perm xs := by
   fun_induction build xs with
   | case1 xs h => simp [items]
-  | case2 xs h b ax s ihl ihr =>
-    simp only [s, List.map_attach_eq_pmap, List.pmap_eq_map] at ihl ihr
+  | case2 xs h b ax s l r ihl ihr =>
+    simp only [l, r, s, List.map_attach_eq_pmap, List.pmap_eq_map] at ihl ihr
     simp only [items, par2_eq]
     refine (ihl.append ihr).trans ?_
     rw [List.take_append_drop]
@@ -126,11 +140,11 @@ theorem build_items_perm (xs : List (Box × α)) : (build xs).items.Perm xs := b
       (fun u v => decide (u.1 ≤ v.1))
     simpa [List.map_map, Function.comp_def] using this.map Prod.snd
 
-theorem build_wf (xs : List (Box × α)) : (build xs).WF := by
+theorem build_wf (xs : List (IBox × α)) : (build xs).WF := by
   fun_induction build xs with
   | case1 xs h => simp [WF]
-  | case2 xs h b ax s ihl ihr =>
-    simp only [s, List.map_attach_eq_pmap, List.pmap_eq_map] at ihl ihr
+  | case2 xs h b ax s l r ihl ihr =>
+    simp only [l, r, s, List.map_attach_eq_pmap, List.pmap_eq_map] at ihl ihr
     simp only [par2_eq]
     refine ⟨fun x hx => boxOf_sub xs x ?_, ihl, ihr⟩
     have hp := (build_items_perm (List.take (s.length / 2) s)).append
@@ -146,7 +160,7 @@ theorem build_wf (xs : List (Box × α)) : (build xs).WF := by
     exact hs.mem_iff.mp this
 
 /-- The query of a built tree returns, up to order, exactly the overlapping items. -/
-theorem query_build_perm (xs : List (Box × α)) (q : Box) :
+theorem query_build_perm (xs : List (IBox × α)) (q : IBox) :
     ((build xs).query q).Perm ((xs.filter fun x => q.overlaps x.1).map Prod.snd) := by
   rw [query_eq q _ (build_wf xs)]
   exact ((build_items_perm xs).filter _).map _

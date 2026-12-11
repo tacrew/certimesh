@@ -70,35 +70,46 @@ def Box.overlaps (b c : Box) : Bool :=
   b.lo.x ≤ c.hi.x && c.lo.x ≤ b.hi.x && b.lo.y ≤ c.hi.y && c.lo.y ≤ b.hi.y &&
     b.lo.z ≤ c.hi.z && c.lo.z ≤ b.hi.z
 
-def Box.union (b c : Box) : Box :=
-  ⟨⟨min b.lo.x c.lo.x, min b.lo.y c.lo.y, min b.lo.z c.lo.z⟩,
-    ⟨max b.hi.x c.hi.x, max b.hi.y c.hi.y, max b.hi.z c.hi.z⟩⟩
+/-- An axis-aligned box with integer corners `(x₀, y₀, z₀)`, `(x₁, y₁, z₁)`: what the tree
+holds (six machine-sized numbers, where a `Box` holds six rationals). -/
+structure IBox where
+  x₀ : ℤ
+  y₀ : ℤ
+  z₀ : ℤ
+  x₁ : ℤ
+  y₁ : ℤ
+  z₁ : ℤ
+
+def IBox.overlaps (b c : IBox) : Bool :=
+  b.x₀ ≤ c.x₁ && c.x₀ ≤ b.x₁ && b.y₀ ≤ c.y₁ && c.y₀ ≤ b.y₁ && b.z₀ ≤ c.z₁ && c.z₀ ≤ b.z₁
+
+def IBox.union (b c : IBox) : IBox :=
+  ⟨min b.x₀ c.x₀, min b.y₀ c.y₀, min b.z₀ c.z₀, max b.x₁ c.x₁, max b.y₁ c.y₁, max b.z₁ c.z₁⟩
+
+/-- `b` lies inside `c`. -/
+def IBox.Sub (b c : IBox) : Prop :=
+  c.x₀ ≤ b.x₀ ∧ c.y₀ ≤ b.y₀ ∧ c.z₀ ≤ b.z₀ ∧ b.x₁ ≤ c.x₁ ∧ b.y₁ ≤ c.y₁ ∧ b.z₁ ≤ c.z₁
 
 /-- `b` scaled down by `s > 0` and rounded outward to integers. Boxes that overlap still do,
 and the tree then compares small numbers instead of the large integers of the scaled mesh. -/
-def Box.coarse (s : ℚ) (b : Box) : Box :=
-  let dn (x : ℚ) : ℚ := ((x / s).floor : ℤ)
-  let up (x : ℚ) : ℚ := -(((-(x / s)).floor : ℤ) : ℚ)
-  ⟨⟨dn b.lo.x, dn b.lo.y, dn b.lo.z⟩, ⟨up b.hi.x, up b.hi.y, up b.hi.z⟩⟩
-
-/-- `b` lies inside `c`. -/
-def Box.Sub (b c : Box) : Prop :=
-  c.lo.x ≤ b.lo.x ∧ c.lo.y ≤ b.lo.y ∧ c.lo.z ≤ b.lo.z ∧
-    b.hi.x ≤ c.hi.x ∧ b.hi.y ≤ c.hi.y ∧ b.hi.z ≤ c.hi.z
+def Box.coarse (s : ℚ) (b : Box) : IBox :=
+  let dn (x : ℚ) : ℤ := (x / s).floor
+  let up (x : ℚ) : ℤ := -(-(x / s)).floor
+  ⟨dn b.lo.x, dn b.lo.y, dn b.lo.z, up b.hi.x, up b.hi.y, up b.hi.z⟩
 
 def triBox (p q r : Point) : Box :=
   ⟨⟨min p.x (min q.x r.x), min p.y (min q.y r.y), min p.z (min q.z r.z)⟩,
     ⟨max p.x (max q.x r.x), max p.y (max q.y r.y), max p.z (max q.z r.z)⟩⟩
 
 inductive Tree (α : Type) where
-  | leaf (items : List (Box × α))
-  | node (box : Box) (l r : Tree α)
+  | leaf (items : List (IBox × α))
+  | node (box : IBox) (l r : Tree α)
 
 namespace Tree
 
 variable {α : Type}
 
-def items : Tree α → List (Box × α)
+def items : Tree α → List (IBox × α)
   | leaf xs => xs
   | node _ l r => l.items ++ r.items
 
@@ -108,37 +119,45 @@ def WF : Tree α → Prop
   | node b l r => (∀ x ∈ l.items ++ r.items, x.1.Sub b) ∧ l.WF ∧ r.WF
 
 /-- The items whose boxes overlap `q`. -/
-def query (q : Box) : Tree α → List α
+def query (q : IBox) : Tree α → List α
   | leaf xs => (xs.filter fun x => q.overlaps x.1).map Prod.snd
   | node b l r => if q.overlaps b then l.query q ++ r.query q else []
 
-def boxOf : List (Box × α) → Box
-  | [] => ⟨⟨0, 0, 0⟩, ⟨0, 0, 0⟩⟩
+/-- `t.query q ++ acc`, without copying the results at each level. -/
+def queryOnto (q : IBox) : Tree α → List α → List α
+  | leaf xs, acc => xs.foldr (fun x acc => if q.overlaps x.1 then x.2 :: acc else acc) acc
+  | node b l r, acc => if q.overlaps b then l.queryOnto q (r.queryOnto q acc) else acc
+
+def boxOf : List (IBox × α) → IBox
+  | [] => ⟨0, 0, 0, 0, 0, 0⟩
   | x :: xs => xs.foldl (fun b y => b.union y.1) x.1
 
 /-- Twice the centre of a box along an axis (0, 1, 2). -/
-def centre2 (b : Box) : Fin 3 → ℚ
-  | 0 => b.lo.x + b.hi.x
-  | 1 => b.lo.y + b.hi.y
-  | 2 => b.lo.z + b.hi.z
+def centre2 (b : IBox) : Fin 3 → ℤ
+  | 0 => b.x₀ + b.x₁
+  | 1 => b.y₀ + b.y₁
+  | 2 => b.z₀ + b.z₁
 
-def longestAxis (b : Box) : Fin 3 :=
-  let dx := b.hi.x - b.lo.x
-  let dy := b.hi.y - b.lo.y
-  let dz := b.hi.z - b.lo.z
+def longestAxis (b : IBox) : Fin 3 :=
+  let dx := b.x₁ - b.x₀
+  let dy := b.y₁ - b.y₀
+  let dz := b.z₁ - b.z₀
   if dy ≤ dx && dz ≤ dx then 0 else if dz ≤ dy then 1 else 2
 
-/-- Split at the median along the longest axis until at most 8 items remain. -/
-def build (xs : List (Box × α)) : Tree α :=
+/-- Split at the median along the longest axis until at most 8 items remain. The halves are
+taken before they are built, so that no level keeps its whole list while the levels below
+are built. -/
+def build (xs : List (IBox × α)) : Tree α :=
   if h : xs.length ≤ 8 then leaf xs
   else
     let b := boxOf xs
     let ax := longestAxis b
     let s := ((xs.map fun x => (centre2 x.1 ax, x)).mergeSort fun u v => decide (u.1 ≤ v.1)).map
       Prod.snd
+    let l := s.take (s.length / 2)
+    let r := s.drop (s.length / 2)
     -- the two halves in parallel when they are large
-    let lr := par2 xs.length (fun _ => build (s.take (s.length / 2)))
-      (fun _ => build (s.drop (s.length / 2)))
+    let lr := par2 xs.length (fun _ => build l) (fun _ => build r)
     node b lr.1 lr.2
 termination_by xs.length
 decreasing_by
@@ -156,35 +175,35 @@ structure GoodFace where
   p : Point
   q : Point
   r : Point
-  /-- The corners as integer points, if they are. -/
+  /-- The corners as integer points, if they are (shared with the other faces at them). Nothing
+  else is kept per face: directions are worked out per pair (kept with every face, the normals
+  alone took most of the memory, as large integers). -/
   ints : Option (IPoint × IPoint × IPoint)
-  /-- Certificate directions `y` with offsets `c` such that `y · z + c ≥ 0` at the corners. -/
-  dirs : List (IPoint × ℤ)
 
 def GoodFace.box (g : GoodFace) : Box := triBox g.p g.q g.r
 
-/-- The normal, both ways, each with the offset that makes `y · z + c ≥ 0` on the triangle
-(0 at its lowest corner). Kept with each face; the in-plane side normals are worked out per
-pair (`sideNormals`; kept with every face they took four times the memory). -/
-def certDirs (p q r : IPoint) : List (IPoint × ℤ) :=
-  let n := icross (q.sub p) (r.sub p)
-  [n, n.neg].map fun y => (y, -(min (idot y p) (min (idot y q) (idot y r))))
+def cornerInts : Option IPoint → Option IPoint → Option IPoint → Option (IPoint × IPoint × IPoint)
+  | some a, some b, some c => some (a, b, c)
+  | _, _, _ => none
 
 def mkGoodFace (k : ℕ) (f : Face) (p q r : Point) : GoodFace :=
-  let ints := match p.toIPoint?, q.toIPoint?, r.toIPoint? with
-    | some a, some b, some c => some (a, b, c)
-    | _, _, _ => none
-  ⟨k, f, p, q, r, ints, match ints with
-    | some (a, b, c) => certDirs a b c
-    | none => []⟩
+  ⟨k, f, p, q, r, cornerInts p.toIPoint? q.toIPoint? r.toIPoint?⟩
 
+/-- Vertex number `i` (1-based) as an integer point, from the vertices' `toIPoint?`. -/
+def ipointAt (ivs : Array (Option IPoint)) : ℕ → Option IPoint
+  | 0 => none
+  | i + 1 => ivs[i]?.bind id
+
+/-- `mkGoodFace`, with the corners' integer points looked up instead of made again. -/
 def goodFaces (m : Mesh) : List GoodFace :=
   let n := m.vertices.length
   let vs := m.vertices.toArray
+  let ivs := vs.map Point.toIPoint?
   (numbered m) |> parFilterMap fun x =>
     if indexValid n x.1 && !degenerate vs x.1 then
       match vertexAt vs x.1.a, vertexAt vs x.1.b, vertexAt vs x.1.c with
-      | some p, some q, some r => some (mkGoodFace x.2 x.1 p q r)
+      | some p, some q, some r => some ⟨x.2, x.1, p, q, r,
+          cornerInts (ipointAt ivs x.1.a) (ipointAt ivs x.1.b) (ipointAt ivs x.1.c)⟩
       | _, _, _ => none
     else none
 
@@ -228,7 +247,9 @@ def pairDirs (p q r : IPoint) (f₁ : Face) (a b c : IPoint) (f₂ : Face) : Lis
         if 0 < s then max K (idot w (z.sub v) / s + 1) else K) 0
       [w.neg, IPoint.smulSub (tilt 1) n w, IPoint.smulSub (-tilt (-1)) n w]
     else []
-  [n, n.neg] ++ atCorner p q r f₁.a ++ atCorner q r p f₁.b ++ atCorner r p q f₁.c
+  -- the corner planes first: with a corner shared, the normal (0 at every corner of `g₁`)
+  -- never is a certificate
+  atCorner p q r f₁.a ++ atCorner q r p f₁.b ++ atCorner r p q f₁.c ++ [n, n.neg]
 
 /-- The cross products of a side of `pqr` with a side of `abc`, both ways: with the normals,
 the directions that separate any two triangles that do not meet (skew sides, as on long
@@ -238,26 +259,40 @@ def edgeDirs (p q r a b c : IPoint) : List IPoint :=
   let fs := [b.sub a, c.sub b, a.sub c]
   es.flatMap fun e => fs.flatMap fun f => let y := icross e f; [y, y.neg]
 
+/-- `g₁` lies on one side of the plane of `g₂ = abc`, strictly at the corners `g₂` does not
+share: `g₂`'s normal `n` (either way, with the offset `∓ n · a`) is a certificate. The commonest
+case (most pairs are neighbours), so it is tried first, by the signs of `n · (z - a)`: one
+cross product and three dot products of small differences. -/
+def planeApart (g₁ g₂ : GoodFace) : Bool :=
+  match g₁.ints, g₂.ints with
+  | some (p, q, r), some (a, b, c) =>
+    let n := icross (b.sub a) (c.sub a)
+    let dp := idot n (p.sub a)
+    let dq := idot n (q.sub a)
+    let dr := idot n (r.sub a)
+    let below (d : ℤ) (i : ℕ) : Bool := if hasCorner g₂.f i then d ≤ 0 else d < 0
+    let above (d : ℤ) (i : ℕ) : Bool := if hasCorner g₂.f i then 0 ≤ d else 0 < d
+    (below dp g₁.f.a && below dq g₁.f.b && below dr g₁.f.c) ||
+      (above dp g₁.f.a && above dq g₁.f.b && above dr g₁.f.c)
+  | _, _ => false
+
 /-- A direction `y` with offset `c` is a certificate when `y · z + c` is ≥ 0 on `g₂`, ≤ 0 at
 the corners of `g₁` and < 0 at those `g₂` does not share. Then the faces meet only in the
-shared part. The directions tried are `g₂`'s own (with their offsets), then `pairDirs`,
-`g₁`'s own and `edgeDirs` (offsets from `g₂`'s corners). -/
+shared part. The offset is the least that keeps `g₂` on the right side (`offsetOn`). The
+directions tried are `g₂`'s normal (`planeApart`), then `pairDirs` (with `g₁`'s normal), the
+side normals and `edgeDirs`. -/
 def certOk (g₁ g₂ : GoodFace) : Bool :=
-  match g₁.ints with
-  | none => false
-  | some (p, q, r) =>
+  planeApart g₁ g₂ ||
+  match g₁.ints, g₂.ints with
+  | some (p, q, r), some (a, b, c) =>
     let ok (y : IPoint) (c : ℤ) (z : IPoint) (i : ℕ) : Bool :=
       if hasCorner g₂.f i then idot y z + c ≤ 0 else idot y z + c < 0
     let okAll (y : IPoint) (c : ℤ) : Bool :=
       ok y c p g₁.f.a && ok y c q g₁.f.b && ok y c r g₁.f.c
-    g₂.dirs.any (fun d => okAll d.1 d.2) ||
-      match g₂.ints with
-      | none => false
-      | some (a, b, c) =>
-        anyOf (fun y => okAll y (offsetOn a b c y))
-          [fun _ => pairDirs p q r g₁.f a b c g₂.f, fun _ => sideNormals a b c,
-            fun _ => sideNormals p q r, fun _ => g₁.dirs.map Prod.fst,
-            fun _ => edgeDirs p q r a b c]
+    anyOf (fun y => okAll y (offsetOn a b c y))
+      [fun _ => pairDirs p q r g₁.f a b c g₂.f,
+        fun _ => sideNormals a b c, fun _ => sideNormals p q r, fun _ => edgeDirs p q r a b c]
+  | _, _ => false
 
 /-- The linear program for corner `i` (0, 1, 2) of `g₁`: variables `λ₀ λ₁ λ₂ μ₀ μ₁ μ₂ ≥ 0`
 with `Σλ = Σμ`, `Σ λ·corner(g₁) = Σ μ·corner(g₂)` and `λᵢ = 1`. Feasible exactly when the
@@ -309,29 +344,41 @@ def intersects (g₁ g₂ : GoodFace) : Bool :=
 
 /-! ## All pairs -/
 
-/-- A power of two that brings the coordinates of the mesh below about `2^29` (1 if they are
+/-- `k` such that `2^k` brings the coordinates of the mesh below about `2^29` (0 if they are
 already), for `Box.coarse`. -/
-def coarseScale (m : Mesh) : ℚ :=
+def coarseShift (m : Mesh) : ℕ :=
   let big := m.vertices.foldl (fun M p => max M (max p.x.num.natAbs
     (max p.y.num.natAbs p.z.num.natAbs))) 0
-  2 ^ (Nat.log2 big - 28)
+  Nat.log2 big - 28
+
+/-- `(triBox a b c).coarse (2 ^ k)` for integer corners, by shifts (`x >>> k` is `⌊x / 2^k⌋`). -/
+def iboxOf (k : ℕ) (a b c : IPoint) : IBox :=
+  let dn (u v w : ℤ) : ℤ := min u (min v w) >>> k
+  let up (u v w : ℤ) : ℤ := -((-(max u (max v w))) >>> k)
+  ⟨dn a.x b.x c.x, dn a.y b.y c.y, dn a.z b.z c.z, up a.x b.x c.x, up a.y b.y c.y, up a.z b.z c.z⟩
+
+/-- The face's box scaled down by `2^k`, for the tree. -/
+def GoodFace.coarseBox (k : ℕ) (g : GoodFace) : IBox :=
+  match g.ints with
+  | some (a, b, c) => iboxOf k a b c
+  | none => g.box.coarse (2 ^ k)
 
 /-- Pairs `(k₁, k₂)`, `k₁ < k₂`, of intersecting proper faces, sorted. -/
 def selfIntersectionsOf (m : Mesh) : List (ℕ × ℕ) :=
   let gs := goodFaces m
-  let s := coarseScale m
-  let tree := Tree.build (gs |> parMap fun g => (g.box.coarse s, g))
+  let s := coarseShift m
+  let tree := Tree.build (gs |> parMap fun g => (g.coarseBox s, g))
   gs |> parFlatMap fun g₁ =>
-    (((tree.query (g₁.box.coarse s)).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
+    (((tree.queryOnto (g₁.coarseBox s) []).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
       GoodFace.k).mergeSort.map (g₁.k, ·)
 
 /-- The first `n` of `selfIntersectionsOf m`, without looking for the rest. -/
 def selfIntersectionsTakeOf (m : Mesh) (n : ℕ) : List (ℕ × ℕ) :=
   let gs := goodFaces m
-  let s := coarseScale m
-  let tree := Tree.build (gs |> parMap fun g => (g.box.coarse s, g))
+  let s := coarseShift m
+  let tree := Tree.build (gs |> parMap fun g => (g.coarseBox s, g))
   gs |> flatMapTake (n := n) fun g₁ =>
-    (((tree.query (g₁.box.coarse s)).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
+    (((tree.queryOnto (g₁.coarseBox s) []).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
       GoodFace.k).mergeSort.map (g₁.k, ·)
 
 /-- Check 6. Coordinates are first scaled to integers (scaling changes no answer). -/
