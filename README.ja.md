@@ -134,13 +134,16 @@ Object "holed" (world coordinates): NG: 1 problem
 - 2行目は判定を出した検査器：`verified by the proved checker (Lean); the fast checker agrees`。
 - `all=True` では最後に物体どうしを調べる：全物体の三角形をワールド座標で1つのメッシュにまとめて
   検査6にかけ、別の物体の三角形どうしで点を共有するもの（接触もめり込みも）を物体の組ごとに出す。
-  他の物体の箱と重ならない三角形は最初から除く。組の一覧も証明済みの検査器の結果で、速い検査器と
+  他の物体の箱と重ならない三角形は最初から除く。物体の組ごとに、めり込んでいる（表面が交差する、または同じ向きの面が
+  同一平面で重なる）か、閉じた物体の中に他方が入っている（表面が接していなくても検出する）か、
+  接しているだけかも出す。どの表面が交わるかは証明済みの検査器が確かめ、この3分類は拡張が正確な
+  有理数の符号で計算する（こちらは証明していない）。組の一覧も証明済みの検査器の結果で、速い検査器と
   一致を確かめる。部品を組み合わせる形では接触は普通なので NG にはせず、情報として出す：
 
   ```
-  Between objects (world coordinates): 1 pair of objects touch or overlap (fine for parts meant to touch or be joined; ...)
+  Between objects (world coordinates): 1 pair of objects: 1 overlap (their surfaces cross) (fine for parts meant to touch or be joined; ...)
     verified by the proved checker (Lean); the fast checker agrees
-    - "Seat" and "Leg.001": 8 triangle pairs, around (0.4, 0.4, 0.45) [Blender polygons 2, 5 of "Seat"; polygons 0, 1 of "Leg.001"]
+    - "Seat" and "Leg.001" overlap (surfaces cross): 8 triangle pairs, around (0.4, 0.4, 0.45) [Blender polygons 2, 5 of "Seat"; polygons 0, 1 of "Leg.001"]
   ```
 - 何も変更しない（検出だけ）。
 
@@ -153,8 +156,8 @@ in Blender (it prints its report). It checks the objects as exported (modifiers 
 with exact arithmetic and a checker whose results are proved correct, and reports each
 problem with its location in world coordinates and the Blender element indices. Treat any
 NG as a bug in your model and resolve it before continuing. The last section lists the
-objects that touch or overlap each other: fine for parts meant to be joined, a bug for
-objects meant to stay apart.
+objects that touch, overlap or sit inside one another: fine for parts meant to be
+joined, a bug for objects meant to stay apart.
 ```
 
 詳しい結果が要るとき：`check_object(obj)` は `--json` と同じ dict（0始まり）に、`r["select"]`

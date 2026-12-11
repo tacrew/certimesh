@@ -76,7 +76,7 @@ def feedback(obj=None, use_modifiers=True, depsgraph=None, verify=True):
 
 def feedback_all(objects=None, use_modifiers=True, verify=True):
     """`feedback` for several mesh objects (default: every visible mesh object in the scene),
-    then which of them touch or overlap each other (`between_objects`)."""
+    then which of them touch, overlap or nest (`between_objects`)."""
     if objects is None:
         objects = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.visible_get()]
     if not objects:
@@ -102,31 +102,44 @@ def _between_text(objects, use_modifiers, depsgraph, verify):
         r = between_objects(objects, use_modifiers, depsgraph, verify)
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
         return head + f"cannot be checked: {e}"
-    pairs = r["pairs"]
+    rel = r["relation"]
     n = len(objects)
-    if not pairs:
-        out = [head + f"no two of the {n} objects touch or overlap"]
+    if not rel:
+        out = [head + f"no two of the {n} objects touch, overlap or nest"]
     else:
-        out = [head + f"{len(pairs)} pair" + ("" if len(pairs) == 1 else "s")
-               + " of objects touch or overlap (fine for parts meant to touch or be joined; "
+        count = lambda k: sum(v == k for v in rel.values())
+        what = ", ".join(x for x in (f"{count('cross')} overlap (their surfaces cross)" if count("cross") else "",
+                                      f"{count('inside')} one inside the other" if count("inside") else "",
+                                      f"{count('touch')} only touch" if count("touch") else "") if x)
+        out = [head + f"{len(rel)} pair" + ("" if len(rel) == 1 else "s")
+               + f" of objects: {what} (fine for parts meant to touch or be joined; "
                "not for objects meant to stay apart, or to be exported together as one solid)"]
     p = r["proved"]
     if p is None:
         out.append("  fast checker only (the proved checker did not run)")
     elif p["agrees"]:
-        out.append("  verified by the proved checker (Lean); the fast checker agrees")
+        out.append("  which surfaces meet: verified by the proved checker (Lean); the fast checker "
+                   "agrees (overlap / inside / touch: worked out here with exact arithmetic, not proved)")
     else:
         out.append("  CHECKERS DISAGREE: the pairs below are the proved checker's (Lean); "
                    "please report this scene")
-    for (i, j), tu in pairs.items():
+    for (i, j), how in rel.items():
         a, b = objects[i], objects[j]
+        tu = r["pairs"].get((i, j), [])
         c = r["around"][(i, j)]
-        line = (f'  - "{a.name}" and "{b.name}": {len(tu)} triangle pair'
-                + ("" if len(tu) == 1 else "s")
+        if how == "inside":
+            o = r["outer"][(i, j)]
+            inner, outer = (b, a) if o == i else (a, b)
+            head2 = f'  - "{inner.name}" is inside "{outer.name}"'
+        else:
+            head2 = f'  - "{a.name}" and "{b.name}" ' + (
+                "overlap (surfaces cross)" if how == "cross" else "touch (surfaces meet without crossing)")
+        line = (head2 + (f": {len(tu)} triangle pair" + ("" if len(tu) == 1 else "s") if tu
+                         else ": surfaces do not meet")
                 + f", around ({', '.join(str(_num(x)) for x in c)})")
         refs = []
         for k, ob, ts in ((i, a, [t for t, _ in tu]), (j, b, [u for _, u in tu])):
-            if not r["applied"][k]:
+            if ts and not r["applied"][k]:
                 polys = r["polygons"][k]
                 refs.append(f'polygons {ids(int(polys[t]) for t in ts)} of "{ob.name}"')
         out.append(line + (f" [Blender {'; '.join(refs)}]" if refs else ""))

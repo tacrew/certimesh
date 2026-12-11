@@ -157,18 +157,35 @@ D = fresh("D", cube)
 D.location = (22.0, 0.0, 0.0)                              # touches C at x = 21
 E = fresh("E", cube)
 E.location = (24.0 + 2.0 ** -18, 0.0, 0.0)  # just apart from D (float32 keeps 2^-18 at 24)
+G = fresh("G", cube)
+G.location, G.scale = (40.0, 0.0, 0.0), (3.0, 3.0, 3.0)    # spans 37..43
+F = fresh("F", cube)
+F.location, F.scale = (40.0, 0.0, 0.0), (0.5, 0.5, 0.5)    # inside G, surfaces apart
+H = fresh("H", cube)
+H.location = (42.0, 0.0, 0.0)                              # inside G, touching its wall
 bpy.context.view_layer.update()
-r = mcb.between_objects([A, B, C, D, E])
-assert set(r["pairs"]) == {(0, 1), (2, 3)} and r["proved"]["agrees"], r["pairs"].keys()
+r = mcb.between_objects([A, B, C, D, E, G, F, H])
+assert set(r["pairs"]) == {(0, 1), (2, 3), (5, 7)} and r["proved"]["agrees"], r["pairs"].keys()
 assert all(t < 12 and u < 12 for tu in r["pairs"].values() for t, u in tu)
+assert r["relation"] == {(0, 1): "cross", (2, 3): "touch", (5, 6): "inside", (5, 7): "inside"}, \
+    r["relation"]
+assert r["outer"] == {(5, 6): 5, (5, 7): 5}, r["outer"]
+text = mcb.feedback_all([G, F, H])
+assert "2 pairs of objects: 2 one inside the other" in text, text
+assert '- "F" is inside "G": surfaces do not meet, around (40.0, 0.0, 0.0)' in text, text
+assert '- "H" is inside "G": ' in text and "triangle pairs" in text.split('"H" is inside')[1], text
+for x in (G, F, H):
+    bpy.data.objects.remove(x)
 assert abs(r["around"][(2, 3)][0] - 21.0) < 1e-9, r["around"]
 text = mcb.feedback_all([A, B, C, D, E])
 print(text.split("Between")[1])
-assert "Between objects (world coordinates): 2 pairs of objects touch or overlap" in text, text
-assert '- "A" and "B": ' in text and '- "C" and "D": ' in text and "around (21.0, " in text, text
-assert "verified by the proved checker (Lean); the fast checker agrees" in text.split("Between")[1]
+assert ("Between objects (world coordinates): 2 pairs of objects: 1 overlap (their surfaces "
+        "cross), 1 only touch") in text, text
+assert '- "A" and "B" overlap (surfaces cross): ' in text, text
+assert '- "C" and "D" touch (surfaces meet without crossing): ' in text and "around (21.0, " in text, text
+assert "which surfaces meet: verified by the proved checker (Lean)" in text.split("Between")[1]
 assert 'of "C"; polygons' in text and "[Blender polygons" in text, text
-assert "no two of the 2 objects touch or overlap" in mcb.feedback_all([D, E])
+assert "no two of the 2 objects touch, overlap or nest" in mcb.feedback_all([D, E])
 assert "fast checker only" in mcb.feedback_all([D, E], verify=False).split("Between")[1]
 for x in (A, B, C, D, E):
     bpy.data.objects.remove(x)

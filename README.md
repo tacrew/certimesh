@@ -85,7 +85,7 @@ can check its work after every change:
 ```python
 bpy.ops.mesh.meshcheck_feedback()            # the active object; prints the report
 bpy.ops.mesh.meshcheck_feedback(all=True)    # every visible mesh object, then which of
-                                             # them touch or overlap each other
+                                             # them touch, overlap or nest
 ```
 
 ```
@@ -93,10 +93,15 @@ Object "holed" (world coordinates): NG: 1 problem
   verified by the proved checker (Lean); the fast checker agrees
   mesh: 8 vertices, 10 triangles, 1 shell, bounding box (9.0, -1.0, -1.0) to (11.0, 1.0, 1.0), volume undefined (not closed)
   - [check 3] hole or open border 1 of 1: a loop of 4 open edges, length 8.0, around (9.0, 0.0, 0.0), size (0.0, 2.0, 2.0) [Blender vertices 0, 1, 2, 3]
-Between objects (world coordinates): 1 pair of objects touch or overlap (fine for parts meant to touch or be joined; ...)
+Between objects (world coordinates): 1 pair of objects: 1 overlap (their surfaces cross) (fine for parts meant to touch or be joined; ...)
   verified by the proved checker (Lean); the fast checker agrees
-  - "Seat" and "Leg.001": 8 triangle pairs, around (0.4, 0.4, 0.45) [Blender polygons 2, 5 of "Seat"; polygons 0, 1 of "Leg.001"]
+  - "Seat" and "Leg.001" overlap (surfaces cross): 8 triangle pairs, around (0.4, 0.4, 0.45) [Blender polygons 2, 5 of "Seat"; polygons 0, 1 of "Leg.001"]
 ```
+
+For each pair it says whether they overlap (their surfaces cross, or lie flush facing the same
+way), one closed object is inside the other (even when their surfaces do not meet at all), or
+they only touch. Which surfaces meet is verified by the proved checker; this three-way split is
+worked out by the extension with exact arithmetic, but is not itself proved.
 
 Problems come as a person would describe them (a hole, an unwelded seam, flipped faces,
 intersecting parts, a pinched vertex, an inside-out shell, a negative scale), with world
@@ -110,8 +115,8 @@ in Blender (it prints its report). It checks the objects as exported (modifiers 
 with exact arithmetic and a checker whose results are proved correct, and reports each
 problem with its location in world coordinates and the Blender element indices. Treat any
 NG as a bug in your model and resolve it before continuing. The last section lists the
-objects that touch or overlap each other: fine for parts meant to be joined, a bug for
-objects meant to stay apart.
+objects that touch, overlap or sit inside one another: fine for parts meant to be
+joined, a bug for objects meant to stay apart.
 ```
 
 The functions behind it (`feedback`, `feedback_all`, `between_objects`, `check_object`) are in

@@ -50,7 +50,7 @@ bpy.ops.mesh.meshcheck_feedback(all=True)
 ```
 
 prints, for every visible mesh object, OK or each problem with its world-space location and
-Blender element indices, then which objects touch or overlap each other.
+Blender element indices, then which objects overlap, sit inside one another, or touch.
 
 ### Platforms and license
 

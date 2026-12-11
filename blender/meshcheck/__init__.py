@@ -13,7 +13,7 @@ Python in Blender), and for scripts:
     bpy.ops.mesh.meshcheck_feedback()            # prints: the active object, OK or each
                                                  # problem and where it is
     bpy.ops.mesh.meshcheck_feedback(all=True)    # every visible mesh object, then which
-                                                 # of them touch or overlap each other
+                                                 # of them touch, overlap or nest
 
 The functions themselves (`feedback`, `feedback_all`, `check_object`, `between_objects`) are in
 this module, whose name depends on the repository the extension came from, e.g.
