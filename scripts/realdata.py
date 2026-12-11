@@ -159,7 +159,11 @@ def report(path):
     rs = [json.loads(l) for l in open(path)]
     print(f"{len(rs)} files")
     print("Lean != Rust:", [r["file"] for r in rs if not r.get("same", True)
+                            and (r.get("lean_exit") or 0) >= 0 and (r.get("rust_exit") or 0) >= 0
                             and r.get("lean_exit") is not None and r.get("rust_exit") is not None][:20])
+    print("killed (Lean, Rust; e.g. out of memory):",
+          [r["file"] for r in rs if (r.get("lean_exit") or 0) < 0],
+          [r["file"] for r in rs if (r.get("rust_exit") or 0) < 0])
     print("timed out (Lean, Rust):", [r["file"] for r in rs if r.get("lean_exit", 0) is None],
           [r["file"] for r in rs if r.get("rust_exit", 0) is None])
     print("crashes:", [r for r in rs if "crash" in r][:5])
@@ -238,6 +242,8 @@ def main():
             out.flush()
             if rec.get("lean_exit", 0) is None or rec.get("rust_exit", 0) is None:
                 print("TIMEOUT", rec["file"], flush=True)
+            elif min(rec.get("lean_exit") or 0, rec.get("rust_exit") or 0) < 0:
+                print("KILLED", rec["file"], flush=True)
             elif not rec.get("same", True):
                 print("LEAN != RUST", rec["file"], flush=True)
             if k % 200 == 0:

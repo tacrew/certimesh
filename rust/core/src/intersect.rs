@@ -185,8 +185,40 @@ fn shared(a: &Tri, b: &Tri) -> [bool; 3] {
     a.v.map(|i| b.v.contains(&i))
 }
 
+/// When each of `t`, `u` has corners strictly on both sides of the other's plane (so no corner
+/// is shared, and no corner lies on the other plane), whether they meet, by Guigue and
+/// Devillers' test: each face cuts the line where the planes meet in a segment, and the
+/// faces meet when the segments overlap, which two exact signs tell. Otherwise `None`.
+fn straddle_meets(t: &Tri, u: &Tri) -> Option<bool> {
+    // the bracket [a, b, c, d] = det[a - d, b - d, c - d] of the paper
+    let br = |a: P, b: P, c: P, d: P| -orient3d(a, b, c, d);
+    let dp = t.p.map(|x| br(u.p[0], u.p[1], u.p[2], x));
+    let dq = u.p.map(|x| br(t.p[0], t.p[1], t.p[2], x));
+    // the corner alone on its side, if every corner is off the plane and the sides differ
+    let lone = |d: [i32; 3]| {
+        if d.contains(&0) || (d[0] == d[1] && d[1] == d[2]) {
+            None
+        } else {
+            (0..3).find(|&i| d[(i + 1) % 3] == d[(i + 2) % 3])
+        }
+    };
+    let (i, j) = (lone(dp)?, lone(dq)?);
+    let (p1, mut p2, mut p3) = (t.p[i], t.p[(i + 1) % 3], t.p[(i + 2) % 3]);
+    let (q1, mut q2, mut q3) = (u.p[j], u.p[(j + 1) % 3], u.p[(j + 2) % 3]);
+    if dp[i] < 0 {
+        std::mem::swap(&mut q2, &mut q3); // p1 on the positive side of u
+    }
+    if dq[j] < 0 {
+        std::mem::swap(&mut p2, &mut p3); // q1 on the positive side of t
+    }
+    Some(br(p1, p2, q1, q2) <= 0 && br(p1, p3, q3, q1) <= 0)
+}
+
 /// `t` and `u` (proper, distinct numbers) meet at a point outside their shared part.
 pub fn intersects(t: &Tri, u: &Tri) -> bool {
+    if let Some(m) = straddle_meets(t, u) {
+        return m;
+    }
     let st = shared(t, u);
     let su = shared(u, t);
     // cheap first: floating-point filters only, then exact signs
@@ -479,4 +511,44 @@ fn lp_feasible(t: &Tri, u: &Tri, i: usize) -> bool {
         eq: true,
     });
     feasible(cs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::exact::cross_is_zero;
+
+    /// `intersects` without the straddling shortcut: the linear programs alone.
+    fn general(t: &Tri, u: &Tri) -> bool {
+        let st = shared(t, u);
+        (0..3).any(|i| !st[i] && lp_feasible(t, u, i))
+    }
+
+    #[test]
+    fn straddle_agrees_with_lp() {
+        let mut seed = 12345u64;
+        let mut rnd = |k: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) % k) as f64
+        };
+        let (mut decided, mut met) = (0, 0);
+        for n in 0..100000 {
+            // small integer grids make touching (zero signs in the overlap test) common
+            let k = if n % 2 == 0 { 5 } else { 40 };
+            let mut pt = || [rnd(k), rnd(k), rnd(k)];
+            let t = Tri { k: 1, v: [1, 2, 3], p: [pt(), pt(), pt()] };
+            let u = Tri { k: 2, v: [4, 5, 6], p: [pt(), pt(), pt()] };
+            if cross_is_zero(t.p[0], t.p[1], t.p[2]) || cross_is_zero(u.p[0], u.p[1], u.p[2]) {
+                continue;
+            }
+            for (a, b) in [(&t, &u), (&u, &t)] {
+                if let Some(m) = straddle_meets(a, b) {
+                    decided += 1;
+                    met += m as usize;
+                    assert_eq!(m, general(a, b), "{:?} {:?}", a.p, b.p);
+                }
+            }
+        }
+        assert!(decided > 10000 && met > 1000 && met < decided, "{decided} {met}");
+    }
 }
