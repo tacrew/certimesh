@@ -201,5 +201,29 @@ bpy.context.view_layer.objects.active = o
 bpy.ops.mesh.meshcheck_check()
 MESHCHECK_PT_panel.draw(types.SimpleNamespace(layout=Layout()), bpy.context)
 assert used and set(used) <= icons, set(used) - icons
+assert "ZOOM_SELECTED" in used  # the list of problems, each with a button that shows it
+
+# show one problem: its elements selected
+r = mcb._results["overlap"]
+p = r["summary"]["problems"][0]
+assert mcb.core.problem_elements(r, p)[0] == "FACE" and mcb.core.problem_label(p)
+assert bpy.ops.mesh.meshcheck_show(index=0) == {"FINISHED"} and o.mode == "EDIT"
+bpy.ops.object.mode_set(mode="OBJECT")
+assert sorted(f.index for f in o.data.polygons if f.select) == mcb.core.problem_elements(r, p)[1]
+o = bpy.data.objects["holed"]
+bpy.context.view_layer.objects.active = o
+bpy.ops.mesh.meshcheck_check()
+assert bpy.ops.mesh.meshcheck_show(index=0) == {"FINISHED"}
+bpy.ops.object.mode_set(mode="OBJECT")
+assert sorted(v.index for v in o.data.vertices if v.select) == [0, 1, 2, 3]
+assert bpy.ops.mesh.meshcheck_show(index=5) == {"CANCELLED"}
+# the 3D views turn to the problem (background mode has no screen: a stand-in one)
+rv3d = types.SimpleNamespace(view_location=None, view_distance=None)
+area = types.SimpleNamespace(type="VIEW_3D", spaces=types.SimpleNamespace(
+    active=types.SimpleNamespace(region_3d=rv3d)), tag_redraw=lambda: None)
+mcb.core.show_problem(types.SimpleNamespace(screen=types.SimpleNamespace(areas=[area])), o,
+                      mcb._results["holed"], 0)
+bpy.ops.object.mode_set(mode="OBJECT")
+assert rv3d.view_location == [9.0, 0.0, 0.0] and rv3d.view_distance == 5.0, vars(rv3d)
 
 print("blender add-on tests ok")

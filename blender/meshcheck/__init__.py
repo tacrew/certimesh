@@ -32,6 +32,9 @@ between_objects = core.between_objects
 # Results per object name, for the panel and the select operators.
 _results: dict[str, dict] = {}
 
+# Problems listed in the panel, each with a button that shows it.
+PANEL_PROBLEMS = 20
+
 
 class MESHCHECK_OT_check(bpy.types.Operator):
     """Check the active mesh exactly: indices, degenerate faces, edges, orientation,
@@ -95,6 +98,31 @@ class MESHCHECK_OT_select(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class MESHCHECK_OT_show(bpy.types.Operator):
+    """Select this problem's elements and turn the 3D views to it"""
+
+    bl_idname = "mesh.meshcheck_show"
+    bl_label = "Show Problem"
+    bl_options = {"REGISTER", "UNDO"}
+
+    index: bpy.props.IntProperty(min=0)
+
+    @classmethod
+    def poll(cls, context):
+        o = context.active_object
+        return o is not None and o.type == "MESH" and o.name in _results
+
+    def execute(self, context):
+        o = context.active_object
+        r = _results[o.name]
+        problems = r["summary"]["problems"]
+        if self.index >= len(problems):
+            return {"CANCELLED"}
+        core.show_problem(context, o, r, self.index)
+        self.report({"INFO"}, problems[self.index]["message"])
+        return {"FINISHED"}
+
+
 class MESHCHECK_OT_feedback(bpy.types.Operator):
     """Print what is wrong with the active mesh object (or all visible ones) and where, in
     world coordinates: text meant for a language model or a script"""
@@ -144,13 +172,25 @@ class MESHCHECK_PT_panel(bpy.types.Panel):
             row.label(text=f"{label}: {count}", icon="CHECKMARK" if count == 0 else "X")
             if count:
                 row.operator(MESHCHECK_OT_select.bl_idname, text="", icon="RESTRICT_SELECT_OFF").kind = kind
+        problems = r["summary"]["problems"]
+        if problems:
+            box = layout.box()
+            box.label(text=f"Where ({len(problems)})", icon="VIEWZOOM")
+            col = box.column(align=True)
+            for i, p in enumerate(problems[:PANEL_PROBLEMS]):
+                row = col.row(align=True)
+                row.label(text=f"{p['check']}. {core.problem_label(p)}")
+                row.operator(MESHCHECK_OT_show.bl_idname, text="", icon="ZOOM_SELECTED").index = i
+            if len(problems) > PANEL_PROBLEMS:
+                col.label(text=f"… {len(problems) - PANEL_PROBLEMS} more (see Mesh Check Feedback)")
 
 
 def menu(self, context):
     self.layout.operator(MESHCHECK_OT_check.bl_idname)
 
 
-classes = (MESHCHECK_OT_check, MESHCHECK_OT_select, MESHCHECK_OT_feedback, MESHCHECK_PT_panel)
+classes = (MESHCHECK_OT_check, MESHCHECK_OT_select, MESHCHECK_OT_show, MESHCHECK_OT_feedback,
+           MESHCHECK_PT_panel)
 
 
 def register():
