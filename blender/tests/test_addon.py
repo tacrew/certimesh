@@ -243,4 +243,15 @@ mcb.locate.show_problem(types.SimpleNamespace(screen=types.SimpleNamespace(areas
 bpy.ops.object.mode_set(mode="OBJECT")
 assert rv3d.view_location == [9.0, 0.0, 0.0] and rv3d.view_distance == 5.0, vars(rv3d)
 
+# out of time: the proved checker is stopped and the fast checker's verdict stands, said so
+limit = mcb.checkers.PROVED_TIME_LIMIT
+mcb.checkers.PROVED_TIME_LIMIT = 1e-6
+try:
+    r = check_object(fresh("late", cube))
+finally:
+    mcb.checkers.PROVED_TIME_LIMIT = limit
+if mcb.checkers.lean_path() is not None:
+    assert r["proved"] is None and "did not finish within" in r["proved_note"], r["proved_note"]
+    assert "did not finish" in mcb.checkers.proved_line(r) and mcb.checkers.ok(r)
+
 print("blender add-on tests ok")

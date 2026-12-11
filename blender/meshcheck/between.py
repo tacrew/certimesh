@@ -7,7 +7,7 @@ import meshcheck as mc
 import numpy as np
 
 from . import mesh as meshdata
-from .checkers import lean_check
+from .checkers import proved_check
 
 
 def _world_triangles(obj, use_modifiers, depsgraph):
@@ -219,8 +219,9 @@ def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
     if tris:
         fast = mc.check(verts, tris, base=0)["checks"]["self_intersection"]["pairs"]
         r["pairs"] = cross(fast)
+    r["proved_note"] = "not asked for"
     if verify and tris:
-        lean = lean_check(verts, tris)
+        lean, r["proved_note"] = proved_check(verts, tris)
         if lean is not None:
             proved = lean["checks"]["self_intersection"]["pairs"]
             r["proved"] = {"agrees": sorted(map(tuple, proved)) == sorted(map(tuple, fast))}

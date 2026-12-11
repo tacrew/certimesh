@@ -11,7 +11,10 @@ modifiers, conversions and edits; their transforms are applied first, so that lo
 STL welds corners at exactly equal positions, so objects with distinct vertices at one position
 (an unwelded seam) may differ in topology; their verdicts are not compared, only counted.
 
-Run: blender -b --python blender/tests/e2e_stl.py -- [N] [SEED]
+Run: blender -b --python blender/tests/e2e_stl.py -- [N] [SEED] [CASE]
+(with CASE, only writes that case's evaluated mesh to e2e-SEED-CASE.obj; the Lean program may
+take up to the extension's PROVED_TIME_LIMIT per object, after which the case is counted as
+"out of time" and not compared)
 """
 import json
 import os
@@ -168,7 +171,11 @@ def stl_check(o):
     bpy.ops.wm.stl_export(filepath=path, ascii_format=False, export_selected_objects=True,
                           apply_modifiers=True, global_scale=1.0, use_scene_unit=False,
                           forward_axis="Y", up_axis="Z")
-    p = subprocess.run([LEAN, "--json", path], capture_output=True, text=True)
+    try:
+        p = subprocess.run([LEAN, "--json", path], capture_output=True, text=True,
+                           timeout=mcb.checkers.PROVED_TIME_LIMIT)
+    except subprocess.TimeoutExpired:
+        return None, None
     return p.returncode, (json.loads(p.stdout) if p.returncode in (0, 1) else p.stdout + p.stderr)
 
 
@@ -236,11 +243,18 @@ for case in range(N):
     except ValueError as e:
         stats["unreadable"] = stats.get("unreadable", 0) + 1
         continue
+    if res["proved"] is None:  # the proved checker ran out of time: nothing to compare
+        stats["out of time"] = stats.get("out of time", 0) + 1
+        print(f"out of time ({time.time() - t0:.0f} s, {res['faces']} faces):", desc, flush=True)
+        continue
     if not res["proved"]["agrees"]:
         bad += 1
         print("DISAGREE (Lean vs Rust in the extension)", desc, flush=True)
         continue
     code, out = stl_check(o)
+    if code is None:
+        stats["out of time"] = stats.get("out of time", 0) + 1
+        continue
     a = summary_of(res)
     if code == 2:
         if res["faces"] == 0:

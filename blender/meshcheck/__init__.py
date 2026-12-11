@@ -161,7 +161,9 @@ class MESHCHECK_PT_panel(bpy.types.Panel):
         layout.label(text=checkers.summary(r), icon="CHECKMARK" if checkers.ok(r) else "ERROR")
         p = r["proved"]
         if p is None:
-            layout.label(text="Fast checker only", icon="INFO")
+            note = r.get("proved_note", "")
+            layout.label(text="Fast checker only" + (": proof out of time" if "finish" in note else ""),
+                         icon="INFO")
         elif p["agrees"]:
             layout.label(text="Verified by the proved checker", icon="LOCKED")
         else:

@@ -51,6 +51,11 @@ def check_object(obj, use_modifiers=False, depsgraph=None, verify=True):
 
 LEAN_NAME = "meshcheck-lean.exe" if sys.platform == "win32" else "meshcheck-lean"
 
+# Seconds the proved checker may take before the fast checker's verdict stands alone. It is
+# slower than the fast one by about ten times, much more on meshes with millions of crossing
+# pairs (each needs a proof); Blender waits meanwhile. Set it higher to wait longer.
+PROVED_TIME_LIMIT = 120
+
 
 def lean_path():
     """The bundled proved checker, ready to run, or None if this build has none."""
@@ -115,6 +120,15 @@ def lean_check(verts, tris, timeout=None):
     return _rebase(json.loads(p.stdout))
 
 
+def proved_check(verts, tris):
+    """`lean_check` within `PROVED_TIME_LIMIT`: (its result or None, why it is None or "")."""
+    try:
+        lean = lean_check(verts, tris, timeout=PROVED_TIME_LIMIT)
+    except subprocess.TimeoutExpired:
+        return None, f"the proved checker did not finish within {PROVED_TIME_LIMIT} s"
+    return lean, "" if lean is not None else "no proved checker in this build"
+
+
 def _verdicts(r):
     return {"ok": r["ok"], "checks": r["checks"], "warnings": r["warnings"]}
 
@@ -126,11 +140,11 @@ def check_mesh(mesh, matrix=None, verify=True):
     wv = meshdata.world(co, matrix).tolist() if matrix is not None else None
     # the checks use the stored coordinates; the summary speaks in world coordinates
     r = mc.check(verts, tl, base=0, summary=True, summary_numbers=False, summary_vertices=wv)
-    # "proved": None (not run or not bundled), else whether the proved checker says OK and
-    # whether the fast checker's results are exactly the same
-    r["proved"] = None
+    # "proved": None (not run, not bundled or out of time: "proved_note" says which), else
+    # whether the proved checker says OK and whether the fast checker's results are the same
+    r["proved"], r["proved_note"] = None, "not asked for"
     if verify:
-        lean = lean_check(verts, tl)
+        lean, r["proved_note"] = proved_check(verts, tl)
         if lean is not None:
             r["proved"] = {"ok": lean["ok"], "agrees": _verdicts(lean) == _verdicts(r)}
     polys = polys.tolist()
@@ -167,7 +181,7 @@ def proved_line(r):
     """One line on who gave the verdict."""
     p = r.get("proved")
     if p is None:
-        return "fast checker only (the proved checker did not run)"
+        return f"fast checker only ({r.get('proved_note') or 'the proved checker did not run'})"
     if p["agrees"]:
         return "verified by the proved checker (Lean); the fast checker agrees"
     return ("CHECKERS DISAGREE: the proved checker (Lean) says " + ("OK" if p["ok"] else "NG")
