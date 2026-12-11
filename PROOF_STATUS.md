@@ -60,8 +60,8 @@ ASCII (`Parse/Msh.lean`, trusted). The Rust version (not proved) agrees in the d
   consistent tree and only reorders the items (`build_wf`, `build_items_perm`). A triangle lies
   in its box (`triBox_contains`). So no candidate is missed.
 - `Proofs/Intersect.lean`: soundness of integer certificates (`certOk_sound`; the directions
-  tried are each face's normal and edge normals, and per pair the other face's normal and planes
-  tilted about a shared vertex; every direction is verified before use, so how they are chosen
+  tried are each face's normal and edge normals, and per pair the other face's normal, planes
+  tilted about a shared vertex and the cross products of their sides; every direction is verified before use, so how they are chosen
   does not matter for correctness), correctness of one pair's verdict (`intersects_iff`), the set
   of faces compared (`mem_goodFaces`), the list of pairs exactly and without repeats
   (`selfIntersectionsOf_spec`; the tree compares boxes rounded outward to coarse integer units,

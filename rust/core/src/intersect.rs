@@ -21,7 +21,9 @@
 //!    Lean code (`λ, μ ≥ 0`, `Σλ = Σμ`, `Σλ·p = Σμ·q`, `λᵢ = 1`) exactly, by elimination with
 //!    integer coefficients.
 
-use crate::exact::{decompose, orient2d, orient2d_filter, orient3d, orient3d_filter};
+use crate::exact::{
+    decompose, det3diff, det3diff_filter, orient2d, orient2d_filter, orient3d, orient3d_filter,
+};
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{One, Signed, Zero};
@@ -198,6 +200,8 @@ pub fn intersects(t: &Tri, u: &Tri) -> bool {
         || slabs_apart(t, &st, u, true)
         || slabs_apart(u, &su, t, true)
         || cones_apart(t, &st, u, true)
+        || edges_apart(t, &st, u, false)
+        || edges_apart(t, &st, u, true)
     {
         return false;
     }
@@ -246,6 +250,49 @@ fn slabs_apart(a: &Tri, sa: &[bool; 3], b: &Tri, exact: bool) -> bool {
                 None => false,
             }) {
                 return true;
+            }
+        }
+    }
+    false
+}
+
+/// Planes parallel to a side of `a` and a side of `b` (normal `e × f`): every corner of `b` on
+/// one side, `a`'s shared corners on the plane or beyond and its unshared corners strictly
+/// beyond, with the plane through `b`'s nearest corner. With the planes of the faces and their
+/// sides, these directions separate any two triangles that do not meet; skew sides (long
+/// twisted faces, as a screw modifier makes) need them.
+fn edges_apart(a: &Tri, sa: &[bool; 3], b: &Tri, exact: bool) -> bool {
+    for i in 0..3 {
+        let e = [a.p[i], a.p[(i + 1) % 3]];
+        for k in 0..3 {
+            let f = [b.p[k], b.p[(k + 1) % 3]];
+            // s[x][z] = sign of y · (z - x), y = e × f, for corners x of a and z of b
+            let mut s = [[0i32; 3]; 3];
+            let mut known = true;
+            'fill: for x in 0..3 {
+                for z in 0..3 {
+                    s[x][z] = if a.p[x] == b.p[z] {
+                        0
+                    } else if exact {
+                        det3diff(e, f, [a.p[x], b.p[z]])
+                    } else {
+                        match det3diff_filter(e, f, [a.p[x], b.p[z]]) {
+                            Some(v) => v,
+                            None => {
+                                known = false;
+                                break 'fill;
+                            }
+                        }
+                    };
+                }
+            }
+            if !known {
+                continue;
+            }
+            for w in [1, -1] {
+                if (0..3).all(|x| (0..3).all(|z| if sa[x] { s[x][z] * w >= 0 } else { s[x][z] * w > 0 })) {
+                    return true;
+                }
             }
         }
     }

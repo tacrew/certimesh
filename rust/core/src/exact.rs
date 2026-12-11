@@ -158,6 +158,44 @@ pub fn orient3d_filter(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> Op
     None
 }
 
+/// Sign of `det[u₁ - u₀, v₁ - v₀, w₁ - w₀]` (three vectors, each the difference of two points).
+/// Each difference is rounded once, as in orient3d, so Shewchuk's orient3d bound holds.
+pub fn det3diff(u: [[f64; 3]; 2], v: [[f64; 3]; 2], w: [[f64; 3]; 2]) -> i32 {
+    det3diff_filter(u, v, w).unwrap_or_else(|| {
+        let n = scaled(&[u[0], u[1], v[0], v[1], w[0], w[1]].concat());
+        let d = |i: usize, j: usize| &n[6 * i + 3 + j] - &n[6 * i + j];
+        let (bx, by, bz) = (d(0, 0), d(0, 1), d(0, 2));
+        let (cx, cy, cz) = (d(1, 0), d(1, 1), d(1, 2));
+        let (dx, dy, dz) = (d(2, 0), d(2, 1), d(2, 2));
+        sign(&(bx * (&cy * &dz - &cz * &dy) + by * (&cz * &dx - &cx * &dz) + bz * (cx * dy - cy * dx)))
+    })
+}
+
+/// `det3diff` when the floating-point filter alone can tell, else `None`.
+pub fn det3diff_filter(u: [[f64; 3]; 2], v: [[f64; 3]; 2], w: [[f64; 3]; 2]) -> Option<i32> {
+    if [u, v, w].iter().flatten().flatten().all(|&x| tame3(x)) {
+        let (bx, by, bz) = (u[1][0] - u[0][0], u[1][1] - u[0][1], u[1][2] - u[0][2]);
+        let (cx, cy, cz) = (v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]);
+        let (dx, dy, dz) = (w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]);
+        let (m1, m2) = (cy * dz, cz * dy);
+        let (m3, m4) = (cz * dx, cx * dz);
+        let (m5, m6) = (cx * dy, cy * dx);
+        let det = bx * (m1 - m2) + by * (m3 - m4) + bz * (m5 - m6);
+        let perm = (m1.abs() + m2.abs()) * bx.abs()
+            + (m3.abs() + m4.abs()) * by.abs()
+            + (m5.abs() + m6.abs()) * bz.abs();
+        let eps = f64::EPSILON / 2.0;
+        let bound = (7.0 + 56.0 * eps) * eps * perm;
+        if det > bound {
+            return Some(1);
+        }
+        if -det > bound {
+            return Some(-1);
+        }
+    }
+    None
+}
+
 fn orient3d_exact(all: [[f64; 3]; 4]) -> i32 {
     let n = scaled(&all.concat());
     let d3 = |i: usize, j: usize| &n[3 * i + j] - &n[j];

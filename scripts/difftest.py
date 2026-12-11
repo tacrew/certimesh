@@ -324,8 +324,10 @@ def stl(r):
     if rare(0.05): data = data.replace(b"o", b"\xff", 1)
     return data
 
-def run(exe, path, json_mode=True):
+def run(exe, path, json_mode=True, raw=False):
     p = subprocess.run([exe] + (["--json"] if json_mode else []) + [path], capture_output=True, text=True)
+    if raw:  # the bytes must match, not only the values
+        return p.returncode, p.stdout, p.stderr
     return p.returncode, (json.loads(p.stdout) if json_mode else p.stdout + p.stderr)
 
 def main():
@@ -350,7 +352,7 @@ def main():
     def compare(path):
         out = []
         for mode in (True, False):
-            a, b = run(LEAN, path, mode), run(RUST, path, mode)
+            a, b = run(LEAN, path, mode, raw=True), run(RUST, path, mode, raw=True)
             if a != b:
                 out.append((path, mode, a, b))
         # the summary (Rust only, not proved) must not fail where the report does not

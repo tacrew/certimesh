@@ -34,6 +34,34 @@ fn show_edge(x: &EdgeFaces) -> String {
     format!("{}-{} (faces {})", x.edge.0, x.edge.1, faces(&x.faces))
 }
 
+/// JSON as the Lean program writes it: scalars and arrays of scalars on one line, objects and
+/// other arrays one item per line, two spaces per level.
+fn pretty(v: &serde_json::Value, indent: &str) -> String {
+    use serde_json::Value;
+    match v {
+        Value::Array(xs) if xs.is_empty() => "[]".into(),
+        Value::Array(xs) if xs.iter().all(|x| !x.is_array() && !x.is_object()) => {
+            let items: Vec<String> = xs.iter().map(|x| pretty(x, indent)).collect();
+            format!("[{}]", items.join(", "))
+        }
+        Value::Array(xs) => {
+            let i = format!("{indent}  ");
+            let items: Vec<String> = xs.iter().map(|x| format!("{i}{}", pretty(x, &i))).collect();
+            format!("[\n{}\n{indent}]", items.join(",\n"))
+        }
+        Value::Object(kvs) if kvs.is_empty() => "{}".into(),
+        Value::Object(kvs) => {
+            let i = format!("{indent}  ");
+            let items: Vec<String> = kvs
+                .iter()
+                .map(|(k, x)| format!("{i}{}: {}", Value::String(k.clone()), pretty(x, &i)))
+                .collect();
+            format!("{{\n{}\n{indent}}}", items.join(",\n"))
+        }
+        scalar => scalar.to_string(),
+    }
+}
+
 fn verdict(b: bool) -> &'static str {
     if b { "OK" } else { "NG" }
 }
@@ -312,13 +340,13 @@ fn main() -> ExitCode {
             match (json, summary) {
                 (true, false) => println!(
                     "{}",
-                    serde_json::to_string_pretty(&r.to_json(path)).unwrap()
+                    pretty(&r.to_json(path), "")
                 ),
                 (false, false) => print!("{}", report_text(path, &r)),
                 (true, true) => {
                     let mut s = summarize(&m, &r);
                     s["file"] = serde_json::json!(path);
-                    println!("{}", serde_json::to_string_pretty(&s).unwrap())
+                    println!("{}", pretty(&s, ""))
                 }
                 (false, true) => print!("{path}: {}", summary_text(&summarize(&m, &r))),
             }
@@ -333,7 +361,7 @@ fn main() -> ExitCode {
             if json {
                 println!(
                     "{}",
-                    serde_json::to_string_pretty(&r.to_json(path, &nm)).unwrap()
+                    pretty(&r.to_json(path, &nm), "")
                 );
             } else {
                 print!("{}", tet_report_text(path, &msh, &nm, &r));

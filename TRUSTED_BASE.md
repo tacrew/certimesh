@@ -83,7 +83,8 @@ spec's unordered pair `s(a, b)`, so the pairs printed are the spec's edges.
 ## 6. The Rust version (`rust/`)
 
 The Rust version is not proved. That it gives the same results as the (proved) Lean version is
-only tested, by the difference test (`scripts/difftest.py`). Its inputs include nearly and
+only tested, by the difference test (`scripts/difftest.py`). It compares the bytes written (JSON, text, exit
+code), not only the values. Its inputs include nearly and
 exactly collinear triangles, extreme exponents (subnormals, 1e±300), `-0.0`, bad and huge
 vertex numbers and bad lines. For check 6 about 40% are small meshes on lattice points
 (coplanar, touching, shared corners and edges, distinct vertices at one position, points 2^-k
@@ -94,6 +95,8 @@ The difference test was shown to catch bugs, on versions broken on purpose:
 - degeneracy decided from the floating-point result only: 14 of 3016 files differ;
 - separation accepted when an unshared corner lies on the boundary: 154 of 1525;
 - the angle overlap at a shared vertex judged with open angles: 158 of 3025.
+- planes parallel to a side of each face (`edges_apart`) accepting an unshared corner on the
+  plane: 924 of 2065.
 
 Tetrahedra (phase 5) go through the same test: 30% of the inputs are random MSH files (a cube
 cut into six tetrahedra, random tetrahedra, flipped, repeated, removed, unknown nodes, flat
@@ -102,7 +105,8 @@ broken on purpose (one face of a tetrahedron reversed) differs on 774 of 1544.
 
 The Rust version's check 6 reaches the same answers by another route. It tries separating
 half-spaces (the other face's plane, vertical planes through the other's edges projected to a
-coordinate plane, and, with one shared vertex, the overlap of the projected angles) with exact
+coordinate plane, planes parallel to one side of each face, and, with one shared vertex, the
+overlap of the projected angles) with exact
 sign tests behind floating-point filters (Shewchuk's error bounds for orient2d / orient3d, big
 integers when the filter cannot tell), and solves only the pairs left undecided exactly, by
 Fourier–Motzkin with integer coefficients. Why each separation is sound is written at the top of
