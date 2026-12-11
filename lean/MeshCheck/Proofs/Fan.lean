@@ -372,11 +372,11 @@ theorem pinched_spec : ListsExactly (pinched m.vertices.length m) m.pinchedVerti
 
 /-! ## Check 8 -/
 
-theorem volumeSign_spec : volumeSign m = qsign m.volume6 := by
-  have hf : ∀ f, faceVolume6 m.vertices.toArray f = m.faceVolume6 f := fun f => by
+theorem volumeSign_spec : volumeSign (vertexAt m.vertices.toArray) m.faces = qsign m.volume6 := by
+  have hf : ∀ f, faceVolume6 (vertexAt m.vertices.toArray) f = m.faceVolume6 f := fun f => by
     simp only [faceVolume6, Mesh.faceVolume6, vertexAt_toArray]; rfl
   have hfold : ∀ (l : List Face) (s : ℚ),
-      l.foldl (fun s f => s + faceVolume6 m.vertices.toArray f) s = s + (l.map m.faceVolume6).sum := by
+      l.foldl (fun s f => s + faceVolume6 (vertexAt m.vertices.toArray) f) s = s + (l.map m.faceVolume6).sum := by
     intro l
     induction l with
     | nil => simp

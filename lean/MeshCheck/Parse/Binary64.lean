@@ -98,4 +98,30 @@ def parseDouble (s : String) : Except String ℚ :=
       | none => tooLarge
       | some v => .ok (if neg then -v else v)
 
+/-- The binary64 bit pattern of `q`, which must be the value of a finite double (every
+coordinate the parsers read is: a double, a float32 or an integer of at most 32 bits). Its
+inverse is `Check.ofBinary64`. -/
+def toBinary64 (q : ℚ) : UInt64 :=
+  if q = 0 then 0 else
+  let sign : UInt64 := if q < 0 then (1 : UInt64) <<< 63 else 0
+  let N := q.num.natAbs
+  let d := Nat.log2 q.den  -- q.den is 2^d
+  let L := Nat.log2 N      -- |q| = N / 2^d, its leading bit 2^(L - d)
+  if d ≤ L + 1022 then
+    -- normal: biased exponent L - d + 1023, 52 fraction bits after the leading one
+    let mant := if 52 ≤ L then N >>> (L - 52) else N <<< (52 - L)
+    sign ||| ((L + 1023 - d).toUInt64 <<< 52) ||| (mant - 2 ^ 52).toUInt64
+  else
+    -- subnormal: |q| = f · 2^-1074
+    sign ||| (N <<< (1074 - d)).toUInt64
+
+/-- `b` with the 8 bytes of `x` appended, little-endian. -/
+def pushU64 (b : ByteArray) (x : UInt64) : ByteArray :=
+  (((((((b.push x.toUInt8).push (x >>> 8).toUInt8).push (x >>> 16).toUInt8).push
+    (x >>> 24).toUInt8).push (x >>> 32).toUInt8).push (x >>> 40).toUInt8).push
+    (x >>> 48).toUInt8).push (x >>> 56).toUInt8
+
+/-- `b` with a vertex appended as the program holds it (`Check.CMesh`). -/
+def pushVertex (b : ByteArray) (x y z : UInt64) : ByteArray := pushU64 (pushU64 (pushU64 b x) y) z
+
 end MeshCheck.Parse

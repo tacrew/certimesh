@@ -53,6 +53,12 @@ and an edge element, CR LF, a negative index, a quad, a NaN coordinate, a file t
 The difference test with the Rust version compares random PLY files (all types, extra properties
 and elements, broken headers, truncated and padded data) byte for byte, messages included.
 
+The parsers hand the mesh over as a `CMesh`: each coordinate as the bit pattern of its double
+(`toBinary64`, not proved), which the checker turns back into the exact value
+(`ofBinary64`, the definition `CMesh.toMesh` uses). The theorems are about that value, so the
+pair is trusted like the parsers; `scripts/test_binary64.py` passes every case through both and
+compares the result with Python's `float()`.
+
 ## 3. Decimal → double rounding (`lean/MeshCheck/Parse/Binary64.lean`)
 
 Turns a coordinate's text into the exact value (a rational) of the nearest double. Not proved.

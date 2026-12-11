@@ -90,15 +90,15 @@ local notation "ℚ" => Rat
 
 /-! Check 8 -/
 
-def faceVolume6 (vs : Array Point) (f : Face) : ℚ :=
-  match vertexAt vs f.a, vertexAt vs f.b, vertexAt vs f.c with
+def faceVolume6 (get : ℕ → Option Point) (f : Face) : ℚ :=
+  match get f.a, get f.b, get f.c with
   | some p, some q, some r => dot p (cross q r)
   | _, _, _ => 0
 
-/-- The sign of the sum, the pieces summed in parallel. -/
-def volumeSign (m : Mesh) : ℤ :=
-  let vs := m.vertices.toArray
-  let part (c : List Face) : ℚ := c.foldl (fun s f => s + faceVolume6 vs f) 0
-  qsign ((parMap part (chunks grain m.faces)).foldl (· + ·) 0)
+/-- The sign of the sum over `faces`, the pieces summed in parallel; `get i` is vertex number
+`i`. -/
+def volumeSign (get : ℕ → Option Point) (faces : List Face) : ℤ :=
+  let part (c : List Face) : ℚ := c.foldl (fun s f => s + faceVolume6 get f) 0
+  qsign ((parMap part (chunks grain faces)).foldl (· + ·) 0)
 
 end MeshCheck.Check

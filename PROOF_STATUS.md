@@ -18,6 +18,12 @@ first `n` pairs and a flag saying whether more exist (`checkCapped_eq`); every l
 intersects (`checkCapped_sound`); with nothing left out it is `check`'s report
 (`checkCapped_complete`); for `n ≥ 1` the verdict is `check`'s (`checkCapped_ok`).
 
+The program holds a mesh as a `CMesh` (`Check/Compact.lean`): each coordinate as the bit
+pattern of its double, 24 bytes per vertex, points made only where a check reads them. What it
+reports is `check c.toMesh` (`CMesh.check_eq`, `CMesh.checkCapped_eq`, in
+`Proofs/Compact.lean`), `c.toMesh` being the mesh the bits stand for, so
+`CMesh.check_correct : c.check.Correct c.toMesh`.
+
 `Report.Correct` (`lean/MeshCheck/Spec/Report.lean`) holds all of the following.
 
 | Check | Verdict equivalence (sound and complete) | Violations listed exactly as the spec's set (no repeats) |

@@ -26,7 +26,7 @@ theorem check_sides :
       sidesWhere m.vertices.length m (sortedSides m.vertices.length m Face.directedEdges)
         (2 ≤ ·) ∧
     (check m).pinched = pinched m.vertices.length m := by
-  simp only [check, checkWith, par2_eq, and_self]
+  simp only [check, checkWith, checkFrom, par2_eq, and_self]
 
 theorem check_correct : (check m).Correct m := by
   -- the lists
@@ -43,9 +43,9 @@ theorem check_correct : (check m).Correct m := by
     rw [hs] at h; exact h
   have h_deg : ListsExactly (check m).degenerate m.degenerateFaces := by
     have h := facesWhere_spec m fun f =>
-      indexValid m.vertices.length f && degenerate m.vertices.toArray f
+      indexValid m.vertices.length f && degenerate (vertexAt m.vertices.toArray) f
     have hs : {k | ∃ f, m.face k = some f ∧
-        (indexValid m.vertices.length f && degenerate m.vertices.toArray f) = true} =
+        (indexValid m.vertices.length f && degenerate (vertexAt m.vertices.toArray) f) = true} =
         m.degenerateFaces := by
       ext k; simp [degenerateFaces, indexValid_iff, degenerate_iff]
     rw [hs] at h; exact h

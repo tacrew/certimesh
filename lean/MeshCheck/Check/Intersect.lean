@@ -200,7 +200,7 @@ def goodFaces (m : Mesh) : List GoodFace :=
   let vs := m.vertices.toArray
   let ivs := vs.map Point.toIPoint?
   (numbered m) |> parFilterMap fun x =>
-    if indexValid n x.1 && !degenerate vs x.1 then
+    if indexValid n x.1 && !degenerate (vertexAt vs) x.1 then
       match vertexAt vs x.1.a, vertexAt vs x.1.b, vertexAt vs x.1.c with
       | some p, some q, some r => some ⟨x.2, x.1, p, q, r,
           cornerInts (ipointAt ivs x.1.a) (ipointAt ivs x.1.b) (ipointAt ivs x.1.c)⟩

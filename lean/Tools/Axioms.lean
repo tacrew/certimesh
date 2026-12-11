@@ -11,3 +11,6 @@ import MeshCheck
 #print axioms MeshCheck.Check.ok_translate
 #print axioms MeshCheck.Check.volume6_translate
 #print axioms MeshCheck.Check.outward_flip
+#print axioms MeshCheck.Check.CMesh.check_correct
+#print axioms MeshCheck.Check.CMesh.check_eq
+#print axioms MeshCheck.Check.CMesh.checkCapped_eq

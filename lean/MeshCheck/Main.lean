@@ -95,10 +95,10 @@ def edgeJson (e : ℕ × ℕ) (faces : List ℕ) : Json :=
 /-- With `--max-pairs n`: `n` and whether pairs were left out. -/
 abbrev Cap := Option (ℕ × Bool)
 
-def reportJson (path : String) (m : Mesh) (r : Report) (cap : Cap := none) : Json :=
+def reportJson (path : String) (m : CMesh) (r : Report) (cap : Cap := none) : Json :=
   Json.mkObj [
     ("file", toJson path),
-    ("vertices", toJson m.vertices.length),
+    ("vertices", toJson m.n),
     ("faces", toJson m.faces.length),
     ("ok", toJson r.ok),
     ("checks", Json.mkObj [
@@ -141,8 +141,8 @@ def volumeNote (sign : ℤ) (closed : Bool) : String :=
     else "encloses no volume (empty, flat or double-sided)"
   s!"       {what}{if closed then "" else "; the surface is not closed, so this is only indicative"}\n"
 
-def reportText (path : String) (m : Mesh) (r : Report) (cap : Cap := none) : String := Id.run do
-  let mut out := s!"{path}: {m.vertices.length} vertices, {m.faces.length} faces\n"
+def reportText (path : String) (m : CMesh) (r : Report) (cap : Cap := none) : String := Id.run do
+  let mut out := s!"{path}: {m.n} vertices, {m.faces.length} faces\n"
   out := out ++ s!"[{verdict r.check1}] 1. vertex numbers\n"
   unless r.outOfRange.isEmpty do
     out := out ++ s!"       out of range: faces {showList r.outOfRange toString}\n"
@@ -324,10 +324,12 @@ def main (args : List String) : IO UInt32 := do
     else IO.eprintln s!"{path}: error: {msg}"
     return 2
   let ext := path.toLower
-  let surface (m : Mesh) : IO UInt32 := do
+  -- `m.check` is `check m.toMesh` and `m.checkCapped` is `checkCapped m.toMesh`
+  -- (`CMesh.check_eq`, `CMesh.checkCapped_eq`)
+  let surface (m : CMesh) : IO UInt32 := do
     let (r, cap) : Report × Cap := match maxPairs with
-      | none => (check m, none)
-      | some n => let (r, more) := checkCapped m n; (r, some (n, more))
+      | none => (m.check, none)
+      | some n => let (r, more) := m.checkCapped n; (r, some (n, more))
     IO.print (if json then (reportJson path m r cap).pretty ++ "\n" else reportText path m r cap)
     return if r.ok then 0 else 1
   if ext.endsWith ".stl" then

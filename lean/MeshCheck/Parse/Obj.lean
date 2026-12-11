@@ -1,6 +1,7 @@
 module
 
 public import MeshCheck.Spec.Mesh
+public import MeshCheck.Check.Compact
 public import MeshCheck.Parse.Binary64
 public import MeshCheck.Check.Par
 
@@ -44,7 +45,7 @@ def faceIndex (nv : ℕ) : Bool × ℕ → ℕ
 
 /-- What one line says, read on its own (lines are read in parallel). -/
 inductive Line where
-  | vertex (p : Point)
+  | vertex (x y z : UInt64)  -- binary64 bit patterns
   | face (i j k : Bool × ℕ)
   | other
 
@@ -56,7 +57,9 @@ def readLine (line : String) : Except String Line := do
   | "v" :: rest =>
     if rest.any (·.endsWith "\\") then throw "line continuation (\\) is not supported"
     match rest with
-    | x :: y :: z :: _ => return .vertex ⟨← parseDouble x, ← parseDouble y, ← parseDouble z⟩
+    | x :: y :: z :: _ =>
+      return .vertex (toBinary64 (← parseDouble x)) (toBinary64 (← parseDouble y))
+        (toBinary64 (← parseDouble z))
     | _ => throw "a vertex needs 3 coordinates"
   | "f" :: rest =>
     if rest.any (·.endsWith "\\") then throw "line continuation (\\) is not supported"
@@ -68,21 +71,21 @@ def readLine (line : String) : Except String Line := do
   | _ => return .other
 
 /-- Parse a whole OBJ text. Errors carry the line number (the first bad line's). -/
-def parseObj (text : String) : Except String Mesh := do
+def parseObj (text : String) : Except String Check.CMesh := do
   -- A UTF-8 byte-order mark would otherwise hide the first line's keyword.
   let text := if text.startsWith "\uFEFF" then (text.drop 1).toString else text
-  let mut vertices : Array Point := #[]
+  let mut coords : ByteArray := .empty
+  let mut nv := 0
   let mut faces : Array Face := #[]
   let mut n := 0
   for l in Check.parMap readLine (text.splitOn "\n") do
     n := n + 1
     match l with
-    | .ok (.vertex p) => vertices := vertices.push p
+    | .ok (.vertex x y z) => coords := pushVertex coords x y z; nv := nv + 1
     | .ok (.face i j k) =>
-      let nv := vertices.size
       faces := faces.push ⟨faceIndex nv i, faceIndex nv j, faceIndex nv k⟩
     | .ok .other => pure ()
     | .error e => throw s!"line {n}: {e}"
-  return { vertices := vertices.toList, faces := faces.toList }
+  return ⟨coords, faces.toList⟩
 
 end MeshCheck.Parse

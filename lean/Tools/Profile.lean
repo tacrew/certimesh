@@ -27,8 +27,8 @@ def kb (key : String) : IO Nat := do
   let hwm ← kb "VmHWM:"
   IO.println s!"{name}: {t1 - t0} ms ({n}), peak +{(hwm - before) / 1024} MB, resident {before / 1024} MB"
 
-def load (path : String) : IO Mesh := do
-  let r : Except String Mesh ←
+def load (path : String) : IO CMesh := do
+  let r : Except String CMesh ←
     if path.endsWith ".stl" then pure (parseStl (← IO.FS.readBinFile path))
     else if path.endsWith ".ply" then pure (parsePly (← IO.FS.readBinFile path))
     else pure (parseObj (← IO.FS.readFile path))
@@ -93,16 +93,27 @@ def main (args : List String) : IO Unit := do
   if args.contains "--words" then return ← wordsOnly args[0]!
   let base ← kb "VmRSS:"
   let t0 ← IO.monoMsNow
-  let m ← load args[0]!
+  let c ← load args[0]!
+  IO.println s!"parse: {(← IO.monoMsNow) - t0} ms, {c.n} vertices, {c.faces.length} faces, mesh {((← kb "VmRSS:") - base) / 1024} MB"
+  -- the program's own path, on the compact mesh
+  if args.drop 1 == ["ccheck"] then
+    return ← stage "ccheck" (fun _ => c.check) fun r => r.selfIntersections.length
+  if args.drop 1 == ["cscale"] then
+    return ← stage "cscale" (fun _ => c.intScale) fun q => q.num.natAbs.log2
+  if args.drop 1 == ["cscaled"] then
+    return ← stage "cscaled" (fun _ => c.scaled 1) fun m => m.vertices.length
+  if args.drop 1 == ["csi"] then
+    return ← stage "csi" (fun _ => selfIntersectionsOf (c.scaled c.intScale)) List.length
+  -- the stages below run on the points made all at once
+  let m := c.toMesh
   let n := m.vertices.length
-  IO.println s!"parse: {(← IO.monoMsNow) - t0} ms, {n} vertices, {m.faces.length} faces, mesh {((← kb "VmRSS:") - base) / 1024} MB"
   let s := scaleMesh (intScale m) m
   if args.contains "--pairs" then return ← pairStats s 100000
   for st in args.drop 1 do
     match st with
     | "checks12" => stage st (fun _ => let vs := m.vertices.toArray
         (facesWhere m fun f => !allInRange n f) ++
-        (facesWhere m fun f => indexValid n f && degenerate vs f)) List.length
+        (facesWhere m fun f => indexValid n f && degenerate (vertexAt vs) f)) List.length
     | "und" => stage st (fun _ => undirected n m) fun x => x.1.length + x.2.length
     | "dir" => stage st (fun _ => directed n m) List.length
     | "scale" => stage st (fun _ => scaleMesh (intScale m) m) (fun m => m.vertices.length)
@@ -131,6 +142,6 @@ def main (args : List String) : IO Unit := do
           (fun g₂ => g.k < g₂.k && intersects g g₂)).length) 0) id
     | "si" => stage st (fun _ => selfIntersections m) List.length
     | "pinched" => stage st (fun _ => pinched n m) List.length
-    | "vol" => stage st (fun _ => volumeSign m) Int.natAbs
+    | "vol" => stage st (fun _ => volumeSign (vertexAt m.vertices.toArray) m.faces) Int.natAbs
     | "check" => stage st (fun _ => check m) (fun r => r.selfIntersections.length)
     | _ => IO.println s!"unknown stage {st}"

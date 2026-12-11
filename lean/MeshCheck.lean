@@ -14,3 +14,4 @@ import MeshCheck.Spec.Tet
 import MeshCheck.Check.Tet
 import MeshCheck.Proofs.Tet
 import MeshCheck.Proofs.Runs
+import MeshCheck.Proofs.Compact

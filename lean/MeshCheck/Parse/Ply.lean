@@ -1,6 +1,7 @@
 module
 
 public import MeshCheck.Spec.Mesh
+public import MeshCheck.Check.Compact
 public import MeshCheck.Parse.Binary64
 public import MeshCheck.Parse.Words
 
@@ -256,14 +257,14 @@ def PlyReader.skip (r : PlyReader) (t : PlyType) : Option PlyReader :=
     | (none, _) => none
   else if r.pos + t.size ≤ r.bytes.size then some { r with pos := r.pos + t.size } else none
 
-def parsePly (b : ByteArray) : Except String Mesh := do
+def parsePly (b : ByteArray) : Except String Check.CMesh := do
   let (lines, start) ← plyHeaderLines b
   let (format, elems) ← parsePlyHeader lines
   unless elems.any (·.name == "vertex") do throw "PLY: no vertex element"
   -- the header is text (each line was checked), so the data is text exactly when the whole is
   if format == .ascii && !b.validateUTF8 then throw "PLY: the data is not text"
   let mut r : PlyReader := ⟨b, format, start, ⟨b, start, 1⟩⟩
-  let mut vertices : Array Point := #[]
+  let mut coords : ByteArray := .empty
   let mut faces : Array Face := #[]
   let mut seenVertex := false
   let mut seenFace := false
@@ -304,7 +305,7 @@ def parsePly (b : ByteArray) : Except String Mesh := do
               let some r' := r.skip i | throw eod
               r := r'
       if reading && e.name == "vertex" then
-        vertices := vertices.push ⟨xyz[0]!, xyz[1]!, xyz[2]!⟩
+        coords := pushVertex coords (toBinary64 xyz[0]!) (toBinary64 xyz[1]!) (toBinary64 xyz[2]!)
       if reading && e.name == "face" then
         if corners.size != 3 then
           throw (at_ (s!"{corners.size} vertices" ++
@@ -315,6 +316,6 @@ def parsePly (b : ByteArray) : Except String Mesh := do
     if r.words.next.1.isSome then throw "PLY: data after the last element"
   else if r.pos < b.size then
     throw s!"PLY: {b.size - r.pos} bytes after the last element"
-  return ⟨vertices.toList, faces.toList⟩
+  return ⟨coords, faces.toList⟩
 
 end MeshCheck.Parse

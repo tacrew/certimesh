@@ -60,8 +60,9 @@ def vertexAt (vs : Array Point) : ℕ → Option Point
   | 0 => none
   | i + 1 => vs[i]?
 
-def degenerate (vs : Array Point) (f : Face) : Bool :=
-  match vertexAt vs f.a, vertexAt vs f.b, vertexAt vs f.c with
+/-- The face's corners are collinear; `get i` is vertex number `i`. -/
+def degenerate (get : ℕ → Option Point) (f : Face) : Bool :=
+  match get f.a, get f.b, get f.c with
   | some p, some q, some r => cross (q.sub p) (r.sub p) == Point.zero
   | _, _, _ => false
 

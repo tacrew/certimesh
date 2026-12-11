@@ -56,7 +56,7 @@ theorem indexValid_iff (f : Face) : indexValid m.vertices.length f = true ↔ m.
 theorem vertexAt_toArray (i : ℕ) : vertexAt m.vertices.toArray i = m.vertex i := by
   cases i <;> simp [vertexAt, Mesh.vertex]
 
-theorem degenerate_iff (f : Face) : degenerate m.vertices.toArray f = true ↔ m.Degenerate f := by
+theorem degenerate_iff (f : Face) : degenerate (vertexAt m.vertices.toArray) f = true ↔ m.Degenerate f := by
   simp only [degenerate, vertexAt_toArray, Mesh.Degenerate]
   rcases m.vertex f.a with _ | p <;> rcases m.vertex f.b with _ | q <;>
     rcases m.vertex f.c with _ | r <;> simp

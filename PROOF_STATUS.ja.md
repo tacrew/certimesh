@@ -18,6 +18,11 @@ theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔
 切られなければ `check` の報告そのもの（`checkCapped_complete`）。`n ≥ 1` なら判定は `check` と同じ
 （`checkCapped_ok`）。
 
+プログラムはメッシュを `CMesh`（`Check/Compact.lean`）として持つ。各座標はその double のビット列で
+1 頂点 24 バイト、点は検査が読むところでだけ作る。プログラムの報告は `check c.toMesh` そのもので
+（`Proofs/Compact.lean` の `CMesh.check_eq`、`CMesh.checkCapped_eq`）、`c.toMesh` はビット列が表す
+メッシュ。したがって `CMesh.check_correct : c.check.Correct c.toMesh`。
+
 `Report.Correct`（`lean/MeshCheck/Spec/Report.lean`）は次をすべて含む。
 
 | 項目 | 判定の同値（健全性＋完全性） | 違反箇所の一覧が仕様の集合と完全に一致（重複なし） |

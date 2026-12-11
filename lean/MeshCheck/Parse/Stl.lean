@@ -1,6 +1,7 @@
 module
 
 public import MeshCheck.Spec.Mesh
+public import MeshCheck.Check.Compact
 public import MeshCheck.Parse.Binary64
 public import MeshCheck.Parse.Words
 public import Std.Data.HashMap
@@ -32,24 +33,29 @@ local notation "ℕ" => Nat
 local notation "ℤ" => Int
 local notation "ℚ" => Rat
 
-instance : Hashable ℚ where
-  hash q := mixHash (hash q.num) (hash q.den)
-
-instance : Hashable Point where
-  hash p := mixHash (hash p.x) (mixHash (hash p.y) (hash p.z))
+/-- A position as the bit patterns of its coordinates (equal exactly when the positions are:
+`toBinary64` gives each value one pattern). -/
+structure Key where
+  x : UInt64
+  y : UInt64
+  z : UInt64
+  deriving BEq, Hashable
 
 /-- Corners welded by exact position. -/
 structure Welder where
-  index : Std.HashMap Point ℕ := {}
-  vertices : Array Point := #[]
+  index : Std.HashMap Key ℕ := {}
+  coords : ByteArray := .empty
+  count : ℕ := 0
   faces : Array Face := #[]
 
 def Welder.vertex (w : Welder) (p : Point) : Welder × ℕ :=
-  match w.index[p]? with
+  let k : Key := ⟨toBinary64 p.x, toBinary64 p.y, toBinary64 p.z⟩
+  match w.index[k]? with
   | some i => (w, i)
   | none =>
-    let i := w.vertices.size + 1
-    ({ w with index := w.index.insert p i, vertices := w.vertices.push p }, i)
+    let i := w.count + 1
+    ({ w with index := w.index.insert k i, coords := pushVertex w.coords k.x k.y k.z, count := i },
+      i)
 
 def Welder.facet (w : Welder) (p q r : Point) : Welder :=
   let (w, a) := w.vertex p
@@ -57,7 +63,7 @@ def Welder.facet (w : Welder) (p q r : Point) : Welder :=
   let (w, c) := w.vertex r
   { w with faces := w.faces.push ⟨a, b, c⟩ }
 
-def Welder.mesh (w : Welder) : Mesh := ⟨w.vertices.toList, w.faces.toList⟩
+def Welder.mesh (w : Welder) : Check.CMesh := ⟨w.coords, w.faces.toList⟩
 
 /-- The exact value of a little-endian float32, or an error if it is infinite or NaN. -/
 def float32 (b : ByteArray) (o : ℕ) : Option ℚ :=
@@ -75,7 +81,7 @@ def u32 (b : ByteArray) (o : ℕ) : ℕ :=
 
 def isBinaryStl (b : ByteArray) : Bool := b.size ≥ 84 && 84 + 50 * u32 b 80 == b.size
 
-def parseBinaryStl (b : ByteArray) : Except String Mesh := do
+def parseBinaryStl (b : ByteArray) : Except String Check.CMesh := do
   let mut w : Welder := {}
   for k in [0:u32 b 80] do
     let o := 84 + 50 * k
@@ -110,7 +116,7 @@ def skipName (i : ℕ) (stop : String) : StlM ℕ := do
   while (← word j).any (·.2 == n) && (← kw j) != stop && (← kw j) != "endsolid" do j := j + 1
   return j
 
-def asciiStl : StlM Mesh := do
+def asciiStl : StlM Check.CMesh := do
   let mut w : Welder := {}
   let mut i := 0
   while (← word i).isSome do
@@ -153,7 +159,7 @@ def asciiStl : StlM Mesh := do
   return w.mesh
 
 /-- Parse an STL file from its bytes. -/
-def parseStl (b : ByteArray) : Except String Mesh :=
+def parseStl (b : ByteArray) : Except String Check.CMesh :=
   if isBinaryStl b then parseBinaryStl b
   else if !b.validateUTF8 then .error "not an STL file (neither binary nor ASCII)"
   else

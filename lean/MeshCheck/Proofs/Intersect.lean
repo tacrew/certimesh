@@ -368,8 +368,8 @@ theorem mem_goodFaces (m : Mesh) {g : GoodFace} : g ∈ goodFaces m ↔
   · rintro ⟨k, f, p, q, r, rfl, hf, ⟨hv, hd⟩, hp, hq, hr⟩
     refine ⟨(f, k), (mem_numbered m).mpr hf, ?_⟩
     have h1 : indexValid m.vertices.length f = true := (indexValid_iff m f).mpr hv
-    have h2 : degenerate m.vertices.toArray f = false := by
-      cases h : degenerate m.vertices.toArray f
+    have h2 : degenerate (vertexAt m.vertices.toArray) f = false := by
+      cases h : degenerate (vertexAt m.vertices.toArray) f
       · rfl
       · exact absurd ((degenerate_iff m f).mp h) hd
     have hp₀ : vertexAt m.vertices.toArray f.a = some p := by rw [vertexAt_toArray]; exact hp
