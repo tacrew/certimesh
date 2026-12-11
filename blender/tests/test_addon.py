@@ -1,8 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Run inside Blender with the extension installed and enabled (scripts/build_blender.sh --test)."""
 import bmesh
 import bpy
 
-from bl_ext.user_default.meshcheck import check_object
+from bl_ext.user_default.certimesh import check_object
 
 
 def fresh(name, build):
@@ -39,10 +40,10 @@ def holed(bm):
     bm.faces.ensure_lookup_table()
     bmesh.ops.delete(bm, geom=[bm.faces[0]], context="FACES_ONLY")
 o = fresh("holed", holed)
-assert bpy.ops.mesh.meshcheck_check() == {"FINISHED"}
+assert bpy.ops.mesh.certimesh_check() == {"FINISHED"}
 r = check_object(o)
 assert not r["ok"] and counts(r) == {"boundary": 4}, counts(r)
-assert bpy.ops.mesh.meshcheck_select(kind="boundary") == {"FINISHED"}
+assert bpy.ops.mesh.certimesh_select(kind="boundary") == {"FINISHED"}
 assert o.mode == "EDIT"
 bpy.ops.object.mode_set(mode="OBJECT")
 assert sum(e.select for e in o.data.edges) == 4
@@ -113,9 +114,9 @@ assert r["ok"] and counts(r) == {"isolated": 1}
 
 # the proved checker (Lean) is bundled, ran on every object, and agrees with the fast one
 import sys
-import bl_ext.user_default.meshcheck as mcb
-assert "meshcheck_blender" not in sys.modules  # no names outside the extension's own
-assert mcb.checkers.lean_path() is not None
+import bl_ext.user_default.certimesh as cmb
+assert "certimesh_blender" not in sys.modules  # no names outside the extension's own
+assert cmb.checkers.lean_path() is not None
 for x in bpy.context.scene.objects:
     if x.type == "MESH":
         for mods in (False, True):
@@ -128,22 +129,22 @@ assert check_object(bpy.data.objects["holed"], verify=False)["proved"] is None
 o = bpy.data.objects["holed"]
 o.location = (10.0, 0.0, 0.0)
 bpy.context.view_layer.update()
-text = mcb.feedback(o)
+text = cmb.feedback(o)
 print(text)
 assert text.startswith('Object "holed" (world coordinates): NG') and "hole or open border" in text, text
 assert "around (9.0, 0.0, 0.0)" in text and "volume undefined" in text and "[Blender vertices 0, 1, 2, 3]" in text, text
 assert text.split("\n")[1] == "  verified by the proved checker (Lean); the fast checker agrees", text
-assert "fast checker only" in mcb.feedback(o, verify=False)
+assert "fast checker only" in cmb.feedback(o, verify=False)
 o = bpy.data.objects["inside_out"]
-assert "inside out" in mcb.feedback(o)
+assert "inside out" in cmb.feedback(o)
 o.scale = (-1.0, 1.0, 1.0)
 bpy.context.view_layer.update()
-assert "negative scale" in mcb.feedback(o)
+assert "negative scale" in cmb.feedback(o)
 o = bpy.data.objects["plane"]          # has a Solidify modifier: checked as exported
-text = mcb.feedback(o)
+text = cmb.feedback(o)
 assert text.startswith('Object "plane" (modifiers applied, world coordinates): OK'), text
-assert "NG" in mcb.feedback(o, use_modifiers=False).split("\n")[0]
-everything = mcb.feedback_all()
+assert "NG" in cmb.feedback(o, use_modifiers=False).split("\n")[0]
+everything = cmb.feedback_all()
 assert everything.count("Object ") == sum(1 for x in bpy.context.scene.objects if x.type == "MESH"), everything
 
 assert "Between objects (world coordinates): " in everything, everything
@@ -164,20 +165,20 @@ F.location, F.scale = (40.0, 0.0, 0.0), (0.5, 0.5, 0.5)    # inside G, surfaces 
 H = fresh("H", cube)
 H.location = (42.0, 0.0, 0.0)                              # inside G, touching its wall
 bpy.context.view_layer.update()
-r = mcb.between_objects([A, B, C, D, E, G, F, H])
+r = cmb.between_objects([A, B, C, D, E, G, F, H])
 assert set(r["pairs"]) == {(0, 1), (2, 3), (5, 7)} and r["proved"]["agrees"], r["pairs"].keys()
 assert all(t < 12 and u < 12 for tu in r["pairs"].values() for t, u in tu)
 assert r["relation"] == {(0, 1): "cross", (2, 3): "touch", (5, 6): "inside", (5, 7): "inside"}, \
     r["relation"]
 assert r["outer"] == {(5, 6): 5, (5, 7): 5}, r["outer"]
-text = mcb.feedback_all([G, F, H])
+text = cmb.feedback_all([G, F, H])
 assert "2 pairs of objects: 2 one inside the other" in text, text
 assert '- "F" is inside "G": surfaces do not meet, around (40.0, 0.0, 0.0)' in text, text
 assert '- "H" is inside "G": ' in text and "triangle pairs" in text.split('"H" is inside')[1], text
 for x in (G, F, H):
     bpy.data.objects.remove(x)
 assert abs(r["around"][(2, 3)][0] - 21.0) < 1e-9, r["around"]
-text = mcb.feedback_all([A, B, C, D, E])
+text = cmb.feedback_all([A, B, C, D, E])
 print(text.split("Between")[1])
 assert ("Between objects (world coordinates): 2 pairs of objects: 1 overlap (their surfaces "
         "cross), 1 only touch") in text, text
@@ -185,8 +186,8 @@ assert '- "A" and "B" overlap (surfaces cross): ' in text, text
 assert '- "C" and "D" touch (surfaces meet without crossing): ' in text and "around (21.0, " in text, text
 assert "which surfaces meet: verified by the proved checker (Lean)" in text.split("Between")[1]
 assert 'of "C"; polygons' in text and "[Blender polygons" in text, text
-assert "no two of the 2 objects touch, overlap or nest" in mcb.feedback_all([D, E])
-assert "fast checker only" in mcb.feedback_all([D, E], verify=False).split("Between")[1]
+assert "no two of the 2 objects touch, overlap or nest" in cmb.feedback_all([D, E])
+assert "fast checker only" in cmb.feedback_all([D, E], verify=False).split("Between")[1]
 for x in (A, B, C, D, E):
     bpy.data.objects.remove(x)
 
@@ -194,13 +195,13 @@ for x in (A, B, C, D, E):
 import contextlib, io
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf):
-    assert bpy.ops.mesh.meshcheck_feedback(all=True) == {"FINISHED"}
+    assert bpy.ops.mesh.certimesh_feedback(all=True) == {"FINISHED"}
 # (in background mode the operator's report line follows on stdout)
 assert buf.getvalue().startswith(everything + "\n"), buf.getvalue()
 
 # the panel draws (with a stand-in layout: background mode has no UI); icons must exist
 import types
-from bl_ext.user_default.meshcheck import MESHCHECK_PT_panel
+from bl_ext.user_default.certimesh import CERTIMESH_PT_panel
 
 icons = set(bpy.types.UILayout.bl_rna.functions["label"].parameters["icon"].enum_items.keys())
 used = []
@@ -215,31 +216,31 @@ class Layout:
 
 o = bpy.data.objects["overlap"]
 bpy.context.view_layer.objects.active = o
-bpy.ops.mesh.meshcheck_check()
-MESHCHECK_PT_panel.draw(types.SimpleNamespace(layout=Layout()), bpy.context)
+bpy.ops.mesh.certimesh_check()
+CERTIMESH_PT_panel.draw(types.SimpleNamespace(layout=Layout()), bpy.context)
 assert used and set(used) <= icons, set(used) - icons
 assert "ZOOM_SELECTED" in used  # the list of problems, each with a button that shows it
 
 # show one problem: its elements selected
-r = mcb._results["overlap"]
+r = cmb._results["overlap"]
 p = r["summary"]["problems"][0]
-assert mcb.locate.problem_elements(r, p)[0] == "FACE" and mcb.locate.problem_label(p)
-assert bpy.ops.mesh.meshcheck_show(index=0) == {"FINISHED"} and o.mode == "EDIT"
+assert cmb.locate.problem_elements(r, p)[0] == "FACE" and cmb.locate.problem_label(p)
+assert bpy.ops.mesh.certimesh_show(index=0) == {"FINISHED"} and o.mode == "EDIT"
 bpy.ops.object.mode_set(mode="OBJECT")
-assert sorted(f.index for f in o.data.polygons if f.select) == mcb.locate.problem_elements(r, p)[1]
+assert sorted(f.index for f in o.data.polygons if f.select) == cmb.locate.problem_elements(r, p)[1]
 o = bpy.data.objects["holed"]
 bpy.context.view_layer.objects.active = o
-bpy.ops.mesh.meshcheck_check()
-assert bpy.ops.mesh.meshcheck_show(index=0) == {"FINISHED"}
+bpy.ops.mesh.certimesh_check()
+assert bpy.ops.mesh.certimesh_show(index=0) == {"FINISHED"}
 bpy.ops.object.mode_set(mode="OBJECT")
 assert sorted(v.index for v in o.data.vertices if v.select) == [0, 1, 2, 3]
-assert bpy.ops.mesh.meshcheck_show(index=5) == {"CANCELLED"}
+assert bpy.ops.mesh.certimesh_show(index=5) == {"CANCELLED"}
 # the 3D views turn to the problem (background mode has no screen: a stand-in one)
 rv3d = types.SimpleNamespace(view_location=None, view_distance=None)
 area = types.SimpleNamespace(type="VIEW_3D", spaces=types.SimpleNamespace(
     active=types.SimpleNamespace(region_3d=rv3d)), tag_redraw=lambda: None)
-mcb.locate.show_problem(types.SimpleNamespace(screen=types.SimpleNamespace(areas=[area])), o,
-                      mcb._results["holed"], 0)
+cmb.locate.show_problem(types.SimpleNamespace(screen=types.SimpleNamespace(areas=[area])), o,
+                      cmb._results["holed"], 0)
 bpy.ops.object.mode_set(mode="OBJECT")
 assert rv3d.view_location == [9.0, 0.0, 0.0] and rv3d.view_distance == 5.0, vars(rv3d)
 
@@ -247,14 +248,14 @@ assert rv3d.view_location == [9.0, 0.0, 0.0] and rv3d.view_distance == 5.0, vars
 def two_cubes(bm):
     cube(bm)
     cube(bm, offset=(1, 0.5, 0.25))
-cap = mcb.checkers.MAX_PAIRS
-mcb.checkers.MAX_PAIRS = 2
+cap = cmb.checkers.MAX_PAIRS
+cmb.checkers.MAX_PAIRS = 2
 try:
     r = check_object(fresh("capped", two_cubes))
 finally:
-    mcb.checkers.MAX_PAIRS = cap
+    cmb.checkers.MAX_PAIRS = cap
 si = r["checks"]["self_intersection"]
-assert len(si["pairs"]) == 2 and si["truncated"] and not mcb.checkers.ok(r), si
+assert len(si["pairs"]) == 2 and si["truncated"] and not cmb.checkers.ok(r), si
 assert r["proved"] is None or r["proved"]["agrees"], r["proved"]
 assert any(w["kind"] == "pairs_truncated" for w in r["summary"]["warnings"]), r["summary"]["warnings"]
 
@@ -263,15 +264,15 @@ o = fresh("later", lambda bm: cube(bm))
 r = check_object(o, verify="later")
 run = r["proved_run"]
 assert r["proved"] is None and r["proved_note"] == "running" and run is not None, r["proved_note"]
-mcb._results[o.name] = r
+cmb._results[o.name] = r
 # while it runs the panel says so, with a stop button
 bpy.context.view_layer.objects.active = o
 used.clear()
-MESHCHECK_PT_panel.draw(types.SimpleNamespace(layout=Layout()), bpy.context)
+CERTIMESH_PT_panel.draw(types.SimpleNamespace(layout=Layout()), bpy.context)
 assert "TIME" in used and set(used) <= icons, used
 import time as _t
 deadline = _t.monotonic() + 60
-while mcb._poll_proved() is not None:
+while cmb._poll_proved() is not None:
     assert _t.monotonic() < deadline, "the proved checker did not finish"
     _t.sleep(0.05)
 assert "proved_run" not in r and r["proved"] == {"ok": True, "agrees": True}, r["proved"]
@@ -279,21 +280,21 @@ assert "proved_run" not in r and r["proved"] == {"ok": True, "agrees": True}, r[
 assert run.poll()["ok"] is True
 # stopping a run: the fast checker's result stays, marked as such
 r = check_object(o, verify="later")
-mcb._results[o.name] = r
-mcb._stop_proving(o.name)
+cmb._results[o.name] = r
+cmb._stop_proving(o.name)
 assert "proved_run" not in r and r["proved"] is None and r["proved_note"] == "stopped"
-assert mcb._poll_proved() is None
-mcb._results.clear()
+assert cmb._poll_proved() is None
+cmb._results.clear()
 
 # out of time: the proved checker is stopped and the fast checker's verdict stands, said so
-limit = mcb.checkers.PROVED_TIME_LIMIT
-mcb.checkers.PROVED_TIME_LIMIT = 1e-6
+limit = cmb.checkers.PROVED_TIME_LIMIT
+cmb.checkers.PROVED_TIME_LIMIT = 1e-6
 try:
     r = check_object(fresh("late", cube))
 finally:
-    mcb.checkers.PROVED_TIME_LIMIT = limit
-if mcb.checkers.lean_path() is not None:
+    cmb.checkers.PROVED_TIME_LIMIT = limit
+if cmb.checkers.lean_path() is not None:
     assert r["proved"] is None and "did not finish within" in r["proved_note"], r["proved_note"]
-    assert "did not finish" in mcb.checkers.proved_line(r) and mcb.checkers.ok(r)
+    assert "did not finish" in cmb.checkers.proved_line(r) and cmb.checkers.ok(r)
 
 print("blender add-on tests ok")

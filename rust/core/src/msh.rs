@@ -1,4 +1,5 @@
-//! Gmsh MSH (ASCII 2.x / 4.1), read exactly as `lean/MeshCheck/Parse/Msh.lean` reads it.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Gmsh MSH (ASCII 2.x / 4.1), read exactly as `lean/Certimesh/Parse/Msh.lean` reads it.
 
 use crate::parse::parse_double;
 use std::collections::HashMap;

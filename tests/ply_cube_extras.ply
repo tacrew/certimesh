@@ -1,6 +1,6 @@
 ply
 format ascii 1.0
-comment meshcheck test
+comment certimesh test
 element vertex 8
 property double x
 property double y

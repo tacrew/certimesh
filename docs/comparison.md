@@ -10,7 +10,7 @@ To reproduce:
 ```
 python3 -m venv .venv && .venv/bin/pip install numpy
 .venv/bin/python scripts/naive_check.py tests/<name>.obj [--eps 1e-12]
-lean/.lake/build/bin/meshcheck tests/<name>.obj
+lean/.lake/build/bin/certimesh tests/<name>.obj
 ```
 
 ## Results

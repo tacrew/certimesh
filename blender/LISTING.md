@@ -1,9 +1,9 @@
 <!-- The description for the extensions.blender.org listing (paste it there when publishing).
-     The tagline is in blender_manifest.toml. -->
+     The tagline is in blender_manifest.toml; the screenshots are in blender/screenshots/. -->
 
 Is this mesh closed, consistently oriented, free of self-intersections and facing outward?
-**Mesh Check (exact)** answers with exact arithmetic, and its verdict comes from a checker
-whose results are **proved correct** in the Lean 4 proof assistant.
+**Certimesh** answers with exact arithmetic, and its verdict comes from a checker whose
+results are **proved correct** in the Lean 4 proof assistant.
 
 ### What it checks
 
@@ -22,7 +22,7 @@ modifiers applied, i.e. as it will be exported.
 
 ### How to use it
 
-3D View › Sidebar (N) › **Mesh Check** › *Check Mesh* (also in the Object menu).
+3D View › Sidebar (N) › **Certimesh** › *Check Mesh* (also in the Object menu).
 
 - The count for each check, with a button that selects the faces, edges or vertices at fault
   (in Edit Mode).
@@ -46,7 +46,7 @@ An assistant driving Blender through Python (for example over an MCP server) can
 work after every change:
 
 ```python
-bpy.ops.mesh.meshcheck_feedback(all=True)
+bpy.ops.mesh.certimesh_feedback(all=True)
 ```
 
 prints, for every visible mesh object, OK or each problem with its world-space location and
@@ -55,3 +55,4 @@ Blender element indices, then which objects overlap, sit inside one another, or 
 ### Platforms and license
 
 Linux x64 and Windows x64, Blender 4.2 and later. GPL-3.0-or-later.
+Source, the proofs and bug reports: https://github.com/tacrew/certimesh

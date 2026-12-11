@@ -1,12 +1,13 @@
-//! `meshcheck-rs [--json] [--summary] [--max-pairs N] model.obj|.stl|.ply|.msh`.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! `certimesh-rs [--json] [--summary] [--max-pairs N] model.obj|.stl|.ply|.msh`.
 //!
 //! Without `--summary`, the same output and exit codes as the Lean program, byte for byte
 //! (`scripts/difftest.py`). `--summary` (not in the Lean program) groups the report into
 //! problems with places, as the Blender extension's feedback does.
 
-use meshcheck_core::check::EdgeFaces;
-use meshcheck_core::tet::{Key, Names};
-use meshcheck_core::{
+use certimesh_core::check::EdgeFaces;
+use certimesh_core::tet::{Key, Names};
+use certimesh_core::{
     Loaded, Msh, Report, TetReport, check, check_capped, load_file, summarize, summary_text,
     tet_check,
 };
@@ -244,7 +245,7 @@ fn tet_report_text(path: &str, msh: &Msh, nm: &Names, r: &TetReport) -> String {
 fn main() -> ExitCode {
     let usage = || {
         eprintln!(
-            "usage: meshcheck-rs [--json] [--summary] [--max-pairs N] model.obj|model.stl|model.ply|model.msh"
+            "usage: certimesh-rs [--json] [--summary] [--max-pairs N] model.obj|model.stl|model.ply|model.msh"
         );
         ExitCode::from(2)
     };

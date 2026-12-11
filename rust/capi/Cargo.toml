@@ -1,15 +1,16 @@
 [package]
-name = "meshcheck-capi"
+name = "certimesh-capi"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
 
 [lib]
-name = "meshcheck"
+name = "certimesh"
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
-meshcheck-core = { path = "../core" }
+certimesh-core = { path = "../core" }
 serde_json = "1"

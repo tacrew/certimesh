@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Metamorphic tests: change a mesh in ways whose effect on the result is known, and check that
 both checkers (Lean and Rust) answer accordingly.
 

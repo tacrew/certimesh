@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The tetrahedral-mesh checks T1–T5, with the same results and order as `tetCheck` in
-//! `lean/MeshCheck/Check/Tet.lean`.
+//! `lean/Certimesh/Check/Tet.lean`.
 
 use crate::check::{EdgeFaces, Report, check};
 use crate::exact::orient3d;
@@ -174,7 +175,7 @@ impl Names<'_> {
 }
 
 impl TetReport {
-    /// The same JSON as `meshcheck --json model.msh` (Lean).
+    /// The same JSON as `certimesh --json model.msh` (Lean).
     pub fn to_json(&self, file: &str, nm: &Names) -> Value {
         let s = &self.surface;
         let tets = |l: &[usize]| -> Value { l.iter().map(|&k| nm.tet(k)).collect() };

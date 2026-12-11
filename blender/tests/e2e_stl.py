@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """End to end: the extension's verdicts against the bundled Lean program reading what Blender's
 own STL exporter writes for the same objects.
 
@@ -27,15 +28,15 @@ import time
 import bpy
 import numpy as np
 
-mcb = __import__("bl_ext.user_default.meshcheck", fromlist=["checkers", "mesh"])
+cmb = __import__("bl_ext.user_default.certimesh", fromlist=["checkers", "mesh"])
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 N = int(args[0]) if args else 200
 SEED = int(args[1]) if len(args) > 1 else 1
 DUMP = int(args[2]) if len(args) > 2 else None  # write this case's mesh as OBJ and stop
 r = random.Random(SEED)
-LEAN = mcb.checkers.lean_path()
-TMP = tempfile.mkdtemp(prefix="meshcheck-e2e-")
+LEAN = cmb.checkers.lean_path()
+TMP = tempfile.mkdtemp(prefix="certimesh-e2e-")
 
 
 def add_shape():
@@ -173,7 +174,7 @@ def stl_check(o):
                           forward_axis="Y", up_axis="Z")
     try:
         p = subprocess.run([LEAN, "--json", path], capture_output=True, text=True,
-                           timeout=mcb.checkers.PROVED_TIME_LIMIT)
+                           timeout=cmb.checkers.PROVED_TIME_LIMIT)
     except subprocess.TimeoutExpired:
         return None, None
     return p.returncode, (json.loads(p.stdout) if p.returncode in (0, 1) else p.stdout + p.stderr)
@@ -181,8 +182,8 @@ def stl_check(o):
 
 def coincident(o):
     """Whether two distinct used vertices of the evaluated mesh share a position."""
-    with mcb.mesh.evaluated(o, True) as me:
-        co, t, _ = mcb.mesh.read(me)
+    with cmb.mesh.evaluated(o, True) as me:
+        co, t, _ = cmb.mesh.read(me)
     pts = co[np.unique(t)]
     pts = np.where(pts == 0, 0, pts)  # -0 and +0 are one position
     return len(np.unique(pts, axis=0)) < len(pts)
@@ -218,8 +219,8 @@ for case in range(N):
         if case < DUMP:
             continue
         dg = bpy.context.evaluated_depsgraph_get()
-        with mcb.mesh.evaluated(o, True, dg) as me:
-            co, tris, _ = mcb.mesh.read(me)
+        with cmb.mesh.evaluated(o, True, dg) as me:
+            co, tris, _ = cmb.mesh.read(me)
         path = os.path.join(os.getcwd(), f"e2e-{SEED}-{case}.obj")
         with open(path, "w") as f:
             f.write("".join("v %r %r %r\n" % tuple(v) for v in co.tolist()))
@@ -229,7 +230,7 @@ for case in range(N):
     t0 = time.time()
     print("start", desc, flush=True)
     try:
-        res = mcb.check_object(o, use_modifiers=True, verify=True)
+        res = cmb.check_object(o, use_modifiers=True, verify=True)
     except ValueError:
         stats["unreadable"] = stats.get("unreadable", 0) + 1
         continue

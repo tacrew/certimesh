@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Differential test: the Rust checker (rust/, fast) must give exactly the Lean checker's output
 (lean/, proved) on random and borderline OBJ, STL, PLY and MSH files.
 
@@ -270,7 +271,7 @@ def stl(r):
         if r.random() < 0.2: tet[0] = tet[0][::-1]
         tris += tet[: r.choice([4, 4, 3])]
     if r.random() < 0.5:
-        head = r.choice([b"", b"solid x", b"meshcheck", "ソ".encode()]).ljust(80, b" ")[:80]
+        head = r.choice([b"", b"solid x", b"certimesh", "ソ".encode()]).ljust(80, b" ")[:80]
         out = head + struct.pack("<I", len(tris))
         for t in tris:
             out += struct.pack("<3f", 0, 0, 1)

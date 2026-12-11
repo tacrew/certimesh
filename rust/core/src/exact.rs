@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Exact geometric predicates on doubles: a floating-point filter, then big integers.
 
 use num_bigint::{BigInt, Sign};

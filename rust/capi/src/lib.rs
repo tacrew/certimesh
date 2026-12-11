@@ -1,9 +1,10 @@
-//! C ABI over meshcheck-core. See `include/meshcheck.h`.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! C ABI over certimesh-core. See `include/certimesh.h`.
 
-use meshcheck_core::{Mesh, Report, check, parse_obj_bytes, parse_ply, parse_stl, read_file};
+use certimesh_core::{Mesh, Report, check, parse_obj_bytes, parse_ply, parse_stl, read_file};
 use std::ffi::{CStr, CString, c_char, c_int};
 
-pub struct McReport {
+pub struct CertimeshReport {
     report: Option<Report>,
     error: Option<CString>,
     json: CString,
@@ -13,18 +14,18 @@ fn cstring(s: String) -> CString {
     CString::new(s.replace('\0', "\u{fffd}")).unwrap()
 }
 
-fn finish(file: &str, result: Result<Mesh, String>) -> *mut McReport {
+fn finish(file: &str, result: Result<Mesh, String>) -> *mut CertimeshReport {
     let r = match result {
         Ok(m) => {
             let report = check(&m);
             let json = cstring(report.to_json(file).to_string());
-            McReport {
+            CertimeshReport {
                 report: Some(report),
                 error: None,
                 json,
             }
         }
-        Err(e) => McReport {
+        Err(e) => CertimeshReport {
             report: None,
             json: cstring(serde_json::json!({"file": file, "error": e}).to_string()),
             error: Some(cstring(e)),
@@ -40,7 +41,7 @@ fn finish(file: &str, result: Result<Mesh, String>) -> *mut McReport {
 unsafe fn check_file(
     path: *const c_char,
     parse: fn(&[u8]) -> Result<Mesh, String>,
-) -> *mut McReport {
+) -> *mut CertimeshReport {
     if path.is_null() {
         return finish("", Err("null path".into()));
     }
@@ -53,28 +54,28 @@ unsafe fn check_file(
 /// # Safety
 /// `path` must be a NUL-terminated string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_check_obj_file(path: *const c_char) -> *mut McReport {
+pub unsafe extern "C" fn certimesh_check_obj_file(path: *const c_char) -> *mut CertimeshReport {
     unsafe { check_file(path, parse_obj_bytes) }
 }
 
 /// # Safety
 /// `path` must be a NUL-terminated string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_check_stl_file(path: *const c_char) -> *mut McReport {
+pub unsafe extern "C" fn certimesh_check_stl_file(path: *const c_char) -> *mut CertimeshReport {
     unsafe { check_file(path, parse_stl) }
 }
 
 /// # Safety
 /// `path` must be a NUL-terminated string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_check_ply_file(path: *const c_char) -> *mut McReport {
+pub unsafe extern "C" fn certimesh_check_ply_file(path: *const c_char) -> *mut CertimeshReport {
     unsafe { check_file(path, parse_ply) }
 }
 
 /// # Safety
 /// `text` must point to `len` readable bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_check_obj_text(text: *const c_char, len: usize) -> *mut McReport {
+pub unsafe extern "C" fn certimesh_check_obj_text(text: *const c_char, len: usize) -> *mut CertimeshReport {
     if text.is_null() && len > 0 {
         return finish("", Err("null text".into()));
     }
@@ -89,13 +90,13 @@ pub unsafe extern "C" fn mc_check_obj_text(text: *const c_char, len: usize) -> *
 /// # Safety
 /// `xyz` must point to `3 * nverts` doubles and `faces` to `3 * nfaces` integers.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_check_mesh(
+pub unsafe extern "C" fn certimesh_check_mesh(
     xyz: *const f64,
     nverts: usize,
     faces: *const u64,
     nfaces: usize,
     index_base: c_int,
-) -> *mut McReport {
+) -> *mut CertimeshReport {
     if (xyz.is_null() && nverts > 0) || (faces.is_null() && nfaces > 0) {
         return finish("", Err("null array".into()));
     }
@@ -118,9 +119,9 @@ pub unsafe extern "C" fn mc_check_mesh(
 }
 
 /// # Safety
-/// `r` must come from an `mc_check_*` function and not be freed.
+/// `r` must come from an `certimesh_check_*` function and not be freed.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_report_ok(r: *const McReport) -> c_int {
+pub unsafe extern "C" fn certimesh_report_ok(r: *const CertimeshReport) -> c_int {
     match unsafe { r.as_ref() }.and_then(|r| r.report.as_ref()) {
         Some(rep) => rep.ok() as c_int,
         None => -1,
@@ -128,9 +129,9 @@ pub unsafe extern "C" fn mc_report_ok(r: *const McReport) -> c_int {
 }
 
 /// # Safety
-/// As `mc_report_ok`.
+/// As `certimesh_report_ok`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_report_check(r: *const McReport, check: c_int) -> c_int {
+pub unsafe extern "C" fn certimesh_report_check(r: *const CertimeshReport, check: c_int) -> c_int {
     let Some(rep) = (unsafe { r.as_ref() }).and_then(|r| r.report.as_ref()) else {
         return -1;
     };
@@ -148,9 +149,9 @@ pub unsafe extern "C" fn mc_report_check(r: *const McReport, check: c_int) -> c_
 }
 
 /// # Safety
-/// As `mc_report_ok`.
+/// As `certimesh_report_ok`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_report_error(r: *const McReport) -> *const c_char {
+pub unsafe extern "C" fn certimesh_report_error(r: *const CertimeshReport) -> *const c_char {
     match unsafe { r.as_ref() }.and_then(|r| r.error.as_ref()) {
         Some(e) => e.as_ptr(),
         None => std::ptr::null(),
@@ -158,9 +159,9 @@ pub unsafe extern "C" fn mc_report_error(r: *const McReport) -> *const c_char {
 }
 
 /// # Safety
-/// As `mc_report_ok`.
+/// As `certimesh_report_ok`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_report_json(r: *const McReport) -> *const c_char {
+pub unsafe extern "C" fn certimesh_report_json(r: *const CertimeshReport) -> *const c_char {
     match unsafe { r.as_ref() } {
         Some(r) => r.json.as_ptr(),
         None => std::ptr::null(),
@@ -168,9 +169,9 @@ pub unsafe extern "C" fn mc_report_json(r: *const McReport) -> *const c_char {
 }
 
 /// # Safety
-/// `r` must come from an `mc_check_*` function; it is invalid afterwards.
+/// `r` must come from an `certimesh_check_*` function; it is invalid afterwards.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_report_free(r: *mut McReport) {
+pub unsafe extern "C" fn certimesh_report_free(r: *mut CertimeshReport) {
     if !r.is_null() {
         drop(unsafe { Box::from_raw(r) });
     }

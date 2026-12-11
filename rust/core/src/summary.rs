@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! A summary of a report for people and language models: the problems grouped the way one
 //! would describe them (a hole, an unwelded seam, flipped faces, two parts that overlap), each
 //! with a location in model coordinates.

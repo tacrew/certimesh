@@ -1,9 +1,10 @@
-import MeshCheck.Check.Check
-import MeshCheck.Parse.Obj
-import MeshCheck.Parse.Stl
-import MeshCheck.Parse.Ply
-import MeshCheck.Parse.Words
-open MeshCheck Spec Check Parse
+-- SPDX-License-Identifier: GPL-3.0-or-later
+import Certimesh.Check.Check
+import Certimesh.Parse.Obj
+import Certimesh.Parse.Stl
+import Certimesh.Parse.Ply
+import Certimesh.Parse.Words
+open Certimesh Spec Check Parse
 
 /-!
 `lake exe profile model.(obj|stl|ply) STAGE…`: time each stage and the memory it takes, one at a

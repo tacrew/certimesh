@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Cross-check `between_objects` against Blender's own (floating-point) geometry: random
 closed primitives placed at random, where touching has probability zero, so
 
@@ -15,11 +16,11 @@ import bpy
 from mathutils import Euler, Vector
 from mathutils.bvhtree import BVHTree
 
-mcb = None
-for name in ("bl_ext.user_default.meshcheck", "meshcheck"):
+cmb = None
+for name in ("bl_ext.user_default.certimesh", "certimesh"):
     try:
-        mcb = __import__(name, fromlist=["between_objects"])
-        if hasattr(mcb, "between_objects"):
+        cmb = __import__(name, fromlist=["between_objects"])
+        if hasattr(cmb, "between_objects"):
             break
     except ImportError:
         pass
@@ -91,7 +92,7 @@ for case in range(N):
             skipped += 1
             continue
         want = "inside" if any(a_in_b) or any(b_in_a) else None
-    got = mcb.between_objects(objs, verify=(case % 10 == 0))
+    got = cmb.between_objects(objs, verify=(case % 10 == 0))
     rel = got["relation"].get((0, 1))
     done += 1
     counts[want] = counts.get(want, 0) + 1

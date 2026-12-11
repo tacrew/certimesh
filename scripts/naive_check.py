@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """A naive floating-point mesh checker (NumPy), for comparison with the exact Lean checker.
 
 Degenerate = the double-precision cross product is exactly 0 (default), or its length is

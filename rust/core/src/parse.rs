@@ -1,4 +1,5 @@
-//! The OBJ subset, read exactly as `lean/MeshCheck/Parse/Obj.lean` reads it.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The OBJ subset, read exactly as `lean/Certimesh/Parse/Obj.lean` reads it.
 
 /// A vertex number as read from a file (1-based), before it goes into a face. Numbers too large
 /// for `u128` are kept as their digits (no leading zeros), so that equality is still exact.

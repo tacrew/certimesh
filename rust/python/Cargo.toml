@@ -1,16 +1,17 @@
 [package]
-name = "meshcheck-python"
+name = "certimesh-python"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
 
 [lib]
-name = "meshcheck_py"
+name = "certimesh_py"
 crate-type = ["cdylib"]
 
 [dependencies]
-meshcheck-core = { path = "../core" }
+certimesh-core = { path = "../core" }
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py311", "generate-import-lib"] }
 serde_json = "1"

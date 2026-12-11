@@ -5,7 +5,7 @@
 Every check is proved, for surface and tetrahedral meshes. No `sorry` is left, and there is no
 `axiom` of our own.
 
-The main theorems (`lean/MeshCheck/Proofs/Main.lean`):
+The main theorems (`lean/Certimesh/Proofs/Main.lean`):
 
 ```lean
 theorem check_correct (m : Mesh) : (check m).Correct m
@@ -24,7 +24,7 @@ reports is `check c.toMesh` (`CMesh.check_eq`, `CMesh.checkCapped_eq`, in
 `Proofs/Compact.lean`), `c.toMesh` being the mesh the bits stand for, so
 `CMesh.check_correct : c.check.Correct c.toMesh`.
 
-`Report.Correct` (`lean/MeshCheck/Spec/Report.lean`) holds all of the following.
+`Report.Correct` (`lean/Certimesh/Spec/Report.lean`) holds all of the following.
 
 | Check | Verdict equivalence (sound and complete) | Violations listed exactly as the spec's set (no repeats) |
 |---|---|---|
@@ -52,7 +52,7 @@ ASCII (`Parse/Msh.lean`, trusted). The Rust version (not proved) agrees in the d
 
 ### The proof files
 
-All under `lean/MeshCheck/`.
+All under `lean/Certimesh/`.
 
 - `Proofs/SpecLemmas.lean`: lemmas about the spec alone. Each verdict ⇔ its set of violations is
   empty. `Watertight`'s "no boundary edges" follows from `EdgeManifold` (`watertight_iff`).
@@ -131,21 +131,21 @@ in the program, the executable went from 94 MB to about 4 MB.
 The proofs guarantee that `check : Mesh → Report` returns what the spec says. Everything below
 lies outside that and is trusted without proof.
 
-### The spec itself (`lean/MeshCheck/Spec/`)
+### The spec itself (`lean/Certimesh/Spec/`)
 
 Whether the definition of a "correct mesh" says what is meant can only be checked by reading it.
 It is kept short: seven files of about 600 lines including tetrahedra (check 6 is about 60 lines
 in `Spec/Intersect.lean`, checks 7 and 8 about 40 lines each in `Spec/Vertex.lean` and
 `Spec/Volume.lean`).
 
-### The OBJ parser (`lean/MeshCheck/Parse/Obj.lean`)
+### The OBJ parser (`lean/Certimesh/Parse/Obj.lean`)
 
 Builds a `Mesh` (vertex coordinates and the faces' vertex numbers) from text. Not proved. Each
 line is read on its own, in parallel (`parMap`); negative face numbers are resolved afterwards,
 in order. How OBJ is read: [checks.md](checks.md#obj). Tests: `tests/obj_syntax.obj` (`v/vt/vn` items,
 negative numbers, comments, ignored lines), `tests/quad.obj`.
 
-### The STL parser (`lean/MeshCheck/Parse/Stl.lean`)
+### The STL parser (`lean/Certimesh/Parse/Stl.lean`)
 
 Builds a `Mesh` from binary or ASCII STL. Not proved. How STL is read: [checks.md](checks.md#stl). It also
 welds corners with exactly equal coordinates into one vertex. Tests: `tests/stl_*.stl` (binary,
@@ -158,10 +158,10 @@ differs between the Lean and Rust versions (the exit code, 2, is the same). The 
 leaves it out.
 
 The ASCII STL and PLY readers take the file's words one at a time from its bytes
-(`lean/MeshCheck/Parse/Words.lean`, trusted like the parsers), never the whole file as
+(`lean/Certimesh/Parse/Words.lean`, trusted like the parsers), never the whole file as
 separate strings.
 
-### The MSH parser (`lean/MeshCheck/Parse/Msh.lean`)
+### The MSH parser (`lean/Certimesh/Parse/Msh.lean`)
 
 Builds a `TetMesh` and the node and element tags from Gmsh MSH (ASCII 2.x / 4.1). Not proved. How
 MSH is read: [checks.md](checks.md#reading-msh). Tests: `tests/tet_*.msh` (versions, binary, unsupported elements,
@@ -169,7 +169,7 @@ repeated tags, unclosed sections), and `tests/gmsh_ball_v41.msh` and `tests/gmsh
 written by Gmsh 4.15. The program's renumbering (node numbers → tags, boundary faces → element
 tag and face number) is not proved either.
 
-### The PLY parser (`lean/MeshCheck/Parse/Ply.lean`)
+### The PLY parser (`lean/Certimesh/Parse/Ply.lean`)
 
 Builds a `Mesh` from ASCII or binary PLY (either byte order). Not proved; what it accepts is in
 the file's header comment. Binary values are decoded exactly from their bits (float32, float64,
@@ -185,7 +185,7 @@ The parsers hand the mesh over as a `CMesh`: each coordinate as the bit pattern 
 pair is trusted like the parsers; `scripts/test_binary64.py` passes every case through both and
 compares the result with Python's `float()`.
 
-### Decimal → double rounding (`lean/MeshCheck/Parse/Binary64.lean`)
+### Decimal → double rounding (`lean/Certimesh/Parse/Binary64.lean`)
 
 Turns a coordinate's text into the exact value (a rational) of the nearest double. Not proved.
 
@@ -198,7 +198,7 @@ Turns a coordinate's text into the exact value (a rational) of the nearest doubl
   ties-to-even boundary), the overflow boundary, subnormals.
 - `-0.0` is taken as 0 (rationals have no signed zero, and no check depends on it).
 
-### The program's output (`lean/MeshCheck/Main.lean`)
+### The program's output (`lean/Certimesh/Main.lean`)
 
 Formats `check`'s result for people and as JSON. The verdict and the lists are `check`'s values
 as they are, but the formatting (e.g. cutting human-readable lists at 20) is not proved. JSON is
@@ -281,7 +281,7 @@ Centres, sizes and volumes are floating-point approximations, for display only; 
 (OK / NG) does not use them. The difference test checks that the summary never fails and that
 its verdict matches the report's.
 
-### The Blender extension's hand-over (`blender/meshcheck/mesh.py`, `checkers.py`)
+### The Blender extension's hand-over (`blender/certimesh/mesh.py`, `checkers.py`)
 
 In Blender the verdict comes from the proved Lean program. What feeds it is not proved: the
 triangulation (Blender's `loop_triangles`), writing the mesh as binary PLY (the doubles' own
@@ -303,7 +303,7 @@ pairs, each of which the Lean program proves separately (a text with a wireframe
 intersecting pairs (`--max-pairs`); the verdict is the same, and the panel's and the summary's
 lists are then the first 100 000 pairs, which the summary says.
 
-### Relations between objects (`blender/meshcheck/between.py`)
+### Relations between objects (`blender/certimesh/between.py`)
 
 Which objects' surfaces meet is checked by the proved check 6, on one mesh holding all the
 objects' triangles. Splitting those pairs into overlap, inside and touch is not proved. Signs

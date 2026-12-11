@@ -1,0 +1,21 @@
+schema_version = "1.0.0"
+
+id = "certimesh"
+version = "1.0.0"
+name = "Certimesh"
+tagline = "Exact, proved checks for holes, flips and self-intersections"
+maintainer = "tacrew"
+website = "https://github.com/tacrew/certimesh"
+type = "add-on"
+tags = ["Mesh", "3D View"]
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+copyright = ["2026 tacrew"]
+
+# Filled in by scripts/build_blender.sh with the wheels it builds.
+wheels = []
+platforms = []
+
+[permissions]
+files = "Writes the mesh to a temporary file for the proved checker"

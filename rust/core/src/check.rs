@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The eight checks and the warnings, with the same results and order as `check` in
-//! `lean/MeshCheck/Check/Checker.lean`.
+//! `lean/Certimesh/Check/Checker.lean`.
 
 use crate::exact::{cross_is_zero, volume_sign};
 use crate::intersect::{Face, self_intersections_upto};
@@ -75,7 +76,7 @@ impl Report {
         self.check5() && self.check6() && self.check7() && self.check8()
     }
 
-    /// The same JSON as `meshcheck --json` (Lean), given the file name.
+    /// The same JSON as `certimesh --json` (Lean), given the file name.
     pub fn to_json(&self, file: &str) -> Value {
         let edges = |l: &[EdgeFaces]| -> Value {
             l.iter()

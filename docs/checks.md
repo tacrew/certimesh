@@ -1,6 +1,6 @@
 # What is checked
 
-The exact meaning of every check, and how files are read. The spec in `lean/MeshCheck/Spec/` is
+The exact meaning of every check, and how files are read. The spec in `lean/Certimesh/Spec/` is
 the authority; this page says the same in words. Paths of the form `tests/…` are test meshes
 that show the case.
 
@@ -132,11 +132,11 @@ read is an input error, exit code 2.
 ASCII and binary (either byte order), with any property types. Binary coordinates are taken
 exactly (float32, float64 or integers); ASCII ones like OBJ's. Other properties and elements
 are skipped. Faces must be triangles. The full list of what is accepted is in the header of
-`lean/MeshCheck/Parse/Ply.lean`.
+`lean/Certimesh/Parse/Ply.lean`.
 
 ## Tetrahedral meshes
 
-The spec is `lean/MeshCheck/Spec/Tet.lean`. A `.msh` file is read as a tetrahedral mesh.
+The spec is `lean/Certimesh/Spec/Tet.lean`. A `.msh` file is read as a tetrahedral mesh.
 
 ### Checks
 

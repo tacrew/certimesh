@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Reading a mesh from a file or from arrays: shared by the command line, the C library and
 //! the Python module, so that they read alike and fail with the same messages.
 

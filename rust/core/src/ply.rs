@@ -1,4 +1,5 @@
-//! PLY (ASCII or binary) → `Mesh`, as `lean/MeshCheck/Parse/Ply.lean` reads it, with the same
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! PLY (ASCII or binary) → `Mesh`, as `lean/Certimesh/Parse/Ply.lean` reads it, with the same
 //! messages. See there for the format accepted.
 
 use crate::parse::{Index, Mesh, parse_double};

@@ -1,4 +1,5 @@
-//! STL (binary or ASCII), read exactly as `lean/MeshCheck/Parse/Stl.lean` reads it.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! STL (binary or ASCII), read exactly as `lean/Certimesh/Parse/Stl.lean` reads it.
 
 use crate::parse::{Index, Mesh, parse_double};
 

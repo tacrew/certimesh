@@ -1,15 +1,16 @@
 [package]
-name = "meshcheck-cli"
+name = "certimesh-cli"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
 
 [[bin]]
-name = "meshcheck-rs"
+name = "certimesh-rs"
 path = "src/main.rs"
 
 [dependencies]
-meshcheck-core = { path = "../core" }
+certimesh-core = { path = "../core" }
 serde_json = "1"

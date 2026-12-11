@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The checkers' JSON with awkward file names: quotes, backslashes, non-ASCII, control
 characters. Both must write valid JSON naming the file exactly, and the same bytes.
 Usage: scripts/test_json_names.py"""

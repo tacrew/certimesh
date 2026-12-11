@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Run the Lean checker (or with --rust the Rust one) on tests/*.obj, *.stl, *.ply and *.msh and
 compare with tests/expected.json.
 Usage: scripts/run_tests.py [--rust] [--large]   (--large also times a 100 000-face torus)"""

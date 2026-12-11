@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Write the test meshes in tests/. Expected results are hand-written in tests/expected.json."""
 from common import num
 import math, os, struct, sys
@@ -62,7 +63,7 @@ def torus(nu, nv, R=3.0, r=1.0):
 def facets(verts, faces):
     return [tuple(verts[i - 1] for i in f) for f in faces]
 
-def stl_binary(name, tris, header=b"meshcheck test", nan=False):
+def stl_binary(name, tris, header=b"certimesh test", nan=False):
     with open(os.path.join(OUT, name + ".stl"), "wb") as f:
         f.write(header.ljust(80, b" ")[:80] + struct.pack("<I", len(tris)))
         for k, t in enumerate(tris):
@@ -121,7 +122,7 @@ def ply(name, verts, faces, fmt="ascii", ct="double", extras=False, eol="\n", fa
     """A PLY file; `verts` 1-based like the OBJ tests, written 0-based."""
     e = {"binary_little_endian": "<", "binary_big_endian": ">"}.get(fmt)
     fs = faces_raw if faces_raw is not None else [[i - 1 for i in f] for f in faces]
-    h = ["ply", f"format {fmt} 1.0", "comment meshcheck test", f"element vertex {len(verts)}"]
+    h = ["ply", f"format {fmt} 1.0", "comment certimesh test", f"element vertex {len(verts)}"]
     h += [f"property {ct} {c}" for c in "xyz"]
     if extras:
         h += ["property float nx", "property uchar red"]

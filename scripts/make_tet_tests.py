@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Write the tetrahedral test meshes tests/*.msh. Expected results are hand-written in
 tests/expected.json. With --gmsh, also mesh a ball and a box with Gmsh (needs the gmsh Python
 package; its output is committed, so the tests do not need Gmsh)."""

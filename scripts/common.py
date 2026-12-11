@@ -1,10 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Paths and small helpers shared by the scripts in this folder."""
 import os
 from fractions import Fraction
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LEAN = os.path.join(ROOT, "lean", ".lake", "build", "bin", "meshcheck")
-RUST = os.path.join(ROOT, "rust", "target", "release", "meshcheck-rs")
+LEAN = os.path.join(ROOT, "lean", ".lake", "build", "bin", "certimesh")
+RUST = os.path.join(ROOT, "rust", "target", "release", "certimesh-rs")
 
 
 def num(x):

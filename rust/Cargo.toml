@@ -8,6 +8,7 @@ edition = "2024"
 publish = false
 license = "GPL-3.0-or-later"
 authors = ["tacrew"]
+repository = "https://github.com/tacrew/certimesh"
 
 [profile.release]
 opt-level = 3

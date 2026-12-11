@@ -1,4 +1,4 @@
-# meshcheck
+# Certimesh
 
 A checker for triangle meshes (OBJ, STL, PLY) whose verdicts are **proved correct in Lean 4**.
 Coordinates are read as IEEE-754 doubles and every computation uses their exact values
@@ -35,7 +35,7 @@ boundary surface passes checks 1–8.
 
 ## What is proved
 
-The spec (`lean/MeshCheck/Spec/`) defines each check as a mathematical property of the mesh,
+The spec (`lean/Certimesh/Spec/`) defines each check as a mathematical property of the mesh,
 and the set of places that break it. The main theorem
 
 ```lean
@@ -66,7 +66,9 @@ checkers:
   proved one on every check and every list, every time. If they ever disagree it says
   so and takes the proved verdict.
 
-In the 3D view's sidebar (N), tab "Mesh Check": the count for each check, a button that selects
+![The Certimesh tab: a Suzanne with a sphere joined in, checked](blender/screenshots/1-panel.png)
+
+In the 3D view's sidebar (N), tab "Certimesh": the count for each check, a button that selects
 the faces, edges or vertices at fault, and a list of the problems (a hole, a pair of
 intersecting parts, …), each with a button that selects it and turns the view to it. The mesh
 is checked as Blender triangulates it, with its exact float32 coordinates; "Apply Modifiers"
@@ -78,7 +80,7 @@ the fast one (about 7 s for 180 000 faces, 12 s for a million). It can be switch
 panel ("Proved Checker"). Scripts and the feedback functions wait for it, up to
 `checkers.PROVED_TIME_LIMIT` seconds.
 
-Build: `scripts/build_blender.sh` writes `blender/dist/meshcheck-<version>-{linux,windows}_x64.zip`
+Build: `scripts/build_blender.sh` writes `blender/dist/certimesh-<version>-{linux,windows}_x64.zip`
 (about 2 MB each; install with Preferences › Extensions › Install from Disk).
 `scripts/build_blender.sh --test` also runs `blender/tests/` in every Blender it finds.
 
@@ -88,8 +90,8 @@ A model that builds meshes through a Blender MCP server (any tool that runs Pyth
 can check its work after every change:
 
 ```python
-bpy.ops.mesh.meshcheck_feedback()            # the active object; prints the report
-bpy.ops.mesh.meshcheck_feedback(all=True)    # every visible mesh object, then which of
+bpy.ops.mesh.certimesh_feedback()            # the active object; prints the report
+bpy.ops.mesh.certimesh_feedback(all=True)    # every visible mesh object, then which of
                                              # them touch, overlap or nest
 ```
 
@@ -115,7 +117,7 @@ the scene is changed. A snippet for the agent's instructions:
 
 ```
 When you build or change meshes in Blender, check them after every change by running
-    bpy.ops.mesh.meshcheck_feedback(all=True)
+    bpy.ops.mesh.certimesh_feedback(all=True)
 in Blender (it prints its report). It checks the objects as exported (modifiers applied),
 with exact arithmetic and a checker whose results are proved correct, and reports each
 problem with its location in world coordinates and the Blender element indices. Treat any
@@ -125,21 +127,21 @@ joined, a bug for objects meant to stay apart.
 ```
 
 The functions behind it (`feedback`, `feedback_all`, `between_objects`, `check_object`) are in
-the extension's module (`bl_ext.blender_org.meshcheck` when installed from extensions.blender.org).
+the extension's module (`bl_ext.blender_org.certimesh` when installed from extensions.blender.org).
 `check_object(obj)` returns the `--json` dict (numbered from 0) with `r["select"]` (the Blender
 elements to select for each check), `r["summary"]` (the summary above as JSON) and
 `r["proved"]` (the proved checker's verdict, `{"ok", "agrees"}`).
-`bpy.ops.mesh.meshcheck_select(kind="self_intersection")` selects the faces at fault. For files,
-`meshcheck-rs --summary model.stl` prints the same summary.
+`bpy.ops.mesh.certimesh_select(kind="self_intersection")` selects the faces at fault. For files,
+`certimesh-rs --summary model.stl` prints the same summary.
 
 ### Command line (proved checker)
 
 ```
-cd lean && lake exe cache get && lake build meshcheck
-.lake/build/bin/meshcheck model.obj           # human-readable
-.lake/build/bin/meshcheck --json model.stl    # JSON
-.lake/build/bin/meshcheck model.msh           # tetrahedra
-.lake/build/bin/meshcheck --max-pairs 100000 model.obj   # list at most 100 000 intersecting pairs
+cd lean && lake exe cache get && lake build certimesh
+.lake/build/bin/certimesh model.obj           # human-readable
+.lake/build/bin/certimesh --json model.stl    # JSON
+.lake/build/bin/certimesh model.msh           # tetrahedra
+.lake/build/bin/certimesh --max-pairs 100000 model.obj   # list at most 100 000 intersecting pairs
 ```
 
 `--max-pairs N` (both checkers) stops looking for intersecting pairs once N are found and says
@@ -167,15 +169,15 @@ answers).
 
 ```
 cd rust && cargo build --release
-target/release/meshcheck-rs [--json] [--summary] model.obj
+target/release/certimesh-rs [--json] [--summary] model.obj
 ```
 
 Tetrahedra (`.msh`) are read by the CLI only; the C and Python interfaces take surfaces.
 
-- C: `rust/capi/include/meshcheck.h`, `libmeshcheck.so` / `.a`; example `rust/capi/examples/smoke.c`.
-- Python (3.11+): `cd rust/python && maturin build --release`; `meshcheck.check(vertices, faces)`
-  (n×3 numpy arrays, read straight from their memory, or sequences), `meshcheck.check_obj(path)`,
-  `check_stl`, `check_ply`, returning the `--json` dict; `meshcheck.from_json(text, base=0)` reads
+- C: `rust/capi/include/certimesh.h`, `libcertimesh.so` / `.a`; example `rust/capi/examples/smoke.c`.
+- Python (3.11+): `cd rust/python && maturin build --release`; `certimesh.check(vertices, faces)`
+  (n×3 numpy arrays, read straight from their memory, or sequences), `certimesh.check_obj(path)`,
+  `check_stl`, `check_ply`, returning the `--json` dict; `certimesh.from_json(text, base=0)` reads
   a report written by either program's `--json`, renumbered from `base`.
 
 ## Why exact
@@ -188,11 +190,11 @@ both.
 
 | Path | What |
 |---|---|
-| `lean/MeshCheck/Spec/` | the spec: what a good mesh is, what the checker promises |
-| `lean/MeshCheck/Check/` | the checker that runs |
-| `lean/MeshCheck/Proofs/` | the proofs (main theorem `check_correct`) |
-| `lean/MeshCheck/Parse/` | OBJ, STL, PLY and MSH parsers, decimal to double (trusted) |
-| `lean/MeshCheck/Main.lean` | the command line |
+| `lean/Certimesh/Spec/` | the spec: what a good mesh is, what the checker promises |
+| `lean/Certimesh/Check/` | the checker that runs |
+| `lean/Certimesh/Proofs/` | the proofs (main theorem `check_correct`) |
+| `lean/Certimesh/Parse/` | OBJ, STL, PLY and MSH parsers, decimal to double (trusted) |
+| `lean/Certimesh/Main.lean` | the command line |
 | `rust/` | the fast checker, C ABI, Python module |
 | `blender/` | the Blender extension and its tests |
 | `tests/` | test meshes and their expected results |
@@ -200,6 +202,7 @@ both.
 | `scripts/check_all.sh` | builds everything, prints the proofs' axioms, runs every test |
 | `scripts/bench_tools.py` | time and peak memory against CGAL, MeshLab and trimesh on real meshes |
 | `scripts/realdata.py` | real meshes through both checkers, compared with CGAL, MeshLab and trimesh |
+| `scripts/screenshots.sh` | remakes `blender/screenshots/` in a hidden X server |
 | `blender/tests/bench_blender.py`, `e2e_stl.py`, `crosscheck_between.py` | in Blender: where the time goes; verdicts against Blender's STL exporter; object relations against Blender's own geometry |
 
 ## Contributing

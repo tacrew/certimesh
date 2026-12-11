@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Where the time goes when a Blender user checks a mesh, and how Blender's own way of finding
 intersecting faces compares (the 3D-Print Toolbox's: a BVH tree of the mesh overlapped with
 itself, in floating point).
@@ -6,7 +7,7 @@ Run: blender -b --python blender/tests/bench_blender.py -- FILE.stl|FILE.obj ...
 Each line, seconds: "read" (the mesh out of Blender), "fast" (the fast checker, all eight
 checks and the summary), "write" (the mesh as binary PLY for the proved checker), "proved" (the proved checker
 itself), "all" (Check Mesh as the button runs it), "bvh" (the toolbox's overlap), with
-"bvh_faces" and "faces_hit" (faces it and meshcheck find in intersecting pairs) and
+"bvh_faces" and "faces_hit" (faces it and certimesh find in intersecting pairs) and
 "blender_mb" / "proved_mb" (peak memory of Blender and of the proved checker's process).
 """
 import json
@@ -24,8 +25,8 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
 from realdata import read_obj, read_stl  # noqa: E402
 
-mcb = __import__("bl_ext.user_default.meshcheck", fromlist=["checkers", "mesh"])
-ck, md = mcb.checkers, mcb.mesh
+cmb = __import__("bl_ext.user_default.certimesh", fromlist=["checkers", "mesh"])
+ck, md = cmb.checkers, cmb.mesh
 
 for path in sys.argv[sys.argv.index("--") + 1:]:
     V, F = (read_stl if path.lower().endswith(".stl") else read_obj)(path)
@@ -43,9 +44,9 @@ for path in sys.argv[sys.argv.index("--") + 1:]:
     rec["read"] = round(tm() - t, 3)
 
     t = tm()
-    import meshcheck as mc
+    import certimesh as cm
     # as Check Mesh calls it: the arrays as they are, with the summary
-    r = mc.check(co, tris, base=0, summary=True, summary_numbers=False, summary_vertices=w,
+    r = cm.check(co, tris, base=0, summary=True, summary_numbers=False, summary_vertices=w,
                  max_pairs=ck.MAX_PAIRS)
     rec["fast"] = round(tm() - t, 3)
     fast_faces = {k for p in r["checks"]["self_intersection"]["pairs"] for k in p}

@@ -1,16 +1,17 @@
-"""Time and peak memory of meshcheck and other mesh checkers on the same files, each run in its
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Time and peak memory of certimesh and other mesh checkers on the same files, each run in its
 own process (one at a time), so that the peak resident memory (ru_maxrss) is that tool's.
 
 Tools:
-  rust      meshcheck-rs --json FILE (reading the file included)
+  rust      certimesh-rs --json FILE (reading the file included)
   lean      the proved checker, --json FILE (reading the file included)
-  mc        meshcheck's Python module on arrays in memory (all eight checks)
+  cm        certimesh's Python module on arrays in memory (all eight checks)
   cgal      CGAL's exact self-intersection test through libigl (detect only)
   meshlab   pymeshlab: self-intersecting faces + topological measures (boundary, non-manifold)
   trimesh   trimesh: watertight, winding consistent, volume (no self-intersection test)
 
 For the in-memory tools the time excludes reading the file; the memory includes the arrays.
-Run in a venv with numpy, libigl, pymeshlab, trimesh and the meshcheck wheel:
+Run in a venv with numpy, libigl, pymeshlab, trimesh and the certimesh wheel:
     python scripts/bench_tools.py DIR [--sample N] [--seed S] [--largest K] [--timeout T] > out.jsonl
     python scripts/bench_tools.py --report out.jsonl
 """
@@ -23,7 +24,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-TOOLS = ["rust", "lean", "mc", "cgal", "meshlab", "trimesh"]
+TOOLS = ["rust", "lean", "cm", "cgal", "meshlab", "trimesh"]
 
 
 def worker(tool, path):
@@ -31,8 +32,8 @@ def worker(tool, path):
     from realdata import read_obj, read_stl
     V, F = (read_stl if path.lower().endswith(".stl") else read_obj)(path)
     # import first: the time is the work alone
-    if tool == "mc":
-        import meshcheck as mc
+    if tool == "cm":
+        import certimesh as cm
         v, f = V, F  # numpy arrays, as the other in-memory tools take them
     elif tool == "cgal":
         import igl.copyleft.cgal as cg
@@ -48,8 +49,8 @@ def worker(tool, path):
         fh.write("5")
     rss0 = status_kb("VmRSS")
     t = time.perf_counter()
-    if tool == "mc":
-        r = mc.check(v, f, base=0)
+    if tool == "cm":
+        r = cm.check(v, f, base=0)
         out = len(r["checks"]["self_intersection"]["pairs"])
     elif tool == "cgal":
         _, _, IF, _, _ = cg.remesh_self_intersections(V, F, detect_only=True, cutoff=10**9)

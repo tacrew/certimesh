@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Differential test of the trusted decimal -> double rounding (lean/MeshCheck/Parse/Binary64.lean)
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Differential test of the trusted decimal -> double rounding (lean/Certimesh/Parse/Binary64.lean)
 against Python's float(), which is correctly rounded."""
 import os, random, subprocess, struct, sys
 from fractions import Fraction

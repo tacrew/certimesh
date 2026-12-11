@@ -3,12 +3,16 @@ requires = ["maturin>=1.7,<2"]
 build-backend = "maturin"
 
 [project]
-name = "meshcheck"
+name = "certimesh"
 version = "1.0.0"
 description = "Exact triangle-mesh checker (Rust port of a checker proved correct in Lean 4)"
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
 authors = [{ name = "tacrew" }]
 
+[project.urls]
+Homepage = "https://github.com/tacrew/certimesh"
+Repository = "https://github.com/tacrew/certimesh"
+
 [tool.maturin]
-module-name = "meshcheck"
+module-name = "certimesh"

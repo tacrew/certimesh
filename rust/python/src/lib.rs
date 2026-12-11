@@ -1,18 +1,19 @@
-//! Python module `meshcheck`.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Python module `certimesh`.
 //!
 //! ```python
-//! import meshcheck
-//! r = meshcheck.check(vertices, faces, base=0)   # sequences of (x, y, z) and (a, b, c)
-//! r = meshcheck.check_obj("model.obj")
-//! r = meshcheck.check_stl("model.stl")
-//! r = meshcheck.check_ply("model.ply")
-//! r = meshcheck.from_json(text, base=0)        # a report written by `meshcheck --json`
+//! import certimesh
+//! r = certimesh.check(vertices, faces, base=0)   # sequences of (x, y, z) and (a, b, c)
+//! r = certimesh.check_obj("model.obj")
+//! r = certimesh.check_stl("model.stl")
+//! r = certimesh.check_ply("model.ply")
+//! r = certimesh.from_json(text, base=0)        # a report written by `certimesh --json`
 //! r["ok"], r["checks"]["degenerate"]["faces"]
 //! ```
-//! The result is the dict of `meshcheck --json`. With `base=0`, vertex and face numbers in the
+//! The result is the dict of `certimesh --json`. With `base=0`, vertex and face numbers in the
 //! result are 0-based too; otherwise they are 1-based as in OBJ.
 
-use meshcheck_core::{
+use certimesh_core::{
     Mesh, check as check_mesh, check_capped, parse_obj_bytes, parse_ply, parse_stl, read_file,
     summarize, summarize_with,
 };
@@ -112,7 +113,7 @@ fn triples(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Vec<[i64; 3]>> {
 /// Check a mesh: `vertices` = n×3 numpy array (float64 or float32) or sequence of (x, y, z)
 /// floats, `faces` = n×3 numpy array (int64, int32 or uint32) or sequence of (a, b, c) vertex
 /// numbers counted from `base` (0 or 1). With `summary`, the result also has "summary":
-/// the problems grouped and located (see `meshcheck-rs --summary`); its messages name vertex
+/// the problems grouped and located (see `certimesh-rs --summary`); its messages name vertex
 /// and face numbers (1-based) only with `summary_numbers`. `summary_vertices`, if given (one
 /// point per vertex), are the positions the summary speaks of (for example world coordinates);
 /// the checks themselves always use `vertices`. With `max_pairs` (≥ 1), check 6 lists at most
@@ -208,7 +209,7 @@ fn check_ply(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
     check_file(py, path, parse_ply)
 }
 
-/// A report written by `meshcheck --json` (either program), as a dict, with its vertex and
+/// A report written by `certimesh --json` (either program), as a dict, with its vertex and
 /// face numbers counted from `base` (0 or 1) instead of 1. Raises ValueError on bad JSON.
 #[pyfunction]
 #[pyo3(signature = (text, base = 0))]
@@ -223,8 +224,8 @@ fn from_json(py: Python<'_>, text: &str, base: i64) -> PyResult<Py<PyAny>> {
 }
 
 #[pymodule]
-#[pyo3(name = "meshcheck")]
-fn meshcheck(m: &Bound<'_, PyModule>) -> PyResult<()> {
+#[pyo3(name = "certimesh")]
+fn certimesh(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(check, m)?)?;
     m.add_function(wrap_pyfunction!(check_obj, m)?)?;
     m.add_function(wrap_pyfunction!(check_stl, m)?)?;

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Real meshes against both checkers and against other tools.
 
 For every .stl / .obj file under DIR:
 - the Lean and Rust programs must write the same JSON and exit code (as in difftest.py, but on
   real files), and their times are recorded;
-- the mesh is read again here (STL welded at exactly equal coordinates, as meshcheck does; plain
+- the mesh is read again here (STL welded at exactly equal coordinates, as certimesh does; plain
   OBJ) and given to trimesh and MeshLab (pymeshlab), whose floating-point answers are compared
-  with meshcheck's: edges on two faces, consistent winding, enclosed volume's sign and
+  with certimesh's: edges on two faces, consistent winding, enclosed volume's sign and
   non-manifold vertices; the self-intersecting pairs are compared with CGAL's exact ones
   (libigl's remesh_self_intersections). MeshLab's self-intersection filter is left out: it
   gives different answers on the same input from run to run. Those tools define some things differently

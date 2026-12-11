@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Check 6: pairs of proper faces that meet outside their shared part.
 //!
-//! Same answers as `lean/MeshCheck/Check/Intersect.lean`, by a different route:
+//! Same answers as `lean/Certimesh/Check/Intersect.lean`, by a different route:
 //!
 //! 1. A bounding-volume tree gives every pair of proper faces whose bounding boxes overlap
 //!    (closed boxes, compared exactly: min and max of doubles are exact).
