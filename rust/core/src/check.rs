@@ -3,9 +3,9 @@
 
 use crate::exact::{cross_is_zero, volume_sign};
 use crate::intersect::{Tri, self_intersections};
-use crate::parse::{Index, Mesh};
+use crate::parse::Mesh;
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// An edge (or directed edge) with the faces on it, all numbers 1-based.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,24 +94,35 @@ impl Report {
     }
 }
 
+/// Runs of equal edges in sorted `(edge, face)` entries whose length `keep` accepts, with
+/// their faces (sorted, as the entries are).
+fn runs(sorted: &[((usize, usize), usize)], keep: impl Fn(usize) -> bool) -> Vec<EdgeFaces> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < sorted.len() {
+        let mut j = i + 1;
+        while j < sorted.len() && sorted[j].0 == sorted[i].0 {
+            j += 1;
+        }
+        if keep(j - i) {
+            out.push(EdgeFaces {
+                edge: sorted[i].0,
+                faces: sorted[i..j].iter().map(|x| x.1).collect(),
+            });
+        }
+        i = j;
+    }
+    out
+}
+
+/// Edges (with their faces) that `keep` accepts by how many entries they have, sorted.
 fn group(
     entries: impl Iterator<Item = ((usize, usize), usize)>,
     keep: impl Fn(usize) -> bool,
 ) -> Vec<EdgeFaces> {
-    let mut map: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
-    for (e, k) in entries {
-        map.entry(e).or_default().push(k);
-    }
-    let mut out: Vec<EdgeFaces> = map
-        .into_iter()
-        .filter(|(_, ks)| keep(ks.len()))
-        .map(|(edge, mut faces)| {
-            faces.sort_unstable();
-            EdgeFaces { edge, faces }
-        })
-        .collect();
-    out.sort_unstable_by_key(|x| x.edge);
-    out
+    let mut v: Vec<_> = entries.collect();
+    v.sort_unstable();
+    runs(&v, keep)
 }
 
 /// Check 7: vertices around which the faces fall into two or more fans. Faces of a vertex
@@ -205,8 +216,11 @@ pub fn check(m: &Mesh) -> Report {
             .iter()
             .flat_map(|(k, f)| sides(f).map(|(u, v)| ((u.min(v), u.max(v)), *k)))
     };
-    r.boundary = group(und(), |c| c == 1);
-    r.non_manifold = group(und(), |c| c >= 3);
+    let mut und: Vec<_> = und().collect();
+    und.sort_unstable();
+    r.boundary = runs(&und, |c| c == 1);
+    r.non_manifold = runs(&und, |c| c >= 3);
+    drop(und);
     r.misoriented = group(
         valid.iter().flat_map(|(k, f)| sides(f).map(|d| (d, *k))),
         |c| c >= 2,
@@ -225,9 +239,10 @@ pub fn check(m: &Mesh) -> Report {
         })
         .collect();
     r.volume_sign = volume_sign(&tris);
-    let used: HashSet<&Index> = m.faces.iter().flatten().collect();
-    r.isolated = (1..=n)
-        .filter(|&i| !used.contains(&Index::N(i as u128)))
-        .collect();
+    let mut used = vec![false; n];
+    for i in m.faces.iter().flatten().filter_map(|x| x.position(n)) {
+        used[i] = true;
+    }
+    r.isolated = (1..=n).filter(|&i| !used[i - 1]).collect();
     r
 }
