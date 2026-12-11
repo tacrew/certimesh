@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Differential test: the Rust checker (rust/, fast) must give exactly the Lean checker's output
-(lean/, proved) on random and borderline OBJ, STL and MSH files.
+(lean/, proved) on random and borderline OBJ, STL, PLY and MSH files.
 
 Usage: scripts/difftest.py [N] [--seed S] [--keep DIR]
 Compares the JSON reports (or the error, with its message) and the exit codes; also the
@@ -324,6 +324,130 @@ def stl(r):
     if rare(0.05): data = data.replace(b"o", b"\xff", 1)
     return data
 
+PLY_TYPES = {"char": "b", "int8": "b", "uchar": "B", "uint8": "B", "short": "h", "int16": "h",
+             "ushort": "H", "uint16": "H", "int": "i", "int32": "i", "uint": "I", "uint32": "I",
+             "float": "f", "float32": "f", "double": "d", "float64": "d"}
+
+def ply(r):
+    """PLY bytes: ASCII or binary (either byte order), any property types, extra properties and
+    elements, and broken headers and data."""
+    if r.random() < 0.5:
+        g = geometry(r).split("\n")
+        pts = [[float(x) for x in l.split()[1:]] for l in g if l.startswith("v ")]
+        faces = [[int(x) - 1 for x in l.split()[1:]] for l in g if l.startswith("f ")]
+    else:
+        pts = [[r.choice([0.0, 1.0, 2.0, -1.0, 0.5, 0.1, 3.0]) for _ in range(3)] for _ in range(r.randrange(1, 9))]
+        faces = [[r.randrange(len(pts)) for _ in range(3)] for _ in range(r.randrange(0, 8))]
+        if r.random() < 0.3:  # a closed tetrahedron
+            k = len(pts)
+            pts += [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+            faces += [[k, k + 2, k + 1], [k, k + 1, k + 3], [k + 1, k + 2, k + 3], [k, k + 3, k + 2]]
+    bad = r.random() < 0.3
+    rare = lambda q: bad and r.random() < q
+    if rare(0.1) and faces: faces[r.randrange(len(faces))].append(r.randrange(len(pts) + 1))
+    if rare(0.05) and faces: faces[r.randrange(len(faces))].pop()
+    if r.random() < 0.1 and faces: faces[r.randrange(len(faces))][0] = r.choice([-1, len(pts), 10 ** 6])
+    fmt = r.choice(["ascii", "binary_little_endian", "binary_big_endian"])
+    e = {"binary_little_endian": "<", "binary_big_endian": ">"}.get(fmt)
+    ct = r.choice(["float", "double", "double", "float32", "float64"] + (["int", "short", "uchar"] if r.random() < 0.2 else []))
+    if PLY_TYPES[ct] in "bBhHiI":
+        pts = [[float(int(c)) for c in p] for p in pts]
+        if PLY_TYPES[ct] in "BHI": pts = [[abs(c) for c in p] for p in pts]
+    if ct in ("float", "float32"):  # what float32 keeps
+        pts = [[struct.unpack("<f", struct.pack("<f", c))[0] if abs(c) < 3e38 else 0.0 for c in p] for p in pts]
+    # vertex properties: x y z in some order, with others between
+    vprops = [("scalar", ct, n) for n in "xyz"]
+    if r.random() < 0.3: r.shuffle(vprops)
+    extras = [("scalar", "float", "nx"), ("scalar", "uchar", "red"), ("scalar", "double", "u"),
+              ("list", "uchar", "int", "ids"), ("scalar", ct, "x")]
+    for x in r.sample(extras, r.randrange(0, 3)):
+        vprops.insert(r.randrange(len(vprops) + 1), x)
+    if rare(0.05): vprops = [p for p in vprops if p[-1] != r.choice("xyz")]
+    cnt, item = r.choice(["uchar", "uint8", "int", "ushort", "char"]), r.choice(["int", "uint", "int32", "uint32", "short", "ushort"])
+    if rare(0.03): item = "float"
+    if rare(0.03): cnt = "double"
+    if item in ("short",): faces = [[min(max(i, -32768), 32767) for i in f] for f in faces]
+    if item in ("ushort",): faces = [[min(abs(i), 65535) for i in f] for f in faces]
+    if item.startswith("uint"): faces = [[abs(i) for i in f] for f in faces]
+    if cnt in ("char",): faces = [f[:127] for f in faces]
+    fname = r.choice(["vertex_indices", "vertex_indices", "vertex_index"] + (["indices"] if bad else []))
+    fprops = [("list", cnt, item, fname)]
+    if r.random() < 0.2: fprops.insert(r.randrange(2), ("scalar", "uchar", "flags"))
+    if r.random() < 0.1: fprops.append(("list", "uchar", "float", "texcoord"))
+    elems = [("vertex", vprops, len(pts)), ("face", fprops, len(faces))]
+    if r.random() < 0.15: elems.insert(r.randrange(3), ("edge", [("scalar", "int", "vertex1"), ("scalar", "int", "vertex2")], 2))
+    if r.random() < 0.1: elems.append(("material", [("list", "uchar", "float", "rgb")], 1))
+    if rare(0.05): elems = [x for x in elems if x[0] != "face"]
+    if rare(0.03): elems = [x for x in elems if x[0] != "vertex"]
+    if r.random() < 0.05: elems.append(("vertex", [("scalar", "float", "x")], 1))  # a second one: skipped
+    counts = {name: n for name, _, n in elems}
+    if rare(0.05): counts[r.choice(list(counts))] += r.choice([-1, 1, 5])
+    hdr = ["ply", r.choice([f"format {fmt} 1.0", f"format  {fmt}\t1.0"])]
+    if r.random() < 0.3: hdr.insert(r.randrange(1, 3), "comment made by difftest " + r.choice(["", "ソ", "x y"]))
+    if r.random() < 0.1: hdr.append("obj_info  whatever")
+    for name, props, _ in elems:
+        hdr.append(f"element {name} {counts[name]}")
+        for p in props:
+            hdr.append("property " + " ".join(p if p[0] == "list" else p[1:]))
+    hdr.append("end_header")
+    if rare(0.15):
+        k = r.randrange(len(hdr))
+        hdr[k] = r.choice(["junk line", "property float x", "element vertex", "element vertex -1", "format ascii 2.0",
+                           "format binary 1.0", "property list float int vertex_indices", "property bogus x",
+                           "property list uchar int", "", "end_header", "ply", "format ascii 1.0 extra"])
+    if rare(0.03): hdr = hdr[:-1]
+    if rare(0.03): hdr = [x for x in hdr if not x.startswith("format")]
+    if rare(0.02): hdr[0] = r.choice(["PLY", "ply ", "plyx"])
+    eol = r.choice(["\n", "\n", "\r\n"])
+    head = (eol.join(hdr) + eol).encode()
+    if rare(0.02): head = head.replace(b"element", b"\xffelement", 1)
+    # records
+    def values(name, props, k):
+        out = []
+        for p in props:
+            if p[0] == "scalar":
+                t, n = p[1], p[2]
+                if name == "vertex" and n in "xyz" and k < len(pts):
+                    v = pts[k]["xyz".index(n)]
+                    if rare(0.03) and PLY_TYPES[t] in "fd": v = r.choice([float("nan"), float("inf")])
+                else:
+                    v = r.choice([0, 1, 2]) if PLY_TYPES[t] not in "fd" else r.choice([0.0, 0.5, float("nan")])
+                out.append((t, v))
+            else:
+                _, c, t, n = p
+                items = faces[k] if (name == "face" and n == fname and k < len(faces)) else [r.choice([0, 1])] * r.randrange(0, 3)
+                n_items = len(items)
+                if rare(0.02) and PLY_TYPES[c] in "bhi": n_items = -1
+                out.append((c, n_items))
+                out += [(t, i) for i in items]
+        return out
+    recs = []
+    for name, props, _ in elems:
+        for k in range(counts[name] if counts[name] >= 0 else 0):
+            recs.append(values(name, props, k))
+    if fmt == "ascii":
+        def tok(t, v):
+            if rare(0.01): return r.choice(["abc", "1.5", "+", "1e400", "0x10"])
+            if PLY_TYPES[t] in "fd":
+                return r.choice([repr(float(v)), "%.17g" % v]) if v == v and abs(v) != float("inf") else r.choice(["nan", "inf"])
+            return str(int(v)) if not r.random() < 0.05 else "+" + str(int(v)) if v >= 0 else str(int(v))
+        lines = [" ".join(tok(t, v) for t, v in rec) for rec in recs]
+        body = (eol.join(lines) + r.choice(["", eol, eol + eol])).encode()
+        if rare(0.03): body += b"1 2 3" + eol.encode()
+        if rare(0.02): body += b"\xff"
+    else:
+        def pack(t, v):
+            c = PLY_TYPES[t]
+            if c == "f" and v == v and 3.4028234e38 < abs(v) < float("inf"): v = 0.0  # no float32
+            if c in "fd": return struct.pack(e + c, v)
+            lim = {"b": (-128, 127), "B": (0, 255), "h": (-32768, 32767), "H": (0, 65535),
+                   "i": (-2**31, 2**31 - 1), "I": (0, 2**32 - 1)}[c]
+            return struct.pack(e + c, min(max(int(v) if v == v else 0, lim[0]), lim[1]))
+        body = b"".join(pack(t, v) for rec in recs for t, v in rec)
+        if rare(0.05): body = body[: r.randrange(len(body) + 1)]
+        if rare(0.03): body += b"\0" * r.randrange(1, 5)
+    return head + body
+
 def run(exe, path, json_mode=True, raw=False, extra=()):
     p = subprocess.run([exe] + (["--json"] if json_mode else []) + list(extra) + [path],
                        capture_output=True, text=True)
@@ -340,16 +464,16 @@ def main():
     os.makedirs(d, exist_ok=True)
     paths = []
     for i in range(n):
-        kind = r.choices(["obj", "fans", "hub", "shells", "stl", "msh"], [35, 10, 10, 10, 15, 20])[0]
+        kind = r.choices(["obj", "fans", "hub", "shells", "stl", "ply", "msh"], [30, 10, 10, 10, 12, 12, 16])[0]
         path = os.path.join(d, f"case{i:05d}." + ("obj" if kind in ("fans", "hub", "shells") else kind))
-        if kind == "stl":
+        if kind in ("stl", "ply"):
             with open(path, "wb") as f:
-                f.write(stl(r))
+                f.write(stl(r) if kind == "stl" else ply(r))
         else:
             with open(path, "w", encoding="utf-8", newline="") as f:
                 f.write({"obj": obj, "fans": fans, "hub": hub, "shells": shells, "msh": msh}[kind](r))
         paths.append(path)
-    paths += [os.path.join(ROOT, "tests", f) for f in sorted(os.listdir(os.path.join(ROOT, "tests"))) if f.endswith((".obj", ".msh", ".stl"))]
+    paths += [os.path.join(ROOT, "tests", f) for f in sorted(os.listdir(os.path.join(ROOT, "tests"))) if f.endswith((".obj", ".msh", ".stl", ".ply"))]
     caps = {p: str(random.Random(p).choice([1, 2, 3, 5, 20])) for p in paths}
     def compare(path):
         out = []
@@ -375,7 +499,7 @@ def main():
     for p in paths:
         c, o = run(RUST, p)
         stats[c] = stats.get(c, 0) + 1
-        if c != 2 and p.endswith((".obj", ".stl")):
+        if c != 2 and p.endswith((".obj", ".stl", ".ply")):
             k = "self-intersecting" if o["checks"]["self_intersection"]["pairs"] else "none"
             si[k] = si.get(k, 0) + 1
             if o["checks"]["pinched_vertices"]["vertices"]:
@@ -383,10 +507,13 @@ def main():
             if o["checks"]["watertight"]["ok"]:
                 w = {1: "closed outward", 0: "closed flat", -1: "closed inside-out"}[o["checks"]["outward"]["volume_sign"]]
                 si[w] = si.get(w, 0) + 1
-            if p.endswith(".stl"):
-                si["stl ok" if c == 0 else "stl NG"] = si.get("stl ok" if c == 0 else "stl NG", 0) + 1
-        elif p.endswith(".stl"):
-            si["stl error"] = si.get("stl error", 0) + 1
+            for x in ("stl", "ply"):
+                if p.endswith("." + x):
+                    k = f"{x} ok" if c == 0 else f"{x} NG"
+                    si[k] = si.get(k, 0) + 1
+        elif p.endswith((".stl", ".ply")):
+            k = p[-3:] + " error"
+            si[k] = si.get(k, 0) + 1
         elif p.endswith(".msh"):
             k = "msh error" if c == 2 else "msh ok" if c == 0 else "msh NG"
             si[k] = si.get(k, 0) + 1

@@ -1,6 +1,6 @@
 //! C ABI over meshcheck-core. See `include/meshcheck.h`.
 
-use meshcheck_core::{Index, Mesh, Report, check, parse_obj, parse_stl};
+use meshcheck_core::{Index, Mesh, Report, check, parse_obj, parse_ply, parse_stl};
 use std::ffi::{CStr, CString, c_char, c_int};
 
 pub struct McReport {
@@ -61,6 +61,20 @@ pub unsafe extern "C" fn mc_check_stl_file(path: *const c_char) -> *mut McReport
         .into_owned();
     let bytes = std::fs::read(&path).map_err(|e| e.to_string());
     finish(&path, bytes.and_then(|b| parse_stl(&b)))
+}
+
+/// # Safety
+/// `path` must be a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mc_check_ply_file(path: *const c_char) -> *mut McReport {
+    if path.is_null() {
+        return finish("", Err("null path".into()));
+    }
+    let path = unsafe { CStr::from_ptr(path) }
+        .to_string_lossy()
+        .into_owned();
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string());
+    finish(&path, bytes.and_then(|b| parse_ply(&b)))
 }
 
 /// # Safety

@@ -1162,5 +1162,105 @@
   ],
   "vertices": 8,
   "faces": 12
+ },
+ "ply_cube_ascii.ply": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "ply_cube_le_double.ply": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "ply_cube_be_float.ply": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "ply_cube_extras.ply": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "ply_cube_extras_binary.ply": {
+  "exit": 0,
+  "checks": [
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "vertices": 8,
+  "faces": 12
+ },
+ "ply_negative_index.ply": {
+  "exit": 1,
+  "checks": [
+   false,
+   true,
+   false,
+   true,
+   false,
+   true,
+   true,
+   true
+  ],
+  "checks.indices.out_of_range_faces": [
+   1
+  ]
+ },
+ "ply_quad.ply": {
+  "exit": 2
+ },
+ "ply_nan.ply": {
+  "exit": 2
+ },
+ "ply_not_ply.ply": {
+  "exit": 2
  }
 }

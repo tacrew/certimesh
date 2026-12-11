@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md)
 
-A checker for triangle meshes (OBJ, STL) whose verdicts are **proved correct in Lean 4**.
+A checker for triangle meshes (OBJ, STL, PLY) whose verdicts are **proved correct in Lean 4**.
 Coordinates are read as IEEE-754 doubles and every computation uses their exact values
 (rationals): nothing is rounded, there are no tolerances. It only detects: it reports every
 problem, and where it is, and changes nothing.
@@ -27,6 +27,9 @@ of each definition (every note has a Japanese version, `*.ja.md`).
 
 STL is read in binary and ASCII. STL has no shared vertices, so corners with exactly the same
 coordinates are merged first; corners that differ at all are not (the gap is reported as a hole).
+PLY is read in ASCII and binary (either byte order), with any property types: binary
+coordinates are taken exactly (float32, float64 or integers), ASCII ones like OBJ's; other
+properties and elements are skipped.
 
 Tetrahedral meshes (Gmsh `.msh`, for CAE) are checked too: T1 node numbers, T2 positive volumes,
 T3 no face shared by three or more tets, T4 tets on a common face lie on opposite sides, T5 the
@@ -181,7 +184,7 @@ both.
 | `lean/MeshCheck/Spec/` | the spec: what a good mesh is, what the checker promises |
 | `lean/MeshCheck/Check/` | the checker that runs |
 | `lean/MeshCheck/Proofs/` | the proofs (main theorem `check_correct`) |
-| `lean/MeshCheck/Parse/` | OBJ, STL and MSH parsers, decimal to double (trusted) |
+| `lean/MeshCheck/Parse/` | OBJ, STL, PLY and MSH parsers, decimal to double (trusted) |
 | `lean/MeshCheck/Main.lean` | the command line |
 | `rust/` | the fast checker, C ABI, Python module |
 | `blender/` | the Blender extension and its tests |

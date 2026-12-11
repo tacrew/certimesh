@@ -54,6 +54,8 @@ def test_summary():
     assert s["mesh"]["bbox"][0][0] == 10
     r = meshcheck.check_stl(os.path.join(ROOT, "tests", "stl_two_cubes_corner.stl"))
     assert r["summary"]["problems"][0]["kind"] == "pinched_vertex"
+    r = meshcheck.check_ply(os.path.join(ROOT, "tests", "ply_cube_le_double.ply"))
+    assert r["ok"] and r["faces"] == 12, r
 
 def box(lo, hi, base):
     """A closed axis-aligned box: 8 vertices, 12 outward triangles numbered from `base`."""

@@ -16,6 +16,7 @@ import time
 
 import bpy
 import meshcheck as mc
+import numpy as np
 
 from . import mesh as meshdata
 
@@ -103,6 +104,25 @@ def _rebase(v):
     return v
 
 
+def write_ply(path, verts, tris):
+    """The mesh as binary PLY: the doubles as they are (no decimal text to write and read back),
+    0-based triangles."""
+    v = np.ascontiguousarray(np.asarray(verts, dtype="<f8").reshape(-1, 3))
+    t = np.asarray(tris, dtype=np.int64).reshape(-1, 3)
+    if t.size and (t.min() < 0 or t.max() >= 2 ** 32):
+        raise ValueError("a vertex number does not fit in 32 bits")
+    faces = np.empty(len(t), dtype=[("n", "u1"), ("i", "<u4", (3,))])
+    faces["n"] = 3
+    faces["i"] = t
+    with open(path, "wb") as f:
+        f.write(("ply\nformat binary_little_endian 1.0\n"
+                 f"element vertex {len(v)}\nproperty double x\nproperty double y\nproperty double z\n"
+                 f"element face {len(t)}\nproperty list uchar uint vertex_indices\nend_header\n")
+                .encode("ascii"))
+        f.write(v.tobytes())
+        f.write(faces.tobytes())
+
+
 class ProvedRun:
     """The proved checker running on a mesh in its own process, so that Blender need not wait:
     `poll()` gives None while it runs, then its result (as `lean_check`'s); `cancel()` stops
@@ -110,15 +130,9 @@ class ProvedRun:
     it."""
 
     def __init__(self, exe, verts, tris, max_pairs=None):
-        if hasattr(verts, "tolist"):
-            verts = verts.tolist()
-        if hasattr(tris, "tolist"):
-            tris = tris.tolist()
         self._dir = tempfile.TemporaryDirectory(prefix="meshcheck-")
-        path = os.path.join(self._dir.name, "mesh.obj")
-        with open(path, "w", encoding="ascii", newline="\n") as f:
-            f.write("".join(["v %r %r %r\n" % tuple(v) for v in verts]))
-            f.write("".join(["f %d %d %d\n" % (a + 1, b + 1, c + 1) for a, b, c in tris]))
+        path = os.path.join(self._dir.name, "mesh.ply")
+        write_ply(path, verts, tris)
         self._out = open(os.path.join(self._dir.name, "out.json"), "w+b")
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         cap = ["--max-pairs", str(max_pairs)] if max_pairs else []
@@ -170,8 +184,7 @@ class ProvedRun:
 def lean_check(verts, tris, timeout=None, max_pairs=None):
     """The proved checker's result for vertices (lists or n×3 arrays of doubles) and 0-based
     triangles, numbered 0-based like `check_object`'s, or None if this build has no proved
-    checker. The coordinates go to it as shortest round-trip decimals, which it reads back to
-    the same doubles."""
+    checker. The mesh goes to it as binary PLY, the doubles exactly."""
     exe = lean_path()
     if exe is None:
         return None
@@ -219,10 +232,10 @@ def check_mesh(mesh, matrix=None, verify=True):
     # whether the proved checker says OK and whether the fast checker's results are the same
     r["proved"], r["proved_note"] = None, "not asked for"
     if verify == "later":
-        r["proved_run"] = start_proved(verts, tl)
+        r["proved_run"] = start_proved(co, tris)
         r["proved_note"] = "running" if r["proved_run"] else "no proved checker in this build"
     elif verify:
-        lean, r["proved_note"] = proved_check(verts, tl)
+        lean, r["proved_note"] = proved_check(co, tris)
         if lean is not None:
             take_proved(r, lean)
     polys = polys.tolist()

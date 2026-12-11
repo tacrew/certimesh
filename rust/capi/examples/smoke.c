@@ -35,6 +35,13 @@ int main(void) {
     r = mc_check_obj_file("../../../tests/near_degenerate_float_zero.obj");
     EXPECT(mc_report_ok(r) == 1);
     mc_report_free(r);
+    r = mc_check_ply_file("../../../tests/ply_cube_be_float.ply");
+    EXPECT(mc_report_ok(r) == 1);
+    mc_report_free(r);
+    r = mc_check_ply_file("../../../tests/ply_quad.ply");
+    EXPECT(mc_report_ok(r) == -1);
+    EXPECT(mc_report_error(r) != NULL && strstr(mc_report_error(r), "only triangles") != NULL);
+    mc_report_free(r);
     printf("%s\n", fails ? "C API smoke test FAILED" : "C API smoke test ok");
     return fails != 0;
 }

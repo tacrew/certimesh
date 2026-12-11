@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the Lean checker on tests/*.obj, *.stl and *.msh and compare with tests/expected.json.
+"""Run the Lean checker on tests/*.obj, *.stl, *.ply and *.msh and compare with tests/expected.json.
 Usage: scripts/run_tests.py [--large]   (--large also times a 100 000-face torus)"""
 import json, os, subprocess, sys, tempfile, time
 
@@ -22,7 +22,7 @@ def main():
     for name, exp in expected.items():
         if name.startswith("_"):
             continue
-        file = name if name.endswith((".msh", ".stl")) else name + ".obj"
+        file = name if name.endswith((".msh", ".stl", ".ply")) else name + ".obj"
         checks = TET_CHECKS if name.endswith(".msh") else CHECKS
         p = subprocess.run([EXE, "--json", os.path.join(ROOT, "tests", file)],
                            capture_output=True, text=True)

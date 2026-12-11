@@ -120,6 +120,51 @@ def stl_tests():
     with open(os.path.join(OUT, "stl_not_stl.stl"), "w") as f:
         f.write("hello\n")
 
+def ply(name, verts, faces, fmt="ascii", ct="double", extras=False, eol="\n", faces_raw=None):
+    """A PLY file; `verts` 1-based like the OBJ tests, written 0-based."""
+    e = {"binary_little_endian": "<", "binary_big_endian": ">"}.get(fmt)
+    fs = faces_raw if faces_raw is not None else [[i - 1 for i in f] for f in faces]
+    h = ["ply", f"format {fmt} 1.0", "comment meshcheck test", f"element vertex {len(verts)}"]
+    h += [f"property {ct} {c}" for c in "xyz"]
+    if extras:
+        h += ["property float nx", "property uchar red"]
+        h += ["element edge 1", "property int vertex1", "property int vertex2"]
+    h += [f"element face {len(fs)}", "property list uchar uint vertex_indices", "end_header"]
+    with open(os.path.join(OUT, name + ".ply"), "wb") as f:
+        f.write((eol.join(h) + eol).encode())
+        if fmt == "ascii":
+            rows = [" ".join(num(c) for c in v) + (" nan 255" if extras else "") for v in verts]
+            rows += ["0 1"] if extras else []
+            rows += [" ".join(str(x) for x in [len(t)] + list(t)) for t in fs]
+            f.write((eol.join(rows) + eol).encode())
+        else:
+            c = {"double": "d", "float": "f"}[ct]
+            for v in verts:
+                f.write(struct.pack(e + "3" + c, *v) + (struct.pack(e + "fB", float("nan"), 255) if extras else b""))
+            if extras:
+                f.write(struct.pack(e + "2i", 0, 1))
+            for t in fs:
+                f.write(struct.pack(e + "B", len(t)) + struct.pack(e + "%dI" % len(t), *[x % 2**32 for x in t]))
+
+def ply_tests():
+    ply("ply_cube_ascii", CUBE_V, CUBE_F)
+    ply("ply_cube_le_double", CUBE_V, CUBE_F, fmt="binary_little_endian")
+    ply("ply_cube_be_float", CUBE_V, CUBE_F, fmt="binary_big_endian", ct="float")
+    # normals (NaN, unread) and colours, an edge element, CR LF lines: all skipped
+    ply("ply_cube_extras", CUBE_V, CUBE_F, extras=True, eol="\r\n")
+    ply("ply_cube_extras_binary", CUBE_V, CUBE_F, fmt="binary_little_endian", extras=True)
+    neg = [[i - 1 for i in f] for f in CUBE_F]; neg[0][0] = -1
+    ply("ply_negative_index", CUBE_V, None, faces_raw=neg)
+    quad = [[i - 1 for i in f] for f in CUBE_F]; quad[0] = quad[0] + [4]
+    ply("ply_quad", CUBE_V, None, faces_raw=quad)
+    with open(os.path.join(OUT, "ply_nan.ply"), "wb") as f:
+        f.write(b"ply\nformat binary_little_endian 1.0\nelement vertex 3\nproperty float x\n"
+                b"property float y\nproperty float z\nelement face 1\n"
+                b"property list uchar int vertex_indices\nend_header\n")
+        f.write(struct.pack("<9f", 0, 0, 0, 1, 0, float("nan"), 0, 1, 0) + struct.pack("<B3i", 3, 0, 1, 2))
+    with open(os.path.join(OUT, "ply_not_ply.ply"), "w") as f:
+        f.write("solid x\nendsolid x\n")
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     write("cube", CUBE_V, CUBE_F, "unit cube, 12 triangles, closed and consistently oriented")
@@ -158,6 +203,7 @@ def main():
     write("double_sided", [(0,0,0),(1,0,0),(0,1,0)], [(1,2,3),(1,3,2)],
           "one triangle twice, opposite ways: a closed zero-thickness sheet (QUESTIONS.md Q4)")
     stl_tests()
+    ply_tests()
     # --- check 6: self-intersection ---
     A = [(0,0,0),(1,0,0),(0,1,0),(0,0,1)]
     shift = lambda P, d: [tuple(a + b for a, b in zip(p, d)) for p in P]

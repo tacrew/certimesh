@@ -39,6 +39,16 @@ repeated tags, unclosed sections), and `tests/gmsh_ball_v41.msh` and `tests/gmsh
 written by Gmsh 4.15. The program's renumbering (node numbers → tags, boundary faces → element
 tag and face number) is not proved either.
 
+## 2c. The PLY parser (`lean/MeshCheck/Parse/Ply.lean`)
+
+Builds a `Mesh` from ASCII or binary PLY (either byte order). Not proved; what it accepts is in
+the file's header comment. Binary values are decoded exactly from their bits (float32, float64,
+8 to 32-bit integers); ASCII coordinates go through the decimal reader of §3. Tests:
+`tests/ply_*.ply` (ASCII, both byte orders, float and double, skipped normals with NaN, colours
+and an edge element, CR LF, a negative index, a quad, a NaN coordinate, a file that is not PLY).
+The difference test with the Rust version compares random PLY files (all types, extra properties
+and elements, broken headers, truncated and padded data) byte for byte, messages included.
+
 ## 3. Decimal → double rounding (`lean/MeshCheck/Parse/Binary64.lean`)
 
 Turns a coordinate's text into the exact value (a rational) of the nearest double. Not proved.
@@ -137,9 +147,8 @@ its verdict matches the report's.
 ## 8. The Blender extension's hand-over (`blender/meshcheck/mesh.py`, `checkers.py`)
 
 In Blender the verdict comes from the proved Lean program. What feeds it is not proved: the
-triangulation (Blender's `loop_triangles`), writing the coordinates to OBJ as shortest
-round-trip decimals (Python's `repr`; the Lean parser reads them back to the same doubles, and
-decimal → double rounding is compared with Python in `test_binary64.py`), and reading the JSON
+triangulation (Blender's `loop_triangles`), writing the mesh as binary PLY (the doubles' own
+bytes, little-endian; the Lean parser decodes them exactly, §2c), and reading the JSON
 and renumbering from 0. The Rust version's result is compared with it in full every time, so a
 mistake here shows up as "CHECKERS DISAGREE". The Windows program is built from C generated on
 Linux, with the Windows Lean toolchain's compiler (`scripts/build_lean_windows.sh`); the C

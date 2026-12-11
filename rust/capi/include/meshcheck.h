@@ -22,6 +22,9 @@ mc_report *mc_check_obj_file(const char *path);
 /* Check an STL file, binary or ASCII (path in UTF-8). */
 mc_report *mc_check_stl_file(const char *path);
 
+/* Check a PLY file, ASCII or binary (path in UTF-8). */
+mc_report *mc_check_ply_file(const char *path);
+
 /* Check OBJ text of `len` bytes (UTF-8, need not be NUL-terminated). */
 mc_report *mc_check_obj_text(const char *text, size_t len);
 

@@ -4,7 +4,7 @@ itself, in floating point).
 
 Run: blender -b --python blender/tests/bench_blender.py -- FILE.stl|FILE.obj ... > out.jsonl
 Each line, seconds: "read" (the mesh out of Blender), "fast" (the fast checker, all eight
-checks), "write" (the mesh as text for the proved checker), "proved" (the proved checker
+checks), "write" (the mesh as binary PLY for the proved checker), "proved" (the proved checker
 itself), "all" (Check Mesh as the button runs it), "bvh" (the toolbox's overlap), with
 "bvh_faces" and "faces_hit" (faces it and meshcheck find in intersecting pairs) and
 "blender_mb" / "proved_mb" (peak memory of Blender and of the proved checker's process).
@@ -50,10 +50,8 @@ for path in sys.argv[sys.argv.index("--") + 1:]:
 
     with tempfile.TemporaryDirectory() as d:
         t = tm()
-        obj = os.path.join(d, "m.obj")
-        with open(obj, "w", encoding="ascii", newline="\n") as f:
-            f.write("".join(["v %r %r %r\n" % tuple(v) for v in w.tolist()]))
-            f.write("".join(["f %d %d %d\n" % (a + 1, b + 1, c + 1) for a, b, c in tris.tolist()]))
+        obj = os.path.join(d, "m.ply")
+        ck.write_ply(obj, w, tris)
         rec["write"] = round(tm() - t, 3)
         t = tm()
         p = subprocess.run(["/usr/bin/time", "-f", "MAXRSS %M", ck.lean_path(), "--json",

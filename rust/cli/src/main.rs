@@ -1,10 +1,10 @@
-//! `meshcheck-rs [--json] model.obj|model.stl|model.msh`: same output and exit codes as the Lean CLI.
+//! `meshcheck-rs [--json] model.obj|model.stl|model.ply|model.msh`: same output and exit codes as the Lean CLI.
 
 use meshcheck_core::check::EdgeFaces;
 use meshcheck_core::tet::{Key, Names};
 use meshcheck_core::{
-    Msh, Report, TetReport, check, check_capped, parse_msh, parse_obj, parse_stl, summarize,
-    summary_text, tet_check,
+    Msh, Report, TetReport, check, check_capped, parse_msh, parse_obj, parse_ply, parse_stl,
+    summarize, summary_text, tet_check,
 };
 use std::process::ExitCode;
 
@@ -299,11 +299,14 @@ enum Loaded {
 }
 
 /// Read a mesh from `bytes`, the format chosen by the extension of `name` (case ignored):
-/// `.stl`, `.msh`, anything else OBJ.
+/// `.stl`, `.ply`, `.msh`, anything else OBJ.
 fn load_bytes(name: &str, bytes: Vec<u8>) -> Result<Loaded, String> {
     let ext = name.to_lowercase();
     if ext.ends_with(".stl") {
         return parse_stl(&bytes).map(Loaded::Surface);
+    }
+    if ext.ends_with(".ply") {
+        return parse_ply(&bytes).map(Loaded::Surface);
     }
     let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
     if ext.ends_with(".msh") {
@@ -320,7 +323,7 @@ fn load(path: &str) -> Result<Loaded, String> {
 fn main() -> ExitCode {
     let usage = || {
         eprintln!(
-            "usage: meshcheck-rs [--json] [--summary] [--max-pairs N] model.obj|model.stl|model.msh"
+            "usage: meshcheck-rs [--json] [--summary] [--max-pairs N] model.obj|model.stl|model.ply|model.msh"
         );
         ExitCode::from(2)
     };

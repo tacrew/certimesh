@@ -5,13 +5,15 @@
 //! r = meshcheck.check(vertices, faces, base=0)   # sequences of (x, y, z) and (a, b, c)
 //! r = meshcheck.check_obj("model.obj")
 //! r = meshcheck.check_stl("model.stl")
+//! r = meshcheck.check_ply("model.ply")
 //! r["ok"], r["checks"]["degenerate"]["faces"]
 //! ```
 //! The result is the dict of `meshcheck --json`. With `base=0`, vertex and face numbers in the
 //! result are 0-based too; otherwise they are 1-based as in OBJ.
 
 use meshcheck_core::{
-    Index, Mesh, check as check_mesh, check_capped, parse_obj, parse_stl, summarize, summarize_with,
+    Index, Mesh, check as check_mesh, check_capped, parse_obj, parse_ply, parse_stl, summarize,
+    summarize_with,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -165,11 +167,24 @@ fn check_stl(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
     to_py(py, &v)
 }
 
+/// Check a PLY file (ASCII or binary). Raises ValueError if it cannot be read. Numbers are
+/// 1-based.
+#[pyfunction]
+fn check_ply(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
+    let bytes = std::fs::read(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let mesh = parse_ply(&bytes).map_err(PyValueError::new_err)?;
+    let report = py.detach(|| check_mesh(&mesh));
+    let mut v = report.to_json(path);
+    v["summary"] = py.detach(|| summarize(&mesh, &report));
+    to_py(py, &v)
+}
+
 #[pymodule]
 #[pyo3(name = "meshcheck")]
 fn meshcheck(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(check, m)?)?;
     m.add_function(wrap_pyfunction!(check_obj, m)?)?;
     m.add_function(wrap_pyfunction!(check_stl, m)?)?;
+    m.add_function(wrap_pyfunction!(check_ply, m)?)?;
     Ok(())
 }

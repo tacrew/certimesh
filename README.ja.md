@@ -14,6 +14,8 @@
 
 STL はバイナリと ASCII の両方を読む。STL には頂点の共有がないので、座標が完全に一致する角を
 1つの頂点にまとめてから検査する（少しでもずれた角はまとめない。その隙間は穴として報告される）。
+PLY は ASCII とバイナリ（どちらのバイト順も）を、どのプロパティ型でも読む。バイナリの座標は
+そのままの値（float32・float64・整数）、ASCII は OBJ と同じに読む。他のプロパティや要素は読み飛ばす。
 
 四面体メッシュ（CAE 用、Gmsh の `.msh`）も検査できる：T1 節点番号、T2 体積が正、T3 3つ以上の四面体が
 共有する面がない、T4 隣り合う四面体が共有面の両側にある、T5 境界面が上の曲面検査1〜8をすべて通る。
@@ -41,9 +43,9 @@ Blender 拡張は10万組を使う。
 | `lean/MeshCheck/Spec/` | 仕様（正しいメッシュの定義と、検査器が約束すること） |
 | `lean/MeshCheck/Check/` | 実行する検査関数 |
 | `lean/MeshCheck/Proofs/` | 正しさの証明（主定理 `check_correct`） |
-| `lean/MeshCheck/Parse/` | OBJ・STL・MSH パーサーと 10進 → double の丸め（信頼部分） |
+| `lean/MeshCheck/Parse/` | OBJ・STL・PLY・MSH パーサーと 10進 → double の丸め（信頼部分） |
 | `lean/MeshCheck/Main.lean` | CLI |
-| `tests/` | テスト用 OBJ・STL・MSH と期待結果（`expected.json`） |
+| `tests/` | テスト用 OBJ・STL・PLY・MSH と期待結果（`expected.json`） |
 | `scripts/` | テスト実行、浮動小数点版の比較用チェッカー |
 | `PROOF_STATUS.ja.md` / `TRUSTED_BASE.ja.md` / `QUESTIONS.ja.md` / `DEMO.ja.md`（英語版は `.ja` なし） | 証明の状況 / 信頼部分 / 仕様の決定事項 / 浮動小数点版との比較 |
 

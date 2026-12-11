@@ -7,6 +7,7 @@ import MeshCheck.Spec.Report
 import MeshCheck.Check.Check
 import MeshCheck.Parse.Obj
 import MeshCheck.Parse.Stl
+import MeshCheck.Parse.Ply
 import MeshCheck.Proofs.Main
 import MeshCheck.Proofs.Sanity
 import MeshCheck.Spec.Tet

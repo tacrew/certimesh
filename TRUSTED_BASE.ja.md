@@ -36,6 +36,15 @@ Gmsh MSH（ASCII 2.x / 4.1）から `TetMesh` と節点・要素のタグを作�
 Gmsh 4.15 が実際に書いた `tests/gmsh_ball_v41.msh` と `tests/gmsh_box_v22.msh`。
 CLI での番号の付け替え（節点番号→タグ、境界面→要素タグと面番号）も証明していない。
 
+## 2c. PLY パーサー（`lean/MeshCheck/Parse/Ply.lean`）
+
+ASCII／バイナリ（どちらのバイト順も）PLY から `Mesh` を作る部分。証明していない。受け付ける書式は
+ファイル冒頭の説明にある。バイナリの値はビット列から正確に読む（float32・float64・8〜32ビット整数）。
+ASCII の座標は §3 の10進の読み取りを通る。テスト：`tests/ply_*.ply`（ASCII、両バイト順、float と double、
+NaN を含む読み飛ばす法線、色と辺の要素、CR LF、負の番号、四角形、NaN の座標、PLY でないファイル）。
+Rust 版との差分テストでも、ランダムな PLY（全型、余分なプロパティと要素、壊れたヘッダー、
+切れたデータと余ったデータ）で、メッセージまでバイト単位で一致を確認。
+
 ## 3. 10進 → double の丸め（`lean/MeshCheck/Parse/Binary64.lean`）
 
 座標の文字列を「最も近い double の正確な値」（有理数）に変換する部分。証明していない。
@@ -116,9 +125,8 @@ LLM や人に向けて、報告を「穴」「溶接されていない継ぎ目�
 ## 8. Blender 拡張での受け渡し（`blender/meshcheck/mesh.py`・`checkers.py`）
 
 Blender の判定は証明済みの Lean のプログラムが出す。そこへ渡す部分は証明していない：
-三角形分割（Blender の `loop_triangles`）、座標を最短の往復可能な10進数（Python の `repr`）で
-OBJ に書くこと（Lean のパーサーは同じ double に読み戻す。10進→double の丸めは `test_binary64.py`
-で Python と突き合わせ済み）、JSON を読んで番号を0始まりに直すこと。Rust 版の結果と完全に
+三角形分割（Blender の `loop_triangles`）、メッシュをバイナリ PLY（double のバイト列そのまま、
+リトルエンディアン。Lean のパーサーが正確に読む。§2c）で書くこと、JSON を読んで番号を0始まりに直すこと。Rust 版の結果と完全に
 一致するかを毎回比べるので、ここに誤りがあれば「CHECKERS DISAGREE」として表に出る。
 Windows 用のプログラムは Linux で生成した C を Windows 版 Lean のコンパイラで作る
 （`scripts/build_lean_windows.sh`）。C コンパイラとリンカ、Lean の実行時ライブラリは信頼する。

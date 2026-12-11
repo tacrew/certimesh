@@ -2,6 +2,7 @@ import MeshCheck.Check.Tet
 import MeshCheck.Parse.Obj
 import MeshCheck.Parse.Msh
 import MeshCheck.Parse.Stl
+import MeshCheck.Parse.Ply
 
 /-!
 # CLI: `lake exe meshcheck [--json] model.obj|model.stl` (surface) or `model.msh` (tetrahedra)
@@ -303,7 +304,7 @@ def tetReportText (path : String) (msh : Msh) (nm : Names) (r : TetReport) : Str
 "
   return out
 
-def usage : String := "usage: meshcheck [--json] [--max-pairs N] model.obj|model.stl|model.msh"
+def usage : String := "usage: meshcheck [--json] [--max-pairs N] model.obj|model.stl|model.ply|model.msh"
 
 /-- `--max-pairs N` (`N ≥ 1`) taken out of the arguments; `none` if it is malformed. -/
 def takeCap : List String → Option (Option ℕ × List String)
@@ -332,6 +333,11 @@ def main (args : List String) : IO UInt32 := do
   if ext.endsWith ".stl" then
     let bytes ← try IO.FS.readBinFile path catch e => return ← fail (toString e)
     return ← match parseStl bytes with
+      | .error e => fail e
+      | .ok m => surface m
+  if ext.endsWith ".ply" then
+    let bytes ← try IO.FS.readBinFile path catch e => return ← fail (toString e)
+    return ← match parsePly bytes with
       | .error e => fail e
       | .ok m => surface m
   let text ← try IO.FS.readFile path catch e => return ← fail (toString e)
