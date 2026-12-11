@@ -67,8 +67,9 @@ target/release/meshcheck-rs [--json] model.obj      # CLI（Lean 版と同じ出
 ```
 
 - C ABI：`rust/capi/include/meshcheck.h`、`libmeshcheck.so` / `libmeshcheck.a`。例は `rust/capi/examples/smoke.c`。
-- Python：`cd rust/python && maturin build --release` で wheel（abi3、Python 3.10 以上）。
-  `meshcheck.check(vertices, faces, base=0)`、`meshcheck.check_obj(path)`。結果は `--json` と同じ dict。
+- Python：`cd rust/python && maturin build --release` で wheel（abi3、Python 3.11 以上）。
+  `meshcheck.check(vertices, faces, base=0)`（n×3 の numpy 配列はメモリから直接読む。シーケンスも可）、
+  `meshcheck.check_obj(path)`・`check_stl`・`check_ply`。結果は `--json` と同じ dict。
 - 厳密計算：外積が 0 かどうか、点が平面・直線のどちら側か（orient2d / orient3d）を、浮動小数点の
   フィルタ（Shewchuk の誤差上界）で決まらないときだけ、Shewchuk の適応的な厳密計算（倍精度のまま）で
   正確に計算する。指数が極端な座標は多倍長整数で計算する。自己交差は分離する半空間で素早く否定し、残りを厳密な線形計画で決める。
@@ -86,7 +87,7 @@ target/release/meshcheck-rs [--json] model.obj      # CLI（Lean 版と同じ出
 両方で同じ三角形を検査し、判定と違反の一覧（全8項目と警告）が完全に一致することを毎回確かめる。
 食い違えば「CHECKERS DISAGREE」と出し、証明済みの側の判定を採る。パネルでは高速版の結果がすぐ出て、
 証明済みの検査器は Blender と並行して動く（その間も Blender は使え、パネルに「proving… N 秒」と止める
-ボタンが出る。18万面で約10秒、100万面で約25秒）。終われば証明済みの判定に置き換わる。
+ボタンが出る。18万面で約10秒、100万面で約18秒）。終われば証明済みの判定に置き換わる。
 パネルの「Proved Checker」や `verify=False` で切れる。スクリプトやフィードバック関数は
 `checkers.PROVED_TIME_LIMIT` 秒まで待つ。
 

@@ -222,12 +222,19 @@ fn uses(e: &Element) -> Result<Vec<Use>, String> {
     Ok(e.props.iter().map(|_| Use::Skip).collect())
 }
 
+type Words<'a> = std::iter::Filter<std::str::Split<'a, [char; 4]>, fn(&&'a str) -> bool>;
+
+fn data_words(text: &str) -> Words<'_> {
+    text.split([' ', '\t', '\n', '\r'])
+        .filter(|t| !t.is_empty())
+}
+
 struct Reader<'a> {
     bytes: &'a [u8],
     format: Format,
     pos: usize,
-    toks: Vec<&'a str>,
-    tok: usize,
+    /// ASCII: the words still to read
+    words: Words<'a>,
 }
 
 impl Reader<'_> {
@@ -253,7 +260,7 @@ impl Reader<'_> {
     }
     fn int(&mut self, t: Ty) -> Result<Option<i128>, String> {
         if self.format == Format::Ascii {
-            let Some(&s) = self.toks.get(self.tok) else {
+            let Some(s) = self.words.next() else {
                 return Ok(None);
             };
             let (neg, ds) = match s.as_bytes().first() {
@@ -272,28 +279,22 @@ impl Reader<'_> {
             } else {
                 t.parse::<i128>().unwrap_or(i128::MAX)
             };
-            self.tok += 1;
             return Ok(Some(if neg { -v } else { v }));
         }
         Ok(self.scalar(t)?.map(|x| x as i128))
     }
     fn coord(&mut self, t: Ty) -> Result<Option<f64>, String> {
         if self.format == Format::Ascii {
-            let Some(&s) = self.toks.get(self.tok) else {
+            let Some(s) = self.words.next() else {
                 return Ok(None);
             };
-            self.tok += 1;
             return parse_double(s).map(Some);
         }
         self.scalar(t)
     }
     fn skip(&mut self, t: Ty) -> bool {
         if self.format == Format::Ascii {
-            if self.tok < self.toks.len() {
-                self.tok += 1;
-                return true;
-            }
-            return false;
+            return self.words.next().is_some();
         }
         if self.pos + t.size() <= self.bytes.len() {
             self.pos += t.size();
@@ -309,21 +310,16 @@ pub fn parse_ply(b: &[u8]) -> Result<Mesh, String> {
     if !elems.iter().any(|e| e.name == "vertex") {
         return Err("PLY: no vertex element".into());
     }
-    let toks = if format == Format::Ascii {
-        std::str::from_utf8(&b[start..])
-            .map_err(|_| "PLY: the data is not text".to_string())?
-            .split([' ', '\t', '\n', '\r'])
-            .filter(|t| !t.is_empty())
-            .collect()
+    let text = if format == Format::Ascii {
+        std::str::from_utf8(&b[start..]).map_err(|_| "PLY: the data is not text".to_string())?
     } else {
-        Vec::new()
+        ""
     };
     let mut r = Reader {
         bytes: b,
         format,
         pos: start,
-        toks,
-        tok: 0,
+        words: data_words(text),
     };
     let mut mesh = Mesh::default();
     let (mut seen_vertex, mut seen_face) = (false, false);
@@ -378,14 +374,17 @@ pub fn parse_ply(b: &[u8]) -> Result<Mesh, String> {
                     };
                     return Err(at(&format!("{} vertices{more}", corners.len())));
                 }
-                let num = |v: i128| Index::N(if v < 0 { 0 } else { v as u128 + 1 });
-                mesh.faces
-                    .push([num(corners[0]), num(corners[1]), num(corners[2])]);
+                let num = |v: i128| if v < 0 { 0 } else { v as u128 + 1 };
+                mesh.faces.push(Index::face_n([
+                    num(corners[0]),
+                    num(corners[1]),
+                    num(corners[2]),
+                ]));
             }
         }
     }
     if format == Format::Ascii {
-        if r.tok < r.toks.len() {
+        if r.words.next().is_some() {
             return Err("PLY: data after the last element".into());
         }
     } else if r.pos < b.len() {

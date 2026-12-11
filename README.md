@@ -76,7 +76,7 @@ checks it as exported.
 
 The fast checker's result shows at once; the proved checker runs beside Blender, which stays
 usable, and the panel says "proving… N s" with a button to stop it until its verdict replaces
-the fast one (about 10 s for 180 000 faces, 25 s for a million). It can be switched off in the
+the fast one (about 10 s for 180 000 faces, 18 s for a million). It can be switched off in the
 panel ("Proved Checker"). Scripts and the feedback functions wait for it, up to
 `checkers.PROVED_TIME_LIMIT` seconds.
 
@@ -168,8 +168,9 @@ target/release/meshcheck-rs [--json] [--summary] model.obj
 ```
 
 - C: `rust/capi/include/meshcheck.h`, `libmeshcheck.so` / `.a`; example `rust/capi/examples/smoke.c`.
-- Python (3.10+): `cd rust/python && maturin build --release`; `meshcheck.check(vertices, faces)`,
-  `meshcheck.check_obj(path)`, returning the `--json` dict.
+- Python (3.11+): `cd rust/python && maturin build --release`; `meshcheck.check(vertices, faces)`
+  (n×3 numpy arrays, read straight from their memory, or sequences), `meshcheck.check_obj(path)`,
+  `check_stl`, `check_ply`, returning the `--json` dict.
 
 ## Why exact
 

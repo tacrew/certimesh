@@ -4,7 +4,7 @@ itself, in floating point).
 
 Run: blender -b --python blender/tests/bench_blender.py -- FILE.stl|FILE.obj ... > out.jsonl
 Each line, seconds: "read" (the mesh out of Blender), "fast" (the fast checker, all eight
-checks), "write" (the mesh as binary PLY for the proved checker), "proved" (the proved checker
+checks and the summary), "write" (the mesh as binary PLY for the proved checker), "proved" (the proved checker
 itself), "all" (Check Mesh as the button runs it), "bvh" (the toolbox's overlap), with
 "bvh_faces" and "faces_hit" (faces it and meshcheck find in intersecting pairs) and
 "blender_mb" / "proved_mb" (peak memory of Blender and of the proved checker's process).
@@ -44,7 +44,9 @@ for path in sys.argv[sys.argv.index("--") + 1:]:
 
     t = tm()
     import meshcheck as mc
-    r = mc.check(w.tolist(), tris.tolist(), base=0, max_pairs=ck.MAX_PAIRS)
+    # as Check Mesh calls it: the arrays as they are, with the summary
+    r = mc.check(co, tris, base=0, summary=True, summary_numbers=False, summary_vertices=w,
+                 max_pairs=ck.MAX_PAIRS)
     rec["fast"] = round(tm() - t, 3)
     fast_faces = {k for p in r["checks"]["self_intersection"]["pairs"] for k in p}
 

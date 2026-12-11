@@ -18,7 +18,7 @@ pub mod tet;
 
 pub use check::{Report, check, check_capped};
 pub use msh::{Msh, parse_msh};
-pub use parse::{Index, Mesh, parse_obj};
+pub use parse::{Index, Mesh, Number, parse_obj};
 pub use ply::parse_ply;
 pub use stl::parse_stl;
 pub use summary::{summarize, summarize_with, summary_text};

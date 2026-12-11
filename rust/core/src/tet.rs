@@ -133,7 +133,7 @@ pub fn tet_check(m: &Msh) -> TetReport {
         faces: r
             .boundary
             .iter()
-            .map(|f| f.map(|v| Index::N(v as u128)))
+            .map(|f| Index::face_n(f.map(|v| v as u128)))
             .collect(),
     });
     let used: HashSet<usize> = m.tets.iter().flatten().copied().collect();

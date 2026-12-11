@@ -83,6 +83,31 @@ def test_summary_intersections_per_pair_of_parts():
         assert 1 <= z0 and z1 <= 1.2 and x1 - x0 <= 1 and y1 - y0 <= 1, p["bbox"]
 
 
+def test_numpy_arrays():
+    """Arrays are read straight from memory, with the same results as lists."""
+    import numpy as np
+    from fractions import Fraction
+    sys_v = [(0.1, 0.0, 0.0), (1.0, 0.3, 0.0), (0.0, 1.0, 0.7), (0.2, 0.0, 1.0)]
+    want = meshcheck.check(sys_v, TET, summary=True, summary_vertices=V)
+    for vt in (np.float64,):
+        for ft in (np.int64, np.int32, np.uint32):
+            v, f = np.array(sys_v, dtype=vt), np.array(TET, dtype=ft)
+            assert meshcheck.check(v, f, summary=True, summary_vertices=np.array(V, float)) == want
+            assert meshcheck.check(v.ravel(), f.ravel(), summary=True, summary_vertices=V) == want
+    # not contiguous: every other row of a larger array
+    big = np.zeros((8, 3)); big[::2] = sys_v
+    assert meshcheck.check(big[::2], np.array(TET)[:, :], summary=True, summary_vertices=V) == want
+    # float32 values are taken exactly (as doubles)
+    v32 = np.array(sys_v, dtype=np.float32)
+    assert meshcheck.check(v32, TET) == meshcheck.check(v32.astype(np.float64).tolist(), TET)
+    assert Fraction(float(v32[0, 0])) != Fraction(1, 10)
+    for bad in [lambda: meshcheck.check(np.zeros(7), TET), lambda: meshcheck.check(V, np.zeros(4, np.int64))]:
+        try:
+            bad()
+        except ValueError:
+            continue
+        raise AssertionError("no ValueError")
+
 def test_errors():
     for bad in [lambda: meshcheck.check([(float("nan"), 0, 0)], []),
                 lambda: meshcheck.check(V, TET, base=2),

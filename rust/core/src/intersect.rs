@@ -162,30 +162,41 @@ fn dirs_apart(t: &Tri, u: &Tri) -> bool {
     (0..3).any(|k| ht[k] < lu[k] || hu[k] < lt[k])
 }
 
-/// `(k₁, k₂)`, `k₁ < k₂`, sorted, for every pair of faces that intersect.
-pub fn self_intersections(tris: &[Tri]) -> Vec<(usize, usize)> {
-    self_intersections_upto(tris, usize::MAX)
+/// A face as its number and its corners' numbers (1-based), in 16 bytes: the corners'
+/// positions are looked up only when a pair is tested (a `Tri` for every face took 104 bytes).
+pub type Face = (u32, [u32; 3]);
+
+fn tri(verts: &[P], f: &Face) -> Tri {
+    Tri {
+        k: f.0 as usize,
+        v: f.1.map(|x| x as usize),
+        p: f.1.map(|x| verts[x as usize - 1]),
+    }
 }
 
 /// The first `limit` pairs of `self_intersections` (sorted), without looking for the rest:
 /// the faces are taken in order (`tris` is sorted by number), each one's pairs sorted. Runs on
 /// all cores: pieces of faces in order, each piece's pairs kept in its place; with a limit,
 /// the first pieces are small and grow, and no more are started once enough pairs are found.
-pub fn self_intersections_upto(tris: &[Tri], limit: usize) -> Vec<(usize, usize)> {
-    let boxes: Vec<Bx> = tris.iter().map(Bx::of).collect();
+pub fn self_intersections_upto(verts: &[P], tris: &[Face], limit: usize) -> Vec<(usize, usize)> {
+    let boxes: Vec<Bx> = tris.iter().map(|f| Bx::of(&tri(verts, f))).collect();
     let tree = build(&boxes, (0..tris.len()).collect());
     // the pairs of faces `from..to`, in order
     let pairs = |from: usize, to: usize| {
         let mut out = Vec::new();
         let mut cand = Vec::new();
         let mut mine = Vec::new();
-        for (i, t) in tris.iter().enumerate().take(to).skip(from) {
+        for (i, f) in tris.iter().enumerate().take(to).skip(from) {
+            let t = tri(verts, f);
             cand.clear();
             query(&tree, &boxes, &boxes[i], &mut cand);
             mine.clear();
             for &j in &cand {
-                let u = &tris[j];
-                if t.k < u.k && !dirs_apart(t, u) && intersects(t, u) {
+                if f.0 >= tris[j].0 {
+                    continue;
+                }
+                let u = tri(verts, &tris[j]);
+                if !dirs_apart(&t, &u) && intersects(&t, &u) {
                     mine.push(u.k);
                 }
             }

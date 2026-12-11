@@ -135,6 +135,34 @@ fn list_text(xs: &[usize]) -> String {
 /// The summary of `r`, the report of `m`, as JSON:
 /// `{"ok", "message", "mesh": {...}, "shells": [...], "problems": [...], "warnings": [...]}`.
 /// Each problem: `{"check": 1..8, "kind", "message", "where": [x, y, z], "bbox", ...numbers}`.
+/// Edges with the faces on them (positions in `valid`), as one sorted array of
+/// `(edge, face)` instead of a map of lists.
+struct EdgeTable(Vec<((u32, u32), u32)>);
+
+impl EdgeTable {
+    fn new(valid: &[(usize, [usize; 3])]) -> EdgeTable {
+        let mut e = Vec::with_capacity(3 * valid.len());
+        for (j, (_, f)) in valid.iter().enumerate() {
+            for (u, v) in [(f[0], f[1]), (f[1], f[2]), (f[2], f[0])] {
+                e.push(((u.min(v) as u32, u.max(v) as u32), j as u32));
+            }
+        }
+        e.sort_unstable();
+        EdgeTable(e)
+    }
+    /// The entries of each edge, edge by edge (faces in increasing order).
+    fn groups(&self) -> impl Iterator<Item = &[((u32, u32), u32)]> {
+        self.0.chunk_by(|a, b| a.0 == b.0)
+    }
+    /// The entries of edge `u`-`v`.
+    fn faces(&self, u: usize, v: usize) -> &[((u32, u32), u32)] {
+        let key = (u.min(v) as u32, u.max(v) as u32);
+        let lo = self.0.partition_point(|x| x.0 < key);
+        let hi = self.0.partition_point(|x| x.0 <= key);
+        &self.0[lo..hi]
+    }
+}
+
 /// Numbers of vertices and faces are 1-based, as in the report.
 pub fn summarize(m: &Mesh, r: &Report) -> Value {
     summarize_with(m, r, true)
@@ -155,7 +183,7 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
     // index-valid faces, 1-based vertex numbers
     let mut valid: Vec<(usize, [usize; 3])> = Vec::new();
     for (i, f) in m.faces.iter().enumerate() {
-        let pos = f.clone().map(|x| x.position(n));
+        let pos = f.map(|x| x.position(n));
         if let [Some(a), Some(b), Some(c)] = pos
             && a != b
             && b != c
@@ -164,25 +192,19 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             valid.push((i + 1, [a + 1, b + 1, c + 1]));
         }
     }
-    let face_index: HashMap<usize, usize> =
-        valid.iter().enumerate().map(|(j, x)| (x.0, j)).collect();
+    // the position in `valid` of face `k` (`valid` is sorted by face number)
+    let face_index = |k: usize| valid.binary_search_by_key(&k, |x| x.0).ok();
     let fpts = |j: usize| valid[j].1.map(vpos);
     let centre_of = |j: usize| {
         let p = fpts(j);
         [0, 1, 2].map(|i| (p[0][i] + p[1][i] + p[2][i]) / 3.0)
     };
-    // edges → faces (positions in `valid`)
-    let mut edge_faces: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
-    for (j, (_, f)) in valid.iter().enumerate() {
-        for (u, v) in [(f[0], f[1]), (f[1], f[2]), (f[2], f[0])] {
-            edge_faces.entry((u.min(v), u.max(v))).or_default().push(j);
-        }
-    }
+    let edge_faces = EdgeTable::new(&valid);
     // shells: faces joined across shared edges
     let mut dsu = Dsu::new(valid.len());
-    for fs in edge_faces.values() {
+    for fs in edge_faces.groups() {
         for w in fs.windows(2) {
-            dsu.join(w[0], w[1]);
+            dsu.join(w[0].1 as usize, w[1].1 as usize);
         }
     }
     let mut shell_of = vec![0usize; valid.len()];
@@ -205,9 +227,9 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             sh_box[s].add(q);
         }
     }
-    for fs in edge_faces.values() {
+    for fs in edge_faces.groups() {
         if fs.len() != 2 {
-            sh_open[shell_of[fs[0]]] = true;
+            sh_open[shell_of[fs[0].1 as usize]] = true;
         }
     }
     let mut bbox = Bbox::empty();
@@ -255,7 +277,7 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
     if !r.degenerate.is_empty() {
         let mut b = Bbox::empty();
         for k in &r.degenerate {
-            if let Some(&j) = face_index.get(k) {
+            if let Some(j) = face_index(*k) {
                 for q in fpts(j) {
                     b.add(q);
                 }
@@ -423,11 +445,12 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             while let Some(j) = stack.pop() {
                 let f = valid[j].1;
                 for (u, v) in [(f[0], f[1]), (f[1], f[2]), (f[2], f[0])] {
-                    let fs = &edge_faces[&(u.min(v), u.max(v))];
+                    let fs = edge_faces.faces(u, v);
                     if fs.len() != 2 {
                         continue;
                     }
-                    let o = if fs[0] == j { fs[1] } else { fs[0] };
+                    let (a, b) = (fs[0].1 as usize, fs[1].1 as usize);
+                    let o = if a == j { b } else { a };
                     if parity[o].is_none() {
                         // consistent neighbours walk the edge the other way
                         let same = dir_has(o, u, v);
@@ -457,7 +480,7 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
         flipped.sort_unstable();
         let mut b = Bbox::empty();
         for k in &flipped {
-            b.add(centre_of(face_index[k]));
+            b.add(centre_of(face_index(*k).unwrap()));
         }
         if flipped.is_empty() {
             add(
@@ -493,7 +516,7 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
     if !r.self_intersections.is_empty() {
         let mut d = Dsu::new(valid.len());
         for &(a, b) in &r.self_intersections {
-            let (i, j) = (face_index[&a], face_index[&b]);
+            let (i, j) = (face_index(a).unwrap(), face_index(b).unwrap());
             if shell_of[i] == shell_of[j] {
                 d.join(i, j);
             }
@@ -511,7 +534,7 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
         let mut clusters: BTreeMap<usize, (usize, Vec<usize>, Bbox)> = BTreeMap::new();
         let mut order: HashMap<(usize, usize), usize> = HashMap::new();
         for &(a, b) in &r.self_intersections {
-            let (i, j) = (face_index[&a], face_index[&b]);
+            let (i, j) = (face_index(a).unwrap(), face_index(b).unwrap());
             let (si, sj) = (shell_of[i], shell_of[j]);
             // shells are numbered from 1, so (0, root) never equals a pair of shells
             let key = if si == sj {
@@ -556,14 +579,14 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             faces.dedup();
             let mut shells: Vec<usize> = Vec::new();
             for f in &faces {
-                shells.push(shell_of[face_index[f]]);
+                shells.push(shell_of[face_index(*f).unwrap()]);
             }
             shells.sort_unstable();
             shells.dedup();
             // parts that only meet along an unwelded seam touch there, which counts as intersecting
             let seam = !seam_vertices.is_empty()
                 && faces.iter().all(|f| {
-                    valid[face_index[f]]
+                    valid[face_index(*f).unwrap()]
                         .1
                         .iter()
                         .any(|v| seam_vertices.contains(v))

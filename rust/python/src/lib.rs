@@ -15,6 +15,7 @@ use meshcheck_core::{
     Index, Mesh, check as check_mesh, check_capped, parse_obj, parse_ply, parse_stl, summarize,
     summarize_with,
 };
+use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyAny;
@@ -64,8 +65,52 @@ fn to_py(py: Python<'_>, v: &Value) -> PyResult<Py<PyAny>> {
     Ok(json.call_method1("loads", (v.to_string(),))?.unbind())
 }
 
-/// Check a mesh: `vertices` = sequence of (x, y, z) floats, `faces` = sequence of (a, b, c)
-/// vertex numbers counted from `base` (0 or 1). With `summary`, the result also has "summary":
+/// Points from an n×3 (or flat 3n) buffer of doubles or floats, such as a numpy array (read
+/// straight from its memory), or else from a sequence of (x, y, z).
+fn points(py: Python<'_>, obj: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<[f64; 3]>> {
+    fn rows<T: Copy>(v: Vec<T>, what: &str, f: impl Fn(T) -> f64) -> PyResult<Vec<[f64; 3]>> {
+        let (rows, rest) = v.as_chunks::<3>();
+        if !rest.is_empty() {
+            return Err(PyValueError::new_err(format!(
+                "{what} must have 3 numbers per row"
+            )));
+        }
+        Ok(rows.iter().map(|r| r.map(&f)).collect())
+    }
+    if let Ok(b) = PyBuffer::<f64>::get(obj) {
+        return rows(b.to_vec(py)?, what, |x| x);
+    }
+    if let Ok(b) = PyBuffer::<f32>::get(obj) {
+        return rows(b.to_vec(py)?, what, f64::from);
+    }
+    obj.extract()
+}
+
+/// Triples of integers from an n×3 (or flat 3n) buffer of 64- or 32-bit integers, such as a
+/// numpy array (read straight from its memory), or else from a sequence of (a, b, c).
+fn triples(py: Python<'_>, obj: &Bound<'_, PyAny>) -> PyResult<Vec<[i64; 3]>> {
+    fn rows<T: Copy>(v: Vec<T>, f: impl Fn(T) -> i64) -> PyResult<Vec<[i64; 3]>> {
+        let (rows, rest) = v.as_chunks::<3>();
+        if !rest.is_empty() {
+            return Err(PyValueError::new_err("faces must have 3 numbers per row"));
+        }
+        Ok(rows.iter().map(|r| r.map(&f)).collect())
+    }
+    if let Ok(b) = PyBuffer::<i64>::get(obj) {
+        return rows(b.to_vec(py)?, |x| x);
+    }
+    if let Ok(b) = PyBuffer::<i32>::get(obj) {
+        return rows(b.to_vec(py)?, i64::from);
+    }
+    if let Ok(b) = PyBuffer::<u32>::get(obj) {
+        return rows(b.to_vec(py)?, i64::from);
+    }
+    obj.extract()
+}
+
+/// Check a mesh: `vertices` = n×3 numpy array (float64 or float32) or sequence of (x, y, z)
+/// floats, `faces` = n×3 numpy array (int64, int32 or uint32) or sequence of (a, b, c) vertex
+/// numbers counted from `base` (0 or 1). With `summary`, the result also has "summary":
 /// the problems grouped and located (see `meshcheck-rs --summary`); its messages name vertex
 /// and face numbers (1-based) only with `summary_numbers`. `summary_vertices`, if given (one
 /// point per vertex), are the positions the summary speaks of (for example world coordinates);
@@ -77,14 +122,19 @@ fn to_py(py: Python<'_>, v: &Value) -> PyResult<Py<PyAny>> {
 #[allow(clippy::too_many_arguments)] // the Python keyword arguments
 fn check(
     py: Python<'_>,
-    vertices: Vec<[f64; 3]>,
-    faces: Vec<[i64; 3]>,
+    vertices: &Bound<'_, PyAny>,
+    faces: &Bound<'_, PyAny>,
     base: i64,
     summary: bool,
     summary_numbers: bool,
-    summary_vertices: Option<Vec<[f64; 3]>>,
+    summary_vertices: Option<&Bound<'_, PyAny>>,
     max_pairs: Option<usize>,
 ) -> PyResult<Py<PyAny>> {
+    let vertices = points(py, vertices, "vertices")?;
+    let faces = triples(py, faces)?;
+    let summary_vertices = summary_vertices
+        .map(|v| points(py, v, "summary_vertices"))
+        .transpose()?;
     if max_pairs == Some(0) {
         return Err(PyValueError::new_err("max_pairs must be at least 1"));
     }
@@ -113,13 +163,13 @@ fn check(
         faces: faces
             .iter()
             .map(|f| {
-                f.map(|i| {
+                Index::face_n(f.map(|i| {
                     if i + shift < 0 {
-                        Index::N(0)
+                        0
                     } else {
-                        Index::N((i + shift) as u128)
+                        (i + shift) as u128
                     }
-                })
+                }))
             })
             .collect(),
     };

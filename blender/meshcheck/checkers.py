@@ -223,10 +223,10 @@ def check_mesh(mesh, matrix=None, verify=True):
     "proved": None, "proved_note": "running", and "proved_run" holds the `ProvedRun`, whose
     result `take_proved` puts in."""
     co, tris, polys = meshdata.read(mesh)
-    verts, tl = co.tolist(), tris.tolist()
-    wv = meshdata.world(co, matrix).tolist() if matrix is not None else None
-    # the checks use the stored coordinates; the summary speaks in world coordinates
-    r = mc.check(verts, tl, base=0, summary=True, summary_numbers=False, summary_vertices=wv,
+    wv = meshdata.world(co, matrix) if matrix is not None else None
+    # the checks use the stored coordinates; the summary speaks in world coordinates (the
+    # arrays go to the module as they are, read from their memory)
+    r = mc.check(co, tris, base=0, summary=True, summary_numbers=False, summary_vertices=wv,
                  max_pairs=MAX_PAIRS)
     # "proved": None (not run, not bundled or out of time: "proved_note" says which), else
     # whether the proved checker says OK and whether the fast checker's results are the same

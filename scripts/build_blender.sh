@@ -24,7 +24,7 @@ trap 'rm -rf "$BUILD"' EXIT
 rustup target list --installed | grep -q x86_64-pc-windows-gnu || rustup target add x86_64-pc-windows-gnu
 (cd rust/python &&
   maturin build -q --release --zig --compatibility manylinux2014 -o "$BUILD/wheels" >/dev/null &&
-  maturin build -q --release --zig --target x86_64-pc-windows-gnu -i python3.10 -o "$BUILD/wheels" >/dev/null)
+  maturin build -q --release --zig --target x86_64-pc-windows-gnu -i python3.11 -o "$BUILD/wheels" >/dev/null)
 # the proved checker for each platform
 (cd lean && PATH="$HOME/.elan/bin:$PATH" lake build meshcheck >/dev/null)
 mkdir -p "$BUILD/lean"

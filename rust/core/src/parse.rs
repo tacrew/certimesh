@@ -1,20 +1,40 @@
 //! The OBJ subset, read exactly as `lean/MeshCheck/Parse/Obj.lean` reads it.
 
-/// A vertex number as written in a face (1-based). Numbers too large for `u128` are kept as
-/// their digits (no leading zeros), so that equality is still exact.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Index {
+/// A vertex number as read from a file (1-based), before it goes into a face. Numbers too large
+/// for `u128` are kept as their digits (no leading zeros), so that equality is still exact.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Number {
     N(u128),
     Big(String),
 }
 
+/// A vertex number in a face (1-based; 0 names no vertex), in 8 bytes. A number of `MARK` or
+/// more names no vertex either (no mesh has that many), and the checks only ask whether it
+/// equals another number of its face: it is kept as `MARK + t`, `t` the first item of the face
+/// with the same number (see `Index::face`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Index(u64);
+
+const MARK: u64 = u64::MAX - 2;
+
 impl Index {
+    /// A face from the three numbers read.
+    pub fn face(ns: [Number; 3]) -> [Index; 3] {
+        let one = |j: usize| match ns[j] {
+            Number::N(v) if v < MARK as u128 => Index(v as u64),
+            _ => Index(MARK + (0..j).find(|&t| ns[t] == ns[j]).unwrap_or(j) as u64),
+        };
+        [one(0), one(1), one(2)]
+    }
+
+    /// A face from three numbers.
+    pub fn face_n(ns: [u128; 3]) -> [Index; 3] {
+        Index::face(ns.map(Number::N))
+    }
+
     /// The 0-based position if `1 ≤ self ≤ n`.
-    pub fn position(&self, n: usize) -> Option<usize> {
-        match self {
-            Index::N(i) if *i >= 1 && *i <= n as u128 => Some(*i as usize - 1),
-            _ => None,
-        }
+    pub fn position(self, n: usize) -> Option<usize> {
+        (self.0 >= 1 && self.0 < MARK && self.0 <= n as u64).then(|| self.0 as usize - 1)
     }
 }
 
@@ -69,16 +89,16 @@ pub(crate) fn parse_double(s: &str) -> Result<f64, String> {
 }
 
 /// Parse a run of ASCII digits exactly (leading zeros dropped).
-fn parse_digits(ds: &str) -> Index {
+fn parse_digits(ds: &str) -> Number {
     let t = ds.trim_start_matches('0');
     match t.parse::<u128>() {
-        Ok(v) => Index::N(v),
-        Err(_) if t.is_empty() => Index::N(0),
-        Err(_) => Index::Big(t.to_string()),
+        Ok(v) => Number::N(v),
+        Err(_) if t.is_empty() => Number::N(0),
+        Err(_) => Number::Big(t.to_string()),
     }
 }
 
-fn face_index(nv: usize, item: &str) -> Result<Index, String> {
+fn face_index(nv: usize, item: &str) -> Result<Number, String> {
     let v = item.split('/').next().unwrap_or("");
     let (neg, ds) = match v.strip_prefix('-') {
         Some(r) => (true, r),
@@ -93,9 +113,9 @@ fn face_index(nv: usize, item: &str) -> Result<Index, String> {
     }
     // nv + 1 - i, natural subtraction (≤ 0 becomes 0)
     let top = nv as u128 + 1;
-    Ok(Index::N(match i {
-        Index::N(i) => top.saturating_sub(i),
-        Index::Big(_) => 0,
+    Ok(Number::N(match i {
+        Number::N(i) => top.saturating_sub(i),
+        Number::Big(_) => 0,
     }))
 }
 
@@ -142,7 +162,7 @@ fn parse_line(m: &mut Mesh, line: &str) -> Result<(), String> {
                 face_index(nv, rest[1])?,
                 face_index(nv, rest[2])?,
             ];
-            m.faces.push(f);
+            m.faces.push(Index::face(f));
         }
         _ => {}
     }

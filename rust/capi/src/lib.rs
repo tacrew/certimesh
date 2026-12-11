@@ -114,7 +114,7 @@ pub fn mesh_from_arrays(xyz: &[f64], faces: &[u64], index_base: c_int) -> Result
         .as_chunks::<3>()
         .0
         .iter()
-        .map(|c| c.map(|i| Index::N(i as u128 + shift)))
+        .map(|c| Index::face_n(c.map(|i| i as u128 + shift)))
         .collect();
     Ok(Mesh { vertices, faces })
 }

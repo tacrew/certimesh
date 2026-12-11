@@ -43,7 +43,7 @@ impl Welder {
             .as_chunks::<3>()
             .0
             .iter()
-            .map(|f| [0, 1, 2].map(|j| Index::N(id[f[j]] as u128)))
+            .map(|f| Index::face_n([0, 1, 2].map(|j| id[f[j]] as u128)))
             .collect();
         Mesh { vertices, faces }
     }

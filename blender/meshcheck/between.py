@@ -189,7 +189,7 @@ def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
     parts = [_world_triangles(o, use_modifiers, dg) for o in objects]
     boxes = [(w[t.ravel()].min(axis=0), w[t.ravel()].max(axis=0)) if len(t) else None
              for w, t, _, _ in parts]
-    verts, tris, owner = [], [], []
+    vparts, tparts, owner, nv = [], [], [], 0
     for i, (w, t, _, _) in enumerate(parts):
         if not len(t):
             continue
@@ -201,10 +201,12 @@ def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
         ks = np.nonzero(keep)[0]
         if not len(ks):
             continue
-        base = len(verts)
-        verts.extend(map(tuple, w.tolist()))
-        tris.extend(map(tuple, (t[ks] + base).tolist()))
+        vparts.append(w)
+        tparts.append(t[ks] + nv)
+        nv += len(w)
         owner.extend((i, int(k)) for k in ks)
+    verts = np.concatenate(vparts) if vparts else np.zeros((0, 3))
+    tris = np.concatenate(tparts) if tparts else np.zeros((0, 3), dtype=np.int64)
 
     def cross(pairs):
         out = {}
@@ -218,13 +220,13 @@ def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
     r = {"polygons": [p for _, _, p, _ in parts], "applied": [a for _, _, _, a in parts],
          "proved": None, "truncated": False}
     r["pairs"] = {}
-    if tris:
+    if len(tris):
         si = mc.check(verts, tris, base=0, max_pairs=MAX_PAIRS)["checks"]["self_intersection"]
         fast = si["pairs"]
         r["truncated"] = si["truncated"]
         r["pairs"] = cross(fast)
     r["proved_note"] = "not asked for"
-    if verify and tris:
+    if verify and len(tris):
         lean, r["proved_note"] = proved_check(verts, tris)
         if lean is not None:
             proved = lean["checks"]["self_intersection"]["pairs"]
