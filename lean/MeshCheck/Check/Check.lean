@@ -15,19 +15,24 @@ open Spec
 def checkWith (m : Mesh) (sis : List (Nat × Nat)) : Report :=
   let n := m.vertices.length
   let vs := m.vertices.toArray
-  -- one sorted array at a time: the undirected one is dropped before the directed one is made
-  let und := sortedSides n m edgeKeys
-  let boundary := sidesWhere n m und (· == 1)
-  let nonManifold := sidesWhere n m und (3 ≤ ·)
-  let misoriented := sidesWhere n m (sortedSides n m Face.directedEdges) (2 ≤ ·)
+  -- three sorted arrays, made and read in parallel: undirected sides (checks 3), directed
+  -- sides (check 4), corners (check 7)
+  let size := m.faces.length
+  let r := par2 size
+    (fun _ => par2 size
+      (fun _ =>
+        let und := sortedSides n m edgeKeys
+        (sidesWhere n m und (· == 1), sidesWhere n m und (3 ≤ ·)))
+      (fun _ => sidesWhere n m (sortedSides n m Face.directedEdges) (2 ≤ ·)))
+    (fun _ => pinched n m)
   { outOfRange := facesWhere m fun f => !allInRange n f
     repeatedIndex := facesWhere m fun f => !distinct f
     degenerate := facesWhere m fun f => indexValid n f && degenerate vs f
-    boundary := boundary
-    nonManifold := nonManifold
-    misoriented := misoriented
+    boundary := r.1.1.1
+    nonManifold := r.1.1.2
+    misoriented := r.1.2
     selfIntersections := sis
-    pinched := pinched n m
+    pinched := r.2
     volumeSign := volumeSign m
     isolated := isolated n m }
 

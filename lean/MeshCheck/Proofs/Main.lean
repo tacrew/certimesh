@@ -16,6 +16,18 @@ variable (m : Mesh)
 
 /-! ## The main theorem -/
 
+/-- The lists of checks 3, 4 and 7, which `checkWith` computes side by side. -/
+theorem check_sides :
+    (check m).boundary =
+      sidesWhere m.vertices.length m (sortedSides m.vertices.length m edgeKeys) (· == 1) ∧
+    (check m).nonManifold =
+      sidesWhere m.vertices.length m (sortedSides m.vertices.length m edgeKeys) (3 ≤ ·) ∧
+    (check m).misoriented =
+      sidesWhere m.vertices.length m (sortedSides m.vertices.length m Face.directedEdges)
+        (2 ≤ ·) ∧
+    (check m).pinched = pinched m.vertices.length m := by
+  simp only [check, checkWith, par2_eq, and_self]
+
 theorem check_correct : (check m).Correct m := by
   -- the lists
   have h_oor : ListsExactly (check m).outOfRange m.outOfRangeFaces := by
@@ -43,8 +55,10 @@ theorem check_correct : (check m).Correct m := by
   have hnd_d : ∀ d, (entries (directedSides m.vertices.length m) d).Nodup :=
     entries_flatMap_nodup _ Face.directedEdges (good_snd_nodup m)
       fun x hx => directedEdges_nodup (mem_good_distinct m hx)
+  obtain ⟨c_bnd, c_nm, c_mis, c_pin⟩ := check_sides m
   have h_bnd : ListsWithFaces ((check m).boundary.map Report.unordered) m.boundaryEdges
       m.facesOn := by
+    rw [c_bnd]
     have := listsWithFaces_unordered m (P := fun n => n == 1) rfl <| listsWithFaces_sidesWhere m
       edgeKeys edgeKeys_snd (facesOnKey m) (fun _ _ => mem_sides m) hnd_s (fun n => n == 1) rfl
     have hs : {e | (fun n => n == 1) (m.facesOn e).ncard = true} = m.boundaryEdges := by
@@ -52,6 +66,7 @@ theorem check_correct : (check m).Correct m := by
     rw [hs] at this; exact this
   have h_nm : ListsWithFaces ((check m).nonManifold.map Report.unordered) m.nonManifoldEdges
       m.facesOn := by
+    rw [c_nm]
     have := listsWithFaces_unordered m (P := fun n => decide (3 ≤ n)) rfl <|
       listsWithFaces_sidesWhere m edgeKeys edgeKeys_snd (facesOnKey m) (fun _ _ => mem_sides m)
         hnd_s (fun n => decide (3 ≤ n)) rfl
@@ -59,6 +74,7 @@ theorem check_correct : (check m).Correct m := by
       ext e; simp [nonManifoldEdges]
     rw [hs] at this; exact this
   have h_mis : ListsWithFaces (check m).misoriented m.misorientedEdges m.facesAlong := by
+    rw [c_mis]
     have := listsWithFaces_sidesWhere m Face.directedEdges directedEdges_snd m.facesAlong
       (fun _ _ => mem_directedSides m) hnd_d (fun n => decide (2 ≤ n)) rfl
     have hs : {d | (fun n => decide (2 ≤ n)) (m.facesAlong d).ncard = true} =
@@ -86,7 +102,8 @@ theorem check_correct : (check m).Correct m := by
     selfIntersections_spec m
   have v6 : (check m).check6 = true ↔ m.NoSelfIntersection := by
     rw [NoSelfIntersection, ← isEmpty_iff h_si, Report.check6]
-  have h_pin : ListsExactly (check m).pinched m.pinchedVertices := pinched_spec m
+  have h_pin : ListsExactly (check m).pinched m.pinchedVertices :=
+    c_pin ▸ pinched_spec m
   have v7 : (check m).check7 = true ↔ m.NoPinchedVertices := by
     rw [NoPinchedVertices, ← isEmpty_iff h_pin, Report.check7]
   have h_vol : (check m).volumeSign = qsign m.volume6 := volumeSign_spec m

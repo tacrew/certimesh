@@ -184,7 +184,48 @@ end Fan
 
 /-! ## The fans of the mesh -/
 
+/-- `(v, (k, w₁, w₂))` for each corner `v` of each index-valid face `k`: all fan entries. -/
+def corners (n : ℕ) (m : Mesh) : List (ℕ × ℕ × ℕ × ℕ) :=
+  ((numbered m).filter (fun x => indexValid n x.1)).flatMap fun (f, k) =>
+    [(f.a, k, f.b, f.c), (f.b, k, f.c, f.a), (f.c, k, f.a, f.b)]
+
+/-- `(v, k)` for each corner `v` of each index-valid face `k`: what `packedCorners` packs. -/
+def cornerKeys (n : ℕ) (m : Mesh) : List (ℕ × ℕ) :=
+  ((numbered m).filter (fun x => indexValid n x.1)).flatMap fun x =>
+    [x.1.a, x.1.b, x.1.c].map (·, x.2)
+
 variable (m : Mesh)
+
+theorem packedCorners_eq (n f : ℕ) :
+    packedCorners n m f = ((cornerKeys n m).map fun p => p.1 * f + p.2).toArray := by
+  suffices ∀ (l : List (Face × ℕ)) (acc : Array ℕ), l.foldl (fun acc x =>
+      if indexValid n x.1 then
+        [x.1.a, x.1.b, x.1.c].foldl (fun acc v => acc.push (v * f + x.2)) acc
+      else acc) acc = acc ++ ((((l.filter fun x => indexValid n x.1).flatMap
+        fun x => [x.1.a, x.1.b, x.1.c].map (·, x.2))).map fun p => p.1 * f + p.2).toArray by
+    rw [packedCorners, this, cornerKeys]; simp
+  intro l
+  induction l with
+  | nil => simp
+  | cons x l ih =>
+    intro acc
+    rw [List.foldl_cons, ih]
+    split <;> simp_all
+
+theorem mem_cornerKeys {v k : ℕ} : (v, k) ∈ cornerKeys m.vertices.length m ↔
+    ∃ f, m.face k = some f ∧ m.IndexValid f ∧ (v = f.a ∨ v = f.b ∨ v = f.c) := by
+  simp only [cornerKeys, List.mem_flatMap, List.mem_map, List.mem_cons, List.not_mem_nil,
+    or_false, Prod.mk.injEq]
+  constructor
+  · rintro ⟨⟨f, k'⟩, hg, v', hv', rfl, rfl⟩
+    obtain ⟨hf, hv⟩ := (mem_good m).mp hg
+    exact ⟨f, hf, hv, by rcases hv' with rfl | rfl | rfl <;> simp⟩
+  · rintro ⟨f, hf, hv, h⟩
+    exact ⟨(f, k), (mem_good m).mpr ⟨hf, hv⟩, v, by rcases h with rfl | rfl | rfl <;> simp,
+      rfl, rfl⟩
+
+theorem faceAt_toArray (k : ℕ) : faceAt m.faces.toArray k = m.face k := by
+  cases k <;> simp [faceAt, Mesh.face]
 
 theorem mem_corners {v k w₁ w₂ : ℕ} : (v, k, w₁, w₂) ∈ corners m.vertices.length m ↔
     ∃ f, m.face k = some f ∧ m.IndexValid f ∧
@@ -265,31 +306,69 @@ theorem pinched_fan : v ∈ m.pinchedVertices ↔ fanSplit L = true := by
 
 end Vertex
 
+/-- The fan built from a run of faces `ks` of `v` is the fan of `v`. -/
+theorem mem_fanOf {v : ℕ} {ks : List ℕ}
+    (hks : ∀ k, k ∈ ks ↔ (v, k) ∈ cornerKeys m.vertices.length m) :
+    ∀ x, x ∈ fanOf m.faces.toArray v ks ↔ (v, x) ∈ corners m.vertices.length m := by
+  rintro ⟨k, w₁, w₂⟩
+  rw [mem_corners]
+  simp only [fanOf, List.mem_filterMap, faceAt_toArray, Option.map_eq_some_iff, Prod.mk.injEq]
+  constructor
+  · rintro ⟨k', hk', f, hf, rfl, hw⟩
+    obtain ⟨f', hf', hv, hc⟩ := (mem_cornerKeys m).mp ((hks k').mp hk')
+    rw [hf] at hf'
+    cases hf'
+    refine ⟨f, hf, hv, ?_⟩
+    obtain ⟨-, -, -, hab, hbc, hac⟩ := hv
+    simp only [others] at hw
+    rcases hc with rfl | rfl | rfl
+    · simp_all
+    · simp only [Ne.symm hab, ite_false, ite_true, Prod.mk.injEq] at hw; simp_all
+    · simp only [Ne.symm hac, Ne.symm hbc, ite_false, Prod.mk.injEq] at hw; simp_all
+  · rintro ⟨f, hf, hv, h⟩
+    refine ⟨k, (hks k).mpr ((mem_cornerKeys m).mpr ⟨f, hf, hv, ?_⟩), f, hf, rfl, ?_⟩
+    · rcases h with ⟨h, -, -⟩ | ⟨h, -, -⟩ | ⟨h, -, -⟩ <;> simp [h]
+    · obtain ⟨-, -, -, hab, hbc, hac⟩ := hv
+      simp only [others]
+      rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+      · simp
+      · simp [Ne.symm hab]
+      · simp [Ne.symm hac, Ne.symm hbc]
+
 theorem pinched_spec : ListsExactly (pinched m.vertices.length m) m.pinchedVertices := by
-  set C := corners m.vertices.length m
-  have hp := List.mergeSort_perm
-    (((group C).toList.filter fun p => fanSplit p.2).map Prod.fst) (fun a b => decide (a ≤ b))
-  refine ⟨hp.nodup_iff.mpr ?_, fun v => ?_⟩
-  · have h := Std.HashMap.distinct_keys_toList (m := group C)
-    refine List.Nodup.sublist (List.filter_sublist.map _) ?_
-    rw [List.Nodup, List.pairwise_map]
-    exact h.imp fun hab => by simpa using hab
-  · rw [pinched, hp.mem_iff, List.mem_map]
-    have hL : ∀ x, x ∈ (entries C v).reverse ↔ (v, x) ∈ C := fun x => by
-      rw [List.mem_reverse, mem_entries]
-    rw [pinched_fan hL]
-    constructor
-    · rintro ⟨⟨v', L⟩, hm, rfl⟩
-      rw [List.mem_filter, Std.HashMap.mem_toList_iff_getElem?_eq_some, group_getElem?] at hm
-      split at hm
-      · simp at hm
-      · simp only [Option.some.injEq] at hm; rw [hm.1]; exact hm.2
-    · intro h
-      refine ⟨(v, (entries C v).reverse), ?_, rfl⟩
-      rw [List.mem_filter, Std.HashMap.mem_toList_iff_getElem?_eq_some, group_getElem?]
-      split
-      · rename_i he; simp [he, fanSplit] at h
-      · exact ⟨rfl, h⟩
+  have hb : ∀ p ∈ cornerKeys m.vertices.length m, p.2 < m.faces.length + 1 := by
+    intro p hp
+    simp only [cornerKeys, List.mem_flatMap, List.mem_map] at hp
+    obtain ⟨x, hx, v, -, rfl⟩ := hp
+    exact good_lt m hx
+  obtain ⟨hnd, hmem, hex⟩ := runs_packed (cornerKeys m.vertices.length m) _ hb
+  have hpin : pinched m.vertices.length m =
+      ((runs (m.faces.length + 1) (((cornerKeys m.vertices.length m).map
+        fun p => p.1 * (m.faces.length + 1) + p.2).mergeSort fun a b => decide (a ≤ b))).filter
+          fun r => fanSplit (fanOf m.faces.toArray r.1 r.2)).map Prod.fst := by
+    rw [pinched, runsWhere_eq, Array.toList_mergeSort, packedCorners_eq, List.toList_toArray]
+  rw [hpin]
+  refine ⟨hnd.sublist (List.filter_sublist.map _), fun v => ?_⟩
+  simp only [List.mem_map, List.mem_filter]
+  constructor
+  · rintro ⟨r, ⟨hr, hQ⟩, rfl⟩
+    exact (pinched_fan (mem_fanOf m (hmem r hr))).mpr hQ
+  · intro hv
+    by_cases h : ∃ r ∈ runs (m.faces.length + 1) (((cornerKeys m.vertices.length m).map
+        fun p => p.1 * (m.faces.length + 1) + p.2).mergeSort fun a b => decide (a ≤ b)), r.1 = v
+    · obtain ⟨r, hr, rfl⟩ := h
+      exact ⟨r, ⟨hr, (pinched_fan (mem_fanOf m (hmem r hr))).mp hv⟩, rfl⟩
+    · -- no corner at `v`: its fan is empty and does not fall apart
+      exfalso
+      have hL : ∀ x, x ∈ ([] : List (ℕ × ℕ × ℕ)) ↔ (v, x) ∈ corners m.vertices.length m := by
+        rintro ⟨k, w₁, w₂⟩
+        simp only [List.not_mem_nil, false_iff]
+        intro hx
+        obtain ⟨f, hf, hv', hc⟩ := (mem_corners m).mp hx
+        exact h (hex v k ((mem_cornerKeys m).mpr ⟨f, hf, hv', by
+          rcases hc with ⟨hc, -, -⟩ | ⟨hc, -, -⟩ | ⟨hc, -, -⟩ <;> simp [hc]⟩))
+      have := (pinched_fan hL).mp hv
+      simp [fanSplit] at this
 
 /-! ## Check 8 -/
 
@@ -314,7 +393,7 @@ theorem volumeSign_spec : volumeSign m = qsign m.volume6 := by
     intro xs
     conv_rhs => rw [← flatten_chunks grain xs]
     rw [List.map_flatten, List.sum_flatten, List.map_map]; rfl
-  simp only [volumeSign, parMap_eq, List.map_map, Function.comp_def, hfold, zero_add]
+  simp only [volumeSign, parMap_eq, hfold, zero_add]
   rw [hparts, zero_add, hsum]; rfl
 
 end MeshCheck.Check

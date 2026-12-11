@@ -23,17 +23,17 @@ def runs (f : ℕ) : List ℕ → List (ℕ × List ℕ)
       if x / f = k then (k, x % f :: vs) :: rest else (x / f, [x % f]) :: (k, vs) :: rest
     | [] => [(x / f, [x % f])]
 
-/-! ## `runsWhere` keeps the runs whose length satisfies `P` -/
+/-! ## `runsWhere` keeps the runs satisfying `Q` -/
 
-theorem foldr_runStep (P : ℕ → Bool) (f : ℕ) (xs : List ℕ) :
-    match xs.foldr (runStep P f) (none, []) with
-    | (some r, rs) => ∃ R, runs f xs = r :: R ∧ rs = R.filter fun r => P r.2.length
+theorem foldr_runStep (Q : ℕ × List ℕ → Bool) (f : ℕ) (xs : List ℕ) :
+    match xs.foldr (runStep Q f) (none, []) with
+    | (some r, rs) => ∃ R, runs f xs = r :: R ∧ rs = R.filter Q
     | (none, rs) => xs = [] ∧ rs = [] := by
   induction xs with
   | nil => simp
   | cons x xs ih =>
     rw [List.foldr_cons]
-    rcases hs : xs.foldr (runStep P f) (none, []) with ⟨_ | ⟨k, vs⟩, rs⟩
+    rcases hs : xs.foldr (runStep Q f) (none, []) with ⟨_ | ⟨k, vs⟩, rs⟩
     · rw [hs] at ih
       obtain ⟨rfl, rfl⟩ := ih
       exact ⟨[], by simp [runs], by simp⟩
@@ -46,12 +46,12 @@ theorem foldr_runStep (P : ℕ → Bool) (f : ℕ) (xs : List ℕ) :
         refine ⟨(k, vs) :: R, by simp [runs, hR, hx], ?_⟩
         simp only [keepRun, List.filter_cons]
 
-theorem runsWhere_eq (P : ℕ → Bool) (f : ℕ) (a : Array ℕ) :
-    runsWhere P f a = (runs f a.toList).filter fun r => P r.2.length := by
-  have h := foldr_runStep P f a.toList
+theorem runsWhere_eq (Q : ℕ × List ℕ → Bool) (f : ℕ) (a : Array ℕ) :
+    runsWhere Q f a = (runs f a.toList).filter Q := by
+  have h := foldr_runStep Q f a.toList
   rw [Array.foldr_toList] at h
   unfold runsWhere
-  rcases hs : a.foldr (runStep P f) (none, []) with ⟨_ | r, rs⟩ <;> rw [hs] at h
+  rcases hs : a.foldr (runStep Q f) (none, []) with ⟨_ | r, rs⟩ <;> rw [hs] at h
   · obtain ⟨h1, rfl⟩ := h
     simp [h1, runs]
   · obtain ⟨R, hR, rfl⟩ := h
@@ -133,6 +133,43 @@ theorem runsOf_runs (f : ℕ) {xs : List ℕ} (hs : xs.Pairwise (· ≤ ·)) :
         · have := hkey K
           simp only [List.mem_cons, exists_eq_or_imp] at this ⊢
           rw [this]
+
+/-! ## Packed pairs -/
+
+/-- For pairs `(v, k)` packed as `v * f + k` (`k < f`) and sorted, the runs have distinct keys,
+each run's values are exactly the `k` paired with its key, and every key paired with something
+has a run. -/
+theorem runs_packed (xs : List (ℕ × ℕ)) (f : ℕ) (hf : ∀ p ∈ xs, p.2 < f) :
+    ((runs f ((xs.map fun p => p.1 * f + p.2).mergeSort fun a b => decide (a ≤ b))).map
+      Prod.fst).Nodup ∧
+    (∀ r ∈ runs f ((xs.map fun p => p.1 * f + p.2).mergeSort fun a b => decide (a ≤ b)),
+      ∀ k, k ∈ r.2 ↔ (r.1, k) ∈ xs) ∧
+    (∀ v k, (v, k) ∈ xs → ∃ r ∈ runs f ((xs.map fun p => p.1 * f + p.2).mergeSort
+      fun a b => decide (a ≤ b)), r.1 = v) := by
+  set zs := (xs.map fun p => p.1 * f + p.2).mergeSort fun a b => decide (a ≤ b) with hzs
+  have hperm : zs.Perm (xs.map fun p => p.1 * f + p.2) := List.mergeSort_perm _ _
+  have hsorted : zs.Pairwise (· ≤ ·) := by
+    have := List.pairwise_mergeSort (le := fun a b : ℕ => decide (a ≤ b))
+      (fun a b c h1 h2 => by simp at *; omega) (fun a b => by simp; omega)
+      (xs.map fun p => p.1 * f + p.2)
+    simpa using this
+  obtain ⟨hpw, hval, hkey⟩ := runsOf_runs f hsorted
+  have hdiv : ∀ p ∈ xs, (p.1 * f + p.2) / f = p.1 := fun p hp => by
+    rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by have := hf p hp; omega),
+      Nat.div_eq_of_lt (hf p hp), Nat.zero_add]
+  have hmod : ∀ p ∈ xs, (p.1 * f + p.2) % f = p.2 := fun p hp => by
+    rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (hf p hp)]
+  refine ⟨(List.pairwise_map.mpr hpw).imp Nat.ne_of_lt, fun r hr k => ?_, fun v k h => ?_⟩
+  · rw [hval r hr]
+    simp only [List.mem_map, List.mem_filter, decide_eq_true_eq, hperm.mem_iff]
+    constructor
+    · rintro ⟨x, ⟨⟨p, hp, rfl⟩, hk⟩, rfl⟩
+      rw [hdiv p hp] at hk
+      rw [hmod p hp, ← hk]
+      exact hp
+    · intro h
+      exact ⟨r.1 * f + k, ⟨⟨_, h, rfl⟩, hdiv _ h⟩, hmod _ h⟩
+  · exact (hkey _).mpr ⟨v * f + k, hperm.mem_iff.mpr (List.mem_map.mpr ⟨_, h, rfl⟩), hdiv _ h⟩
 
 /-! ## Packed sides -/
 

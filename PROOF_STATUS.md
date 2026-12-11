@@ -48,12 +48,13 @@ ASCII (`Parse/Msh.lean`, trusted). The Rust version (not proved) agrees in the d
 
 - `Proofs/SpecLemmas.lean`: lemmas about the spec alone. Each verdict ⇔ its set of violations is
   empty. `Watertight`'s "no boundary edges" follows from `EdgeManifold` (`watertight_iff`).
-- `Proofs/Group.lean`: grouping with a hash map (`group`, `groups`; tetrahedron faces and
-  vertex fans) is correct.
+- `Proofs/Group.lean`: grouping with a hash map (`group`, `groups`; tetrahedron faces) is
+  correct.
 - `Proofs/Runs.lean`: grouping edges by sorting is correct. Each (side, face) is packed into one
   number `(a·w + b)·f + k`, the array of these numbers is sorted (`Array.mergeSort`) and read
   as runs of one side each (`runsWhere`); for a sorted list the runs are exactly the sides with
-  exactly their faces (`listsWithFaces_runs`).
+  exactly their faces (`listsWithFaces_runs`). Check 7 gathers the fans the same way, from
+  corners packed as `v·f + k` (`runs_packed`, `pinched_spec`).
 - `Proofs/Checker.lean`: checks 1–5 and the warning. Face numbering, Bool verdicts matching the
   spec, no repeats in an edge's face list (a face's three edges differ). Check 3 collects edges
   as sorted pairs `(min, max)` (`edgeKeys`), in one-to-one correspondence with the spec's

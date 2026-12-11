@@ -47,10 +47,11 @@ T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検�
 
 - `Proofs/SpecLemmas.lean`：仕様だけについての補題。各判定 ⇔ 違反集合が空。
   `Watertight` の「境界辺0本」は `EdgeManifold` から従う（`watertight_iff`）。
-- `Proofs/Group.lean`：ハッシュマップによるグループ化（`group`, `groups`。四面体の面と頂点のファン）の正しさ。
+- `Proofs/Group.lean`：ハッシュマップによるグループ化（`group`, `groups`。四面体の面）の正しさ。
 - `Proofs/Runs.lean`：ソートによる辺のグループ化の正しさ。（辺, 面）を一つの数 `(a·w + b)·f + k` に
   詰め、その配列をソートし（`Array.mergeSort`）、同じ辺の連なりとして読む（`runsWhere`）。ソート済みの
-  列の連なりは、ちょうど各辺とちょうどその面になる（`listsWithFaces_runs`）。
+  列の連なりは、ちょうど各辺とちょうどその面になる（`listsWithFaces_runs`）。検査 7 のファンも同じ方法で、
+  `v·f + k` に詰めた角から集める（`runs_packed`, `pinched_spec`）。
 - `Proofs/Checker.lean`：検査1〜5と警告。面番号の対応、Bool 判定と仕様の一致、
   辺の面リストに重複がないこと（面の3辺が互いに異なることから）。
 - `Proofs/Linear.lean`：線形制約の厳密な実行可能性判定（代入と Fourier–Motzkin 消去）

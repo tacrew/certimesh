@@ -99,22 +99,24 @@ def packedSides (n : ℕ) (m : Mesh) (key : Face → List (ℕ × ℕ)) (w f : �
     if indexValid n x.1 then (key x.1).foldl (fun acc e => acc.push (pack w f (e, x.2))) acc
     else acc) #[]
 
-/-- Keep the run `r` (a side and its faces) in front of `rs` when `P` holds for its length. -/
-def keepRun (P : ℕ → Bool) (r : ℕ × List ℕ) (rs : List (ℕ × List ℕ)) : List (ℕ × List ℕ) :=
-  if P r.2.length then r :: rs else rs
+/-- Keep the run `r` (a key and its values) in front of `rs` when `Q` holds for it. -/
+def keepRun (Q : ℕ × List ℕ → Bool) (r : ℕ × List ℕ) (rs : List (ℕ × List ℕ)) :
+    List (ℕ × List ℕ) :=
+  if Q r then r :: rs else rs
 
 /-- One number, read from the right: the run being read and the runs kept after it. -/
-def runStep (P : ℕ → Bool) (f x : ℕ) :
+def runStep (Q : ℕ × List ℕ → Bool) (f x : ℕ) :
     Option (ℕ × List ℕ) × List (ℕ × List ℕ) → Option (ℕ × List ℕ) × List (ℕ × List ℕ)
   | (some (k, vs), rs) =>
-    if x / f == k then (some (k, x % f :: vs), rs) else (some (x / f, [x % f]), keepRun P (k, vs) rs)
+    if x / f == k then (some (k, x % f :: vs), rs) else (some (x / f, [x % f]), keepRun Q (k, vs) rs)
   | (none, rs) => (some (x / f, [x % f]), rs)
 
-/-- The runs of equal `x / f` in `a` with the `x % f` of each, those whose length satisfies
-`P` (for `a` sorted: each side once, with its faces in increasing order). -/
-def runsWhere (P : ℕ → Bool) (f : ℕ) (a : Array ℕ) : List (ℕ × List ℕ) :=
-  match a.foldr (runStep P f) (none, []) with
-  | (some r, rs) => keepRun P r rs
+/-- The runs of equal `x / f` in `a` with the `x % f` of each, those satisfying `Q` (for `a`
+sorted: each key once, in increasing order, with its values in increasing order). Only the
+runs kept are ever held together. -/
+def runsWhere (Q : ℕ × List ℕ → Bool) (f : ℕ) (a : Array ℕ) : List (ℕ × List ℕ) :=
+  match a.foldr (runStep Q f) (none, []) with
+  | (some r, rs) => keepRun Q r rs
   | (none, rs) => rs
 
 /-- The sides `key f` of the index-valid faces, packed and sorted. -/
@@ -124,7 +126,7 @@ def sortedSides (n : ℕ) (m : Mesh) (key : Face → List (ℕ × ℕ)) : Array 
 /-- The sides of `sortedSides n m _` on a number of faces satisfying `P`, with those faces;
 sides in increasing order. -/
 def sidesWhere (n : ℕ) (m : Mesh) (a : Array ℕ) (P : ℕ → Bool) : List ((ℕ × ℕ) × List ℕ) :=
-  (runsWhere P (m.faces.length + 1) a).map fun r => (unpack (n + 1) r.1, r.2)
+  (runsWhere (fun r => P r.2.length) (m.faces.length + 1) a).map fun r => (unpack (n + 1) r.1, r.2)
 
 /-! Warning -/
 

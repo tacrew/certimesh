@@ -13,6 +13,10 @@ corner `v`, `w₁ w₂` being the face's other corners. Two faces of the fan sha
 `v` exactly when they share one of these other corners. Starting from one face, the faces
 reachable by such steps are collected pass by pass; the vertex is pinched when some face of
 its fan is never reached.
+
+The fans come from one sorted array: each corner `v` of each index-valid face `k` packed as
+`v * f + k`, read as runs of one vertex each (`runsWhere`); a vertex's fan is made, tested and
+dropped before the next one.
 -/
 
 namespace MeshCheck.Check
@@ -23,10 +27,25 @@ local notation "ℕ" => Nat
 local notation "ℤ" => Int
 local notation "ℚ" => Rat
 
-/-- `(v, (k, w₁, w₂))` for each corner `v` of each index-valid face `k`. -/
-def corners (n : ℕ) (m : Mesh) : List (ℕ × ℕ × ℕ × ℕ) :=
-  ((numbered m).filter (fun x => indexValid n x.1)).flatMap fun (f, k) =>
-    [(f.a, k, f.b, f.c), (f.b, k, f.c, f.a), (f.c, k, f.a, f.b)]
+/-- The corners `v` of the index-valid faces `k` (`n` = number of vertices), packed as
+`v * f + k`, in file order. -/
+def packedCorners (n : ℕ) (m : Mesh) (f : ℕ) : Array ℕ :=
+  (numbered m).foldl (fun acc x =>
+    if indexValid n x.1 then [x.1.a, x.1.b, x.1.c].foldl (fun acc v => acc.push (v * f + x.2)) acc
+    else acc) #[]
+
+/-- Face number `k` (1-based) in an array of the faces. -/
+def faceAt (fs : Array Face) : ℕ → Option Face
+  | 0 => none
+  | k + 1 => fs[k]?
+
+/-- The corners of `f` after `v`, in the face's order. -/
+def others (f : Face) (v : ℕ) : ℕ × ℕ :=
+  if v = f.a then (f.b, f.c) else if v = f.b then (f.c, f.a) else (f.a, f.b)
+
+/-- The fan of vertex `v` on the faces `ks`. -/
+def fanOf (fs : Array Face) (v : ℕ) (ks : List ℕ) : List (ℕ × ℕ × ℕ) :=
+  ks.filterMap fun k => (faceAt fs k).map fun f => (k, others f v)
 
 /-- The other corners of the fan faces in `R`. -/
 def linkOf (L : List (ℕ × ℕ × ℕ)) (R : Std.HashSet ℕ) : Std.HashSet ℕ :=
@@ -54,7 +73,10 @@ def fanSplit : List (ℕ × ℕ × ℕ) → Bool
 
 /-- The pinched vertices, in increasing order. -/
 def pinched (n : ℕ) (m : Mesh) : List ℕ :=
-  (((group (corners n m)).toList.filter fun p => fanSplit p.2).map Prod.fst).mergeSort
+  let f := m.faces.length + 1
+  let fs := m.faces.toArray
+  (runsWhere (fun r => fanSplit (fanOf fs r.1 r.2)) f (packedCorners n m f).mergeSort).map
+    Prod.fst
 
 end MeshCheck.Check
 

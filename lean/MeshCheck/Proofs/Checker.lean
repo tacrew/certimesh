@@ -183,6 +183,19 @@ theorem listsWithFaces_groups {κ : Type} [BEq κ] [LawfulBEq κ] [Hashable κ]
 
 /-! ## Sides grouped by sorting -/
 
+/-- Face numbers are at most the number of faces. -/
+theorem good_lt {x : Face × ℕ}
+    (hx : x ∈ (numbered m).filter fun x => indexValid m.vertices.length x.1) :
+    x.2 < m.faces.length + 1 := by
+  obtain ⟨hf, -⟩ := (mem_good m).mp hx
+  obtain ⟨f, k⟩ := x
+  cases k with
+  | zero => simp [Mesh.face] at hf
+  | succ i =>
+    simp only [Mesh.face] at hf
+    have := (List.getElem?_eq_some_iff.mp hf).1
+    simp only; omega
+
 /-- Packed sides fit: their second vertex is at most the number of vertices, their face number
 at most the number of faces. -/
 theorem sides_bounds (key : Face → List (ℕ × ℕ))
@@ -195,15 +208,8 @@ theorem sides_bounds (key : Face → List (ℕ × ℕ))
   obtain ⟨x, hx, e, he, rfl⟩ := hp
   obtain ⟨hf, hv⟩ := (mem_good m).mp hx
   obtain ⟨⟨-, ha⟩, ⟨-, hb⟩, ⟨-, hc⟩, -⟩ := hv
-  refine ⟨?_, ?_⟩
-  · rcases hkey x.1 e he with h | h | h <;> simp only [h] <;> omega
-  · obtain ⟨f, k⟩ := x
-    cases k with
-    | zero => simp [Mesh.face] at hf
-    | succ i =>
-      simp only [Mesh.face] at hf
-      have := (List.getElem?_eq_some_iff.mp hf).1
-      simp only; omega
+  refine ⟨?_, good_lt m hx⟩
+  rcases hkey x.1 e he with h | h | h <;> simp only [h] <;> omega
 
 theorem edgeKeys_snd (f : Face) : ∀ e ∈ edgeKeys f, e.2 = f.a ∨ e.2 = f.b ∨ e.2 = f.c := by
   intro e he
