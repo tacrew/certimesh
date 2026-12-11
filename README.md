@@ -1,148 +1,107 @@
 # meshcheck
 
-三角形サーフェスメッシュ（OBJ・STL）の妥当性を検査し、判定が正しいことを Lean 4 で証明した検査器。
-座標は IEEE-754 double として読み、その正確な値（有理数）で計算する。検査中は一切丸めない。
-直すことはせず、どこがなぜ悪いかを漏れなく正確に報告することに特化している。
+English | [日本語](README.ja.md)
 
-検査：1. 頂点番号が範囲内で面の中で重複しない　2. 退化面がない　3. どの辺もちょうど2枚の面が共有
-4. 向きが一貫している　5. 水密（1〜4 かつ境界辺なし）　6. 自己交差がない（共有する角・辺以外で
-面どうしが触れない）　7. 1点で接する頂点がない（頂点の周りの面が1つの扇としてつながる）
-8. 面が外を向いている（囲む体積が正。裏返し・厚みゼロを検出）。全体判定は 5〜8 すべて。
-意味の細部は `QUESTIONS.md`。
+A checker for triangle meshes (OBJ, STL) whose verdicts are **proved correct in Lean 4**.
+Coordinates are read as IEEE-754 doubles and every computation uses their exact values
+(rationals): nothing is rounded, there are no tolerances. It only detects: it reports every
+problem, and where it is, and changes nothing.
 
-STL はバイナリと ASCII の両方を読む。STL には頂点の共有がないので、座標が完全に一致する角を
-1つの頂点にまとめてから検査する（少しでもずれた角はまとめない。その隙間は穴として報告される）。
+It is meant for anything that has to trust a mesh without looking at it: 3D printing and CAE
+pipelines, asset validation, and language models that build models in Blender.
 
-四面体メッシュ（CAE 用、Gmsh の `.msh`）も検査できる：T1 節点番号、T2 体積が正、T3 3つ以上の四面体が
-共有する面がない、T4 隣り合う四面体が共有面の両側にある、T5 境界面が上の曲面検査1〜8をすべて通る。
+## The checks
 
-```
-lake exe meshcheck [--json] model.msh
-```
+1. Vertex numbers are in range and differ within each face.
+2. No degenerate faces (three corners on one line, exactly).
+3. Every edge is shared by exactly two faces (no holes, no non-manifold edges).
+4. Consistent orientation (two faces on an edge walk it in opposite directions).
+5. Watertight: 1–4 hold and there is no boundary edge.
+6. No self-intersections: two faces touch only at the corners or the edge they share.
+7. No pinched vertices: the faces around each vertex form a single fan.
+8. Faces point outward: the enclosed volume is positive (catches inside-out and zero-thickness
+   meshes).
 
-```
-cd lean && lake exe cache get && lake build meshcheck
-lake exe meshcheck model.obj          # 人が読む形式
-lake exe meshcheck --json model.stl   # JSON
-```
+A mesh is OK when 5–8 hold. Isolated vertices are a warning. `QUESTIONS.md` (in Japanese, as are
+the other notes below) records the fine points of each definition.
 
-終了コード：0 = OK、1 = NG、2 = 入力エラー。
+STL is read in binary and ASCII. STL has no shared vertices, so corners with exactly the same
+coordinates are merged first; corners that differ at all are not (the gap is reported as a hole).
 
-| ファイル | 内容 |
-|---|---|
-| `lean/MeshCheck/Spec/` | 仕様（正しいメッシュの定義と、検査器が約束すること） |
-| `lean/MeshCheck/Check/` | 実行する検査関数 |
-| `lean/MeshCheck/Proofs/` | 正しさの証明（主定理 `check_correct`） |
-| `lean/MeshCheck/Parse/` | OBJ・STL・MSH パーサーと 10進 → double の丸め（信頼部分） |
-| `lean/MeshCheck/Main.lean` | CLI |
-| `tests/` | テスト用 OBJ・STL・MSH と期待結果（`expected.json`） |
-| `scripts/` | テスト実行、浮動小数点版の比較用チェッカー |
-| `PROOF_STATUS.md` / `TRUSTED_BASE.md` / `QUESTIONS.md` / `DEMO.md` | 証明の状況 / 信頼部分 / 仕様の決定事項 / 浮動小数点版との比較 |
+Tetrahedral meshes (Gmsh `.msh`, for CAE) are checked too: T1 node numbers, T2 positive volumes,
+T3 no face shared by three or more tets, T4 tets on a common face lie on opposite sides, T5 the
+boundary surface passes checks 1–8.
 
-Lean 版の速さ：10万面のトーラスで約13秒、10万面の平らな格子で約10秒（検査6が大半）、
-20万要素の四面体メッシュで約10秒。
+## What is proved
 
-## Rust 版（フェーズ2・3）
+The spec (`lean/MeshCheck/Spec/`) defines each check as a mathematical property of the mesh,
+and the set of places that break it. The main theorem
 
-`rust/` は同じ検査の高速版（10万面のトーラスで約0.3秒、平らな格子で約0.5秒、20万要素の四面体で約0.7秒）。
-**証明はない**。四面体（`.msh`）は CLI だけ対応（C ABI・Python は曲面のみ）。正しさは
-`scripts/difftest.py` で Lean 版と突き合わせて確かめる（ランダムな入力と際どい入力で、JSON・
-人が読む出力・終了コード・エラーメッセージが完全に一致すること）。
-
-```
-cd rust && cargo build --release
-target/release/meshcheck-rs [--json] model.obj      # CLI（Lean 版と同じ出力）
+```lean
+theorem check_correct (m : Mesh) : (check m).Correct m
 ```
 
-- C ABI：`rust/capi/include/meshcheck.h`、`libmeshcheck.so` / `libmeshcheck.a`。例は `rust/capi/examples/smoke.c`。
-- Python：`cd rust/python && maturin build --release` で wheel（abi3、Python 3.10 以上）。
-  `meshcheck.check(vertices, faces, base=0)`、`meshcheck.check_obj(path)`。結果は `--json` と同じ dict。
-- 厳密計算：外積が 0 かどうか、点が平面・直線のどちら側か（orient2d / orient3d）を、浮動小数点の
-  フィルタ（Shewchuk の誤差上界）で決まらないときだけ多倍長整数で正確に計算する。指数が極端な
-  座標は常に多倍長で計算する。自己交差は分離する半空間で素早く否定し、残りを厳密な線形計画で決める。
+says the checker's report matches the spec exactly: each check is marked OK exactly when the
+property holds, and each list of problems contains exactly the violations, each once. The same
+holds for tetrahedral meshes (`tetCheck_correct`). The proofs use no `sorry` and no axioms beyond
+Lean's standard three. There are also sanity theorems about the spec itself, e.g. moving a mesh
+does not change the verdict, and turning every face of an outward mesh over makes it fail
+check 8.
 
-全部の確認：`scripts/check_all.sh [--large]`（`--large` は10万面のトーラスで時間も測る）。
+Not proved, and listed in `TRUSTED_BASE.md`: the file parsers (decimal to the nearest double
+is tested against Python on 20 000 cases), the output formatting, the Lean compiler and
+runtime. `PROOF_STATUS.md` describes the proofs.
 
-## Blender アドオン（フェーズ4）
+## Use it
 
-`blender/meshcheck/` は Blender 4.2 以降の拡張機能（extension）。2つの検査器を同梱する。
+### Blender extension
 
-- **証明済みの検査器（Lean）**：判定を出す。`lake exe meshcheck` と同じプログラム
-  （`bin/meshcheck-lean[.exe]`）で、結果が仕様どおりであることが Lean で証明されている。
-- **速い検査器（Rust）**：Python wheel。要約・場所・選択に使う。
+`blender/` is an extension for Blender 4.2 and later (Linux x64, Windows x64). It bundles both
+checkers:
 
-両方で同じ三角形を検査し、判定と違反の一覧（全8項目と警告）が完全に一致することを毎回確かめる。
-食い違えば「CHECKERS DISAGREE」と出し、証明済みの側の判定を採る。証明済みの検査器は大きなメッシュで
-遅い（10万面で約7秒、Rust は 0.3 秒）ので、パネルの「Proved Checker」や `verify=False` で切れる。
+- **the proved checker (Lean)** gives the verdict;
+- **the fast checker (Rust)** gives the summary and the locations, and must agree with the
+  proved one on every check and every list, every time. If they ever disagree it says
+  so and takes the proved verdict.
 
-```
-scripts/build_blender.sh          # blender/dist/ に Linux 用と Windows 用の zip を作る
-scripts/build_blender.sh --test   # さらに見つかった全 Blender（ヘッドレス）に入れてテスト
-```
+In the 3D view's sidebar (N), tab "Mesh Check": the count for each check, a button that selects
+the faces, edges or vertices at fault, and a list of the problems (a hole, a pair of
+intersecting parts, …), each with a button that selects it and turns the view to it. The mesh
+is checked as Blender triangulates it, with its exact float32 coordinates; "Apply Modifiers"
+checks it as exported.
 
-- 対応：Linux x64・Windows x64、Blender 4.2 LTS 以降。Blender 4.2.23 と 5.0.1 の Linux 版・Windows 版の
-  4通りで `blender/tests/` が通ることを確認済み（Windows 版は WSL から実行）。macOS は未対応。
-- Windows 用 wheel は Linux 上で zig を使ってクロスビルドする（`pip install ziglang`、Rust の
-  `x86_64-pc-windows-gnu` ターゲット）。Linux 用は manylinux2014（glibc 2.17 以降）。
-- Windows 用の Lean のプログラムは `scripts/build_lean_windows.sh`：Linux で Lake が出した C
-  （プラットフォームに依存しない）を、Windows 版 Lean ツールチェーン自身の `leanc.exe` で WSL から
-  コンパイル・リンクする（ツールチェーンは Windows の一時フォルダに展開するだけ）。全テストファイルで
-  Linux 版と出力が1文字も違わないことを確認済み。Lean のプログラムは Mathlib を含まないので
-  約4MB、zip は Linux 用 2.0MB・Windows 用 2.5MB。
-- インストール：Blender の 編集 › プリファレンス › 拡張機能 › 「ディスクからインストール」で zip を選ぶ。
-- 使い方：3D ビューのサイドバー（N）の「Mesh Check」タブ、またはオブジェクトメニューの「Check Mesh」。
-  各検査の件数が出て、違反した面・辺・頂点をボタン1つで選択できる（編集モードに入る）。
-  その下の「Where」には問題ごと（穴1つ、交差する部品の組1つ、など）の一覧が出て、虫眼鏡のボタンで
-  その問題の要素を選択し、3D ビューをその場所に向ける。
-- 検査するのは Blender が三角形分割したメッシュ（`loop_triangles`。エクスポート時の三角形化と同じ）。
-  座標は Blender が持つ float32 の値そのもの（正確に double に入るので丸めはない）。
-  「Apply Modifiers」でモディファイア適用後のメッシュも検査できる。100万三角形で約4秒。
-- 選択は Blender のポリゴン・辺・頂点の番号に戻して行う。四角形の中の対角線のように Blender の辺に
-  ない辺は選択できない。
+The proved checker takes about 7 s on 100 000 faces (the fast one 0.2 s); it can be switched off
+in the panel ("Proved Checker").
 
-### LLM が Blender でモデリングするとき
+Build: `scripts/build_blender.sh` writes `blender/dist/meshcheck-<version>-{linux,windows}_x64.zip`
+(about 2 MB each; install with Preferences › Extensions › Install from Disk).
+`scripts/build_blender.sh --test` also runs `blender/tests/` in every Blender it finds.
 
-LLM が Blender 用の MCP サーバー（`blender-mcp` など、Blender 内で Python を実行できるもの）で
-モデリングするとき、形を変えるたびに検査結果をフィードバックとして返せる。
+### For language models working in Blender
+
+A model that builds meshes through a Blender MCP server (any tool that runs Python in Blender)
+can check its work after every change:
 
 ```python
-bpy.ops.mesh.meshcheck_feedback()            # アクティブなオブジェクト（結果を print する）
-bpy.ops.mesh.meshcheck_feedback(all=True)    # 表示中のすべてのメッシュオブジェクトと、物体どうしの接触・めり込み
+bpy.ops.mesh.meshcheck_feedback()            # the active object; prints the report
+bpy.ops.mesh.meshcheck_feedback(all=True)    # every visible mesh object, then which of
+                                             # them touch or overlap each other
 ```
-
-関数として呼ぶなら、拡張機能のモジュール（名前はインストール元で変わる：公式サイトからなら
-`bl_ext.blender_org.meshcheck`）の `feedback()` / `feedback_all()` / `between_objects()`。拡張機能の規約（グローバルな
-モジュール辞書に名前を足さない）に従い、短い別名は登録しない。
-
-出力の例：
 
 ```
 Object "holed" (world coordinates): NG: 1 problem
   verified by the proved checker (Lean); the fast checker agrees
   mesh: 8 vertices, 10 triangles, 1 shell, bounding box (9.0, -1.0, -1.0) to (11.0, 1.0, 1.0), volume undefined (not closed)
   - [check 3] hole or open border 1 of 1: a loop of 4 open edges, length 8.0, around (9.0, 0.0, 0.0), size (0.0, 2.0, 2.0) [Blender vertices 0, 1, 2, 3]
+Between objects (world coordinates): 1 pair of objects touch or overlap (fine for parts meant to touch or be joined; ...)
+  verified by the proved checker (Lean); the fast checker agrees
+  - "Seat" and "Leg.001": 8 triangle pairs, around (0.4, 0.4, 0.45) [Blender polygons 2, 5 of "Seat"; polygons 0, 1 of "Leg.001"]
 ```
 
-- 書き出される形（モディファイア適用後）を検査する。`use_modifiers=False` で元のメッシュ。
-- 場所はワールド座標。検査そのものは Blender が持つ座標（ローカル、float32）のまま正確に行う。
-- モディファイアがないとき（または `use_modifiers=False`）は、関係する Blender の頂点・辺・ポリゴン番号
-  （0始まり）も添える。
-- 問題は人が説明するときのまとまりで出す：穴（開いた辺の輪）、溶接されていない継ぎ目（同じ位置の
-  重複頂点）、向きが逆の面、交差する部品、1点で接する頂点、裏返った全体、負のスケール。
-- 2行目は判定を出した検査器：`verified by the proved checker (Lean); the fast checker agrees`。
-- `all=True` では最後に物体どうしを調べる：全物体の三角形をワールド座標で1つのメッシュにまとめて
-  検査6にかけ、別の物体の三角形どうしで点を共有するもの（接触もめり込みも）を物体の組ごとに出す。
-  他の物体の箱と重ならない三角形は最初から除く。組の一覧も証明済みの検査器の結果で、速い検査器と
-  一致を確かめる。部品を組み合わせる形では接触は普通なので NG にはせず、情報として出す：
-
-  ```
-  Between objects (world coordinates): 1 pair of objects touch or overlap (fine for parts meant to touch or be joined; ...)
-    verified by the proved checker (Lean); the fast checker agrees
-    - "Seat" and "Leg.001": 8 triangle pairs, around (0.4, 0.4, 0.45) [Blender polygons 2, 5 of "Seat"; polygons 0, 1 of "Leg.001"]
-  ```
-- 何も変更しない（検出だけ）。
-
-エージェントへの指示（CLAUDE.md やシステムプロンプト）に入れる文例：
+Problems come as a person would describe them (a hole, an unwelded seam, flipped faces,
+intersecting parts, a pinched vertex, an inside-out shell, a negative scale), with world
+coordinates and, when the indices are the object's own, Blender's element indices. Nothing in
+the scene is changed. A snippet for the agent's instructions:
 
 ```
 When you build or change meshes in Blender, check them after every change by running
@@ -155,15 +114,61 @@ objects that touch or overlap each other: fine for parts meant to be joined, a b
 objects meant to stay apart.
 ```
 
-詳しい結果が要るとき：`check_object(obj)` は `--json` と同じ dict（0始まり）に、`r["select"]`
-（検査ごとに選択すべき Blender の要素番号）、`r["summary"]`（上の要約の JSON）、`r["proved"]`
-（証明済みの検査器の判定 `{"ok", "agrees"}`）を加えたものを返す。
-`bpy.ops.mesh.meshcheck_select(kind="self_intersection")` で違反箇所を選択できる。
+The functions behind it (`feedback`, `feedback_all`, `between_objects`, `check_object`) are in
+the extension's module (`bl_ext.blender_org.meshcheck` when installed from extensions.blender.org).
 
-ファイル（OBJ・STL）に対しては CLI の `meshcheck-rs --summary model.stl` が同じ要約を出す
-（`--json` と組み合わせると JSON）。
+### Command line (proved checker)
 
-## ライセンス
+```
+cd lean && lake exe cache get && lake build meshcheck
+.lake/build/bin/meshcheck model.obj           # human-readable
+.lake/build/bin/meshcheck --json model.stl    # JSON
+.lake/build/bin/meshcheck model.msh           # tetrahedra
+```
 
-GPL-3.0-or-later（`LICENSE`）。Copyright 2026 tacrew。
-同梱・依存する Rust クレート（num-bigint、serde_json、pyo3 など）は MIT / Apache-2.0 で、GPLv3 と両立する。
+Exit code: 0 = OK, 1 = NG, 2 = the input could not be read. The program is about 4 MB: the
+checker is written without Mathlib, which only the proofs import. About 7.5 s for a
+100 000-face torus, 2.4 s for a flat 100 000-face grid, 8 s for 200 000 tetrahedra.
+
+### Fast checker (Rust): CLI, C, Python
+
+`rust/` is the same checker, fast and **not proved**: 0.2 s for the torus, 0.4 s for the grid,
+0.6 s for the tetrahedra. Exact predicates (floating-point filters with Shewchuk's error
+bounds, big integers when the filter cannot decide), separating planes for self-intersections,
+and an exact linear program for the rest. It is tested against the Lean checker
+(`scripts/difftest.py`: random and adversarial meshes; the JSON, text, exit codes and error
+messages must be identical).
+
+```
+cd rust && cargo build --release
+target/release/meshcheck-rs [--json] [--summary] model.obj
+```
+
+- C: `rust/capi/include/meshcheck.h`, `libmeshcheck.so` / `.a`; example `rust/capi/examples/smoke.c`.
+- Python (3.10+): `cd rust/python && maturin build --release`; `meshcheck.check(vertices, faces)`,
+  `meshcheck.check_obj(path)`, returning the `--json` dict.
+
+## Why exact
+
+`DEMO.md` compares with a straightforward floating-point checker: one mesh where doubles call a
+valid triangle degenerate, one where they miss a degenerate one, and why no tolerance fixes
+both.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `lean/MeshCheck/Spec/` | the spec: what a good mesh is, what the checker promises |
+| `lean/MeshCheck/Check/` | the checker that runs |
+| `lean/MeshCheck/Proofs/` | the proofs (main theorem `check_correct`) |
+| `lean/MeshCheck/Parse/` | OBJ, STL and MSH parsers, decimal to double (trusted) |
+| `lean/MeshCheck/Main.lean` | the command line |
+| `rust/` | the fast checker, C ABI, Python module |
+| `blender/` | the Blender extension and its tests |
+| `tests/` | test meshes and their expected results |
+| `scripts/check_all.sh` | builds everything, prints the proofs' axioms, runs every test |
+
+## License
+
+GPL-3.0-or-later (`LICENSE`). Copyright 2026 tacrew. The Rust crates it uses (num-bigint,
+serde_json, pyo3, …) are MIT / Apache-2.0, compatible with GPLv3.
