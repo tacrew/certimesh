@@ -171,6 +171,8 @@ def main():
           "two faces on the side 1-2, the second folded flat onto the first")
     write("si_bowtie", [(0,0,0),(2,1,0),(2,-1,0),(1,2,0),(1,-2,0)], [(1,2,3),(1,4,5)],
           "two flat faces sharing vertex 1 that overlap beyond it")
+    write("si_nested", [(0,0,0),(4,0,0),(0,4,0),(1,1,0),(2,1,0),(1,2,0)], [(1,2,3),(4,5,6)],
+          "a flat face lying wholly inside another (no shared vertex, no sides crossing): intersection")
     write("si_vertex_only", [(0,0,0),(1,0,0),(0,1,0),(-1,0,0),(0,-1,0)], [(1,2,3),(1,4,5)],
           "two flat faces sharing only vertex 1: allowed")
     e = 2.0 ** -60

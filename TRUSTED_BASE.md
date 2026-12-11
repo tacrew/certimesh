@@ -96,20 +96,29 @@ The difference test was shown to catch bugs, on versions broken on purpose:
 - separation accepted when an unshared corner lies on the boundary: 154 of 1525;
 - the angle overlap at a shared vertex judged with open angles: 158 of 3025.
 - planes parallel to a side of each face (`edges_apart`) accepting an unshared corner on the
-  plane: 924 of 2065.
+  plane: 924 of 2065;
+- the straddling test (below) treating segments that only touch as apart: 20 of 1500 (and its
+  unit test fails).
 
 Tetrahedra (phase 5) go through the same test: 30% of the inputs are random MSH files (a cube
 cut into six tetrahedra, random tetrahedra, flipped, repeated, removed, unknown nodes, flat
 tetrahedra, versions 2.2 and 4.1, sparse tags, other element types, broken lines). A version
 broken on purpose (one face of a tetrahedron reversed) differs on 774 of 1544.
 
-The Rust version's check 6 reaches the same answers by another route. It tries separating
+The Rust version's check 6 reaches the same answers by another route. When each face has
+corners strictly on both sides of the other's plane, Guigue and Devillers' test decides the pair
+with two exact orientation signs (a unit test compares it with the linear programs on 100 000
+random lattice pairs, touching ones included). Otherwise it tries separating
 half-spaces (the other face's plane, vertical planes through the other's edges projected to a
 coordinate plane, planes parallel to one side of each face, and, with one shared vertex, the
 overlap of the projected angles) with exact
 sign tests behind floating-point filters (Shewchuk's error bounds for orient2d / orient3d, big
-integers when the filter cannot tell), and solves only the pairs left undecided exactly, by
-Fourier–Motzkin with integer coefficients. Why each separation is sound is written at the top of
+integers when the filter cannot tell), and decides the pairs left undecided exactly: with no shared vertex number, two closed
+triangles meet exactly when a side of one meets the other (orient3d signs, or orient2d in a
+coordinate plane when the side lies in the other's plane; a unit test compares this with the
+linear programs on 200 000 lattice pairs, flat and nested ones included, and fails when the
+"corner inside" test in the plane is removed); with shared vertices, by Fourier–Motzkin with
+integer coefficients. Why each separation is sound is written at the top of
 `rust/core/src/intersect.rs` (not proved).
 
 ## 7. The summary (`rust/core/src/summary.rs`, Blender's `feedback()`)
@@ -133,6 +142,12 @@ mistake here shows up as "CHECKERS DISAGREE". The Windows program is built from 
 Linux, with the Windows Lean toolchain's compiler (`scripts/build_lean_windows.sh`); the C
 compiler, the linker and Lean's runtime are trusted. `scripts/compare_windows.sh` checks that it
 writes the same output and exit codes as the Linux program on every test file.
+
+The proved checker may run for `checkers.PROVED_TIME_LIMIT` seconds (120). Past that it is
+stopped and the fast checker's verdict is shown alone, marked as such ("fast checker only: the
+proved checker did not finish within 120 s"). This happens on meshes with millions of crossing
+pairs, each of which the Lean program proves separately (a text with a wireframe modifier:
+9.4 million pairs).
 
 ## 9. Relations between objects (`blender/meshcheck/between.py`)
 

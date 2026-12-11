@@ -214,6 +214,53 @@ fn straddle_meets(t: &Tri, u: &Tri) -> Option<bool> {
     Some(br(p1, p2, q1, q2) <= 0 && br(p1, p3, q3, q1) <= 0)
 }
 
+/// The closed segments `a b` and `c d` of a plane meet.
+fn segments_meet_2d(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
+    let (o1, o2) = (orient2d(a, b, c), orient2d(a, b, d));
+    let (o3, o4) = (orient2d(c, d, a), orient2d(c, d, b));
+    if o1 == 0 && o2 == 0 {
+        // on one line: the coordinates' ranges overlap in both axes
+        return (0..2).all(|i| {
+            a[i].min(b[i]) <= c[i].max(d[i]) && c[i].min(d[i]) <= a[i].max(b[i])
+        });
+    }
+    o1 * o2 <= 0 && o3 * o4 <= 0
+}
+
+/// The closed segment `a b` meets the closed (proper) triangle `t`.
+fn segment_meets_triangle(a: P, b: P, t: &Tri) -> bool {
+    let [v0, v1, v2] = t.p;
+    let (sa, sb) = (orient3d(v0, v1, v2, a), orient3d(v0, v1, v2, b));
+    if sa * sb > 0 {
+        return false;
+    }
+    if sa != 0 || sb != 0 {
+        // the segment's line crosses the plane once, within the segment: at a point of the
+        // closed triangle when the line passes no side of it on the wrong hand
+        let s = [orient3d(a, b, v0, v1), orient3d(a, b, v1, v2), orient3d(a, b, v2, v0)];
+        return !(s.contains(&1) && s.contains(&-1));
+    }
+    // in the triangle's plane: drop a coordinate along which the triangle stays proper (the
+    // projection is then one-to-one on the plane, so it keeps meeting and not meeting)
+    let drop = |x: P, k: usize| [x[(k + 1) % 3], x[(k + 2) % 3]];
+    let k = (0..3)
+        .find(|&k| orient2d(drop(v0, k), drop(v1, k), drop(v2, k)) != 0)
+        .expect("a proper triangle");
+    let (a, b) = (drop(a, k), drop(b, k));
+    let w = [drop(v0, k), drop(v1, k), drop(v2, k)];
+    let o = [orient2d(w[0], w[1], a), orient2d(w[1], w[2], a), orient2d(w[2], w[0], a)];
+    (!(o.contains(&1) && o.contains(&-1)))
+        || (0..3).any(|i| segments_meet_2d(a, b, w[i], w[(i + 1) % 3]))
+}
+
+/// Proper `t` and `u` with no shared vertex number meet (anywhere, closed triangles): then
+/// some side of one meets the other. (Where they meet is convex; an end of it lies on the
+/// boundary of one of them, or, in one plane, a corner of one lies in the other.)
+fn disjoint_meet(t: &Tri, u: &Tri) -> bool {
+    (0..3).any(|i| segment_meets_triangle(t.p[i], t.p[(i + 1) % 3], u))
+        || (0..3).any(|i| segment_meets_triangle(u.p[i], u.p[(i + 1) % 3], t))
+}
+
 /// `t` and `u` (proper, distinct numbers) meet at a point outside their shared part.
 pub fn intersects(t: &Tri, u: &Tri) -> bool {
     if let Some(m) = straddle_meets(t, u) {
@@ -236,6 +283,9 @@ pub fn intersects(t: &Tri, u: &Tri) -> bool {
         || edges_apart(t, &st, u, true)
     {
         return false;
+    }
+    if !st.contains(&true) {
+        return disjoint_meet(t, u);
     }
     (0..3).any(|i| !st[i] && lp_feasible(t, u, i))
 }
@@ -550,5 +600,46 @@ mod tests {
             }
         }
         assert!(decided > 10000 && met > 1000 && met < decided, "{decided} {met}");
+    }
+
+    #[test]
+    fn disjoint_meet_agrees_with_lp() {
+        let mut seed = 777u64;
+        let mut rnd = |k: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) % k) as f64
+        };
+        let (mut n_pairs, mut met, mut flat) = (0, 0, 0);
+        for n in 0..200000 {
+            // tiny grids: corners on the other plane, sides on lines, one plane (z = 0 half
+            // the time on the smallest grid)
+            let k = [3, 4, 9][n % 3];
+            let planar = n % 6 == 0;
+            let mut pt = || [rnd(k), rnd(k), if planar { 0.0 } else { rnd(k) }];
+            let mut t = Tri { k: 1, v: [1, 2, 3], p: [pt(), pt(), pt()] };
+            let u = Tri { k: 2, v: [4, 5, 6], p: [pt(), pt(), pt()] };
+            if n % 6 == 3 {
+                // corners of `t` in the closed `u`: weights over 8 (exact), so `t` lies in
+                // `u`, often wholly inside it
+                let w = |x: f64| x / 8.0;
+                t.p = [0, 1, 2].map(|_| {
+                    let a = rnd(9);
+                    let b = rnd(9 - a as u64);
+                    let c = 8.0 - a - b;
+                    [0, 1, 2].map(|j| w(a * u.p[0][j] + b * u.p[1][j] + c * u.p[2][j]))
+                });
+            }
+            if cross_is_zero(t.p[0], t.p[1], t.p[2]) || cross_is_zero(u.p[0], u.p[1], u.p[2]) {
+                continue;
+            }
+            let m = disjoint_meet(&t, &u);
+            assert_eq!(m, general(&t, &u), "{:?} {:?}", t.p, u.p);
+            assert_eq!(m, disjoint_meet(&u, &t));
+            n_pairs += 1;
+            met += m as usize;
+            flat += planar as usize;
+        }
+        assert!(n_pairs > 100000 && met > 10000 && met < n_pairs && flat > 10000,
+                "{n_pairs} {met} {flat}");
     }
 }

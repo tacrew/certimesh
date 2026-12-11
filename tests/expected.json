@@ -555,6 +555,26 @@
   ],
   "checks.outward.volume_sign": 0
  },
+ "si_nested": {
+  "exit": 1,
+  "checks": [
+   true,
+   true,
+   false,
+   true,
+   false,
+   false,
+   true,
+   false
+  ],
+  "checks.self_intersection.pairs": [
+   [
+    1,
+    2
+   ]
+  ],
+  "checks.outward.volume_sign": 0
+ },
  "si_vertex_only": {
   "exit": 1,
   "checks": [
