@@ -225,7 +225,7 @@ class CERTIMESH_PT_panel(bpy.types.Panel):
         if o is None or o.name not in _results:
             return
         r = _results[o.name]
-        layout.label(text=checkers.summary(r), icon="CHECKMARK" if checkers.ok(r) else "ERROR")
+        layout.label(text=checkers.headline(r), icon="CHECKMARK" if checkers.ok(r) else "ERROR")
         p = r["proved"]
         run = r.get("proved_run")
         if run is not None:

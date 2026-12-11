@@ -144,6 +144,7 @@ o = bpy.data.objects["plane"]          # has a Solidify modifier: checked as exp
 text = cmb.feedback(o)
 assert text.startswith('Object "plane" (modifiers applied, world coordinates): OK'), text
 assert "NG" in cmb.feedback(o, use_modifiers=False).split("\n")[0]
+assert cmb.checkers.headline(check_object(o, use_modifiers=False, verify=False)).startswith("NG: ")
 everything = cmb.feedback_all()
 assert everything.count("Object ") == sum(1 for x in bpy.context.scene.objects if x.type == "MESH"), everything
 

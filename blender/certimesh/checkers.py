@@ -276,3 +276,13 @@ def summary(r):
     elif not bad and not r["checks"]["outward"]["ok"]:
         bad = ["encloses no volume"]
     return "NG: " + ", ".join(bad) if bad else "NG"
+
+
+def headline(r):
+    """`summary` short enough for the sidebar: the rows below it name the failing checks."""
+    if r.get("proved") and not r["proved"]["agrees"]:
+        return "OK" if r["proved"]["ok"] else "NG"
+    if r["ok"]:
+        return "OK: a closed, outward solid"
+    n = len(r["summary"]["problems"])
+    return f"NG: {n} problem{'' if n == 1 else 's'}" if n else summary(r)
