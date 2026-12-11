@@ -87,7 +87,7 @@ target/release/meshcheck-rs [--json] model.obj      # CLI（Lean 版と同じ出
 両方で同じ三角形を検査し、判定と違反の一覧（全8項目と警告）が完全に一致することを毎回確かめる。
 食い違えば「CHECKERS DISAGREE」と出し、証明済みの側の判定を採る。パネルでは高速版の結果がすぐ出て、
 証明済みの検査器は Blender と並行して動く（その間も Blender は使え、パネルに「proving… N 秒」と止める
-ボタンが出る。18万面で約10秒、100万面で約18秒）。終われば証明済みの判定に置き換わる。
+ボタンが出る。18万面で約9秒、100万面で約15秒）。終われば証明済みの判定に置き換わる。
 パネルの「Proved Checker」や `verify=False` で切れる。スクリプトやフィードバック関数は
 `checkers.PROVED_TIME_LIMIT` 秒まで待つ。
 
