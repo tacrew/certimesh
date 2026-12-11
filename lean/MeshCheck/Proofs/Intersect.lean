@@ -110,12 +110,7 @@ theorem certOk_sound {k₁ k₂ : ℕ} {f₁ f₂ : Face} {p q r p' q' r' : Poin
       · cases h
       · rename_i a' b' c' hint'
         obtain ⟨rfl, rfl, rfl⟩ := mk_ints hint'
-        obtain ⟨y, -, hok⟩ : ∃ y, True ∧ _ := by
-          rcases Bool.or_eq_true _ _ ▸ h with h | h
-          · obtain ⟨y, -, hok⟩ := List.any_eq_true.mp h
-            exact ⟨y, trivial, hok⟩
-          · obtain ⟨y, -, hok⟩ := List.any_eq_true.mp h
-            exact ⟨y, trivial, hok⟩
+        obtain ⟨y, -, hok⟩ := List.any_eq_true.mp h
         obtain ⟨h1, h2, h3⟩ := offsetOn_le a' b' c' y
         simp only [Bool.and_eq_true] at hok
         exact cert_sound h1 h2 h3 hok.1.1 hok.1.2 hok.2

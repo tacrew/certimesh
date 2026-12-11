@@ -225,8 +225,8 @@ def edgeDirs (p q r a b c : IPoint) : List IPoint :=
 
 /-- A direction `y` with offset `c` is a certificate when `y · z + c` is ≥ 0 on `g₂`, ≤ 0 at
 the corners of `g₁` and < 0 at those `g₂` does not share. Then the faces meet only in the
-shared part. The directions tried are `g₂`'s own (with their offsets), then `pairDirs`
-(offsets from `g₂`'s corners). -/
+shared part. The directions tried are `g₂`'s own (with their offsets), then `pairDirs`,
+`g₁`'s own and `edgeDirs` (offsets from `g₂`'s corners). -/
 def certOk (g₁ g₂ : GoodFace) : Bool :=
   match g₁.ints with
   | none => false
@@ -238,8 +238,9 @@ def certOk (g₁ g₂ : GoodFace) : Bool :=
     g₂.dirs.any (fun d => okAll d.1 d.2) ||
       match g₂.ints with
       | none => false
-      | some (a, b, c) => (pairDirs p q r g₁.f a b c g₂.f).any (fun y => okAll y (offsetOn a b c y)) ||
-          (edgeDirs p q r a b c).any fun y => okAll y (offsetOn a b c y)
+      | some (a, b, c) =>
+        (pairDirs p q r g₁.f a b c g₂.f ++ g₁.dirs.map Prod.fst ++ edgeDirs p q r a b c).any fun y =>
+          okAll y (offsetOn a b c y)
 
 /-- The linear program for corner `i` (0, 1, 2) of `g₁`: variables `λ₀ λ₁ λ₂ μ₀ μ₁ μ₂ ≥ 0`
 with `Σλ = Σμ`, `Σ λ·corner(g₁) = Σ μ·corner(g₂)` and `λᵢ = 1`. Feasible exactly when the

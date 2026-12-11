@@ -6,12 +6,15 @@ For every .stl / .obj file under DIR:
   real files), and their times are recorded;
 - the mesh is read again here (STL welded at exactly equal coordinates, as meshcheck does; plain
   OBJ) and given to trimesh and MeshLab (pymeshlab), whose floating-point answers are compared
-  with meshcheck's: edges on two faces, consistent winding, enclosed volume's sign,
-  self-intersecting faces and non-manifold vertices. Those tools define some things differently
+  with meshcheck's: edges on two faces, consistent winding, enclosed volume's sign and
+  non-manifold vertices; the self-intersecting pairs are compared with CGAL's exact ones
+  (libigl's remesh_self_intersections). MeshLab's self-intersection filter is left out: it
+  gives different answers on the same input from run to run. Those tools define some things differently
   (and round), so a disagreement is a lead to look at, not a failure.
 
-One JSON line per file goes to --out. Needs trimesh and pymeshlab (any venv).
+One JSON line per file goes to --out. Needs trimesh, pymeshlab and libigl (any venv).
 Usage: realdata.py DIR [--limit N] [--jobs J] [--out FILE] [--timeout S]
+       realdata.py --report FILE
 """
 import argparse
 import json
@@ -100,10 +103,14 @@ def tools(V, F):
     out["ml_boundary_edges"] = tp["boundary_edges"]
     out["ml_nm_edges"] = tp["non_two_manifold_edges"]
     out["ml_nm_vertices"] = tp["non_two_manifold_vertices"]
-    if len(F) <= 300000:
-        ms.compute_selection_by_self_intersections_per_face()
-        out["ml_si_faces"] = ms.current_mesh().selected_face_number()
     return out
+
+
+def cgal_pairs(V, F):
+    """Intersecting face pairs (1-based, sorted) by CGAL's exact kernel, through libigl."""
+    import igl.copyleft.cgal as cg
+    _, _, IF, _, _ = cg.remesh_self_intersections(V, F, detect_only=True, cutoff=10**9)
+    return sorted({tuple(sorted((int(a) + 1, int(b) + 1))) for a, b in IF})
 
 
 def one(path, timeout):
@@ -131,14 +138,81 @@ def one(path, timeout):
     if m is None or len(m[1]) != j["faces"] or (path.lower().endswith(".stl") and len(m[0]) != j["vertices"]):
         rec["reader"] = "differs"
         return rec
+    t = time.time()
     try:
         rec.update(tools(*m))
+        if len(m[1]) <= 200000 and c["indices"]["ok"]:
+            ours = {tuple(p) for p in c["self_intersection"]["pairs"]}
+            theirs = set(cgal_pairs(*m))
+            rec["cg_pairs"] = len(theirs)
+            rec["cg_only_ours"] = sorted(ours - theirs)[:10]
+            rec["cg_only_theirs"] = sorted(theirs - ours)[:10]
     except Exception as e:  # the other tools' failures are recorded, not ours
         rec["tools_error"] = repr(e)[:200]
+    rec["tools_s"] = round(time.time() - t, 2)
     return rec
 
 
+def report(path):
+    """Counts and examples from a results file."""
+    from collections import Counter
+    rs = [json.loads(l) for l in open(path)]
+    print(f"{len(rs)} files")
+    print("Lean != Rust:", [r["file"] for r in rs if not r.get("same", True)
+                            and r.get("lean_exit") is not None and r.get("rust_exit") is not None][:20])
+    print("timed out (Lean, Rust):", [r["file"] for r in rs if r.get("lean_exit", 0) is None],
+          [r["file"] for r in rs if r.get("rust_exit", 0) is None])
+    print("crashes:", [r for r in rs if "crash" in r][:5])
+    errs = Counter()
+    for r in rs:
+        if "error" in r:
+            e = r["error"] if r["error"] == "timeout" else json.loads(r["error"])["error"] \
+                if r["error"].startswith("{") else r["error"]
+            errs[re.sub(r"\d+", "N", e)[:90]] += 1
+    print("not read / timeouts:", sum(errs.values()))
+    for e, n in errs.most_common(15):
+        print(f"  {n:5d}  {e}")
+    ok = [r for r in rs if "ok" in r]
+    print(f"checked: {len(ok)}, OK {sum(r['ok'] for r in ok)}, NG {sum(not r['ok'] for r in ok)}")
+    why = Counter()
+    for r in ok:
+        if not r["ok"]:
+            why[tuple(k for k, bad in (("indices", not r["c1"]), ("degenerate", not r["c2"]),
+                                         ("boundary", r["boundary"]), ("non-manifold", r["non_manifold"]),
+                                         ("orientation", not r["c4"]), ("self-intersection", r["si_pairs"]),
+                                         ("pinched", r["pinched"]),
+                                         ("not outward", r["watertight"] and r["sign"] <= 0)) if bad)] += 1
+    print("NG because (most common combinations):")
+    for k, n in why.most_common(12):
+        print(f"  {n:5d}  {', '.join(k) or '?'}")
+    slow = sorted(ok, key=lambda r: -r["lean_s"])[:8]
+    print("slowest (Lean s, Rust s, faces):", [(r["file"], r["lean_s"], r["rust_s"], r["faces"]) for r in slow])
+    t = [r for r in ok if "tm_watertight" in r and r["c1"]]
+    def cmp(name, ours, theirs, rows):
+        d = [r for r in rows if ours(r) != theirs(r)]
+        print(f"{name}: {len(rows)} compared, {len(d)} differ; e.g. "
+              + ", ".join(f"{r['file']} (ours {ours(r)}, theirs {theirs(r)})" for r in d[:6]))
+        return d
+    cmp("edges on two faces vs trimesh watertight", lambda r: not r["boundary"] and not r["non_manifold"],
+        lambda r: r["tm_watertight"], t)
+    cmp("boundary edges vs MeshLab", lambda r: r["boundary"], lambda r: r["ml_boundary_edges"], t)
+    cmp("consistent orientation vs trimesh winding", lambda r: r["c4"], lambda r: r["tm_winding"],
+        [r for r in t if not r["non_manifold"]])
+    vol = [r for r in t if r["watertight"] and r.get("tm_volume") is not None and abs(r["tm_volume"]) > 1e-9]
+    cmp("volume sign vs trimesh", lambda r: r["sign"], lambda r: (r["tm_volume"] > 0) - (r["tm_volume"] < 0), vol)
+    cg = [r for r in ok if "cg_pairs" in r]
+    d = [r for r in cg if r["cg_only_ours"] or r["cg_only_theirs"]]
+    print(f"self-intersecting pairs vs CGAL (exact): {len(cg)} compared, {len(d)} differ; "
+          f"only ours in {sum(1 for r in d if r['cg_only_ours'])}, only CGAL in "
+          f"{sum(1 for r in d if r['cg_only_theirs'])}; e.g. "
+          + ", ".join(f"{r['file']} ours-only {r['cg_only_ours'][:2]} cgal-only {r['cg_only_theirs'][:2]}" for r in d[:8]))
+    cmp("pinched vertices vs MeshLab non-manifold vertices", lambda r: r["pinched"] > 0,
+        lambda r: r["ml_nm_vertices"] > 0, [r for r in t if not r["non_manifold"]])
+
+
 def main():
+    if "--report" in sys.argv:
+        return report(sys.argv[sys.argv.index("--report") + 1])
     ap = argparse.ArgumentParser()
     ap.add_argument("dir")
     ap.add_argument("--limit", type=int, default=0)
@@ -162,7 +236,9 @@ def main():
                 rec = {"file": os.path.basename(futs[fu]), "crash": repr(e)[:300]}
             out.write(json.dumps(rec) + "\n")
             out.flush()
-            if not rec.get("same", True):
+            if rec.get("lean_exit", 0) is None or rec.get("rust_exit", 0) is None:
+                print("TIMEOUT", rec["file"], flush=True)
+            elif not rec.get("same", True):
                 print("LEAN != RUST", rec["file"], flush=True)
             if k % 200 == 0:
                 print(f"{k}/{len(files)}", flush=True)
