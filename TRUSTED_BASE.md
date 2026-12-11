@@ -1,112 +1,140 @@
-# 信頼している部分（証明の対象外）
+# What is trusted (outside the proofs)
 
-証明が保証するのは「`check : Mesh → Report` が仕様どおりの結果を返す」ことまで。
-次の部分はその外側で、証明なしに信頼している。
+(Japanese: TRUSTED_BASE.ja.md)
 
-## 1. 仕様そのもの（`lean/MeshCheck/Spec/`）
+The proofs guarantee that `check : Mesh → Report` returns what the spec says. Everything below
+lies outside that and is trusted without proof.
 
-「正しいメッシュ」の定義が意図どおりかどうかは、人が読んで確認するしかない。
-四面体を含めて7ファイル約600行（検査6の定義は `Spec/Intersect.lean` の約60行、検査7・8は
-`Spec/Vertex.lean`・`Spec/Volume.lean` の各約40行）と短く保っている。
+## 1. The spec itself (`lean/MeshCheck/Spec/`)
 
-## 2. OBJ パーサー（`lean/MeshCheck/Parse/Obj.lean`）
+Whether the definition of a "correct mesh" says what is meant can only be checked by reading it.
+It is kept short: seven files of about 600 lines including tetrahedra (check 6 is about 60 lines
+in `Spec/Intersect.lean`, checks 7 and 8 about 40 lines each in `Spec/Vertex.lean` and
+`Spec/Volume.lean`).
 
-テキストから `Mesh`（頂点の座標と面の頂点番号）を作る部分。証明していない。
-読み方は QUESTIONS.md Q10〜Q14 のとおり。
-テスト：`tests/obj_syntax.obj`（`v/vt/vn` 形式、負の番号、コメント、無視する行）、`tests/quad.obj`。
+## 2. The OBJ parser (`lean/MeshCheck/Parse/Obj.lean`)
 
-## 2a. STL パーサー（`lean/MeshCheck/Parse/Stl.lean`）
+Builds a `Mesh` (vertex coordinates and the faces' vertex numbers) from text. Not proved. Each
+line is read on its own, in parallel (`parMap`); negative face numbers are resolved afterwards,
+in order. How OBJ is read: QUESTIONS.md Q10–Q14. Tests: `tests/obj_syntax.obj` (`v/vt/vn` items,
+negative numbers, comments, ignored lines), `tests/quad.obj`.
 
-バイナリ／ASCII STL から `Mesh` を作る部分。証明していない。読み方は QUESTIONS.md Q25。
-座標が完全に一致する角を1つの頂点にまとめる（溶接）のもこの部分。
-テスト：`tests/stl_*.stl`（バイナリ、`solid` で始まるバイナリ、ASCII、大文字、`nan` の法線、
-複数の `solid`、float32 で表せない 0.1、NaN、4頂点の面、STL でないファイル）。
-Rust 版との差分テストでも、ランダムな STL（壊れた書式、-0 と +0、非正規化数を含む）で一致を確認。
+## 2a. The STL parser (`lean/MeshCheck/Parse/Stl.lean`)
 
-CLI がファイルを開けないとき（存在しない、ディレクトリなど）のエラー文は OS のメッセージで、
-Lean 版と Rust 版で文面が違う（終了コード 2 は同じ）。差分テストの対象外。
+Builds a `Mesh` from binary or ASCII STL. Not proved. How STL is read: QUESTIONS.md Q25. It also
+welds corners with exactly equal coordinates into one vertex. Tests: `tests/stl_*.stl` (binary,
+binary starting with `solid`, ASCII, upper case, `nan` normals, several `solid`s, 0.1 which float32
+cannot hold, NaN, a four-corner facet, a file that is not STL). The difference test with the Rust
+version also compares random STL files (broken syntax, -0 and +0, subnormals).
 
-## 2b. MSH パーサー（`lean/MeshCheck/Parse/Msh.lean`）
+When the program cannot open a file (missing, a directory, …) the message comes from the OS and
+differs between the Lean and Rust versions (the exit code, 2, is the same). The difference test
+leaves it out.
 
-Gmsh MSH（ASCII 2.x / 4.1）から `TetMesh` と節点・要素のタグを作る部分。証明していない。
-読み方は QUESTIONS.md Q21。テスト：`tests/tet_*.msh`（版、バイナリ、未対応の要素、重複タグ、閉じていない節）、
-Gmsh 4.15 が実際に書いた `tests/gmsh_ball_v41.msh` と `tests/gmsh_box_v22.msh`。
-CLI での番号の付け替え（節点番号→タグ、境界面→要素タグと面番号）も証明していない。
+## 2b. The MSH parser (`lean/MeshCheck/Parse/Msh.lean`)
 
-## 3. 10進 → double の丸め（`lean/MeshCheck/Parse/Binary64.lean`）
+Builds a `TetMesh` and the node and element tags from Gmsh MSH (ASCII 2.x / 4.1). Not proved. How
+MSH is read: QUESTIONS.md Q21. Tests: `tests/tet_*.msh` (versions, binary, unsupported elements,
+repeated tags, unclosed sections), and `tests/gmsh_ball_v41.msh` and `tests/gmsh_box_v22.msh`
+written by Gmsh 4.15. The program's renumbering (node numbers → tags, boundary faces → element
+tag and face number) is not proved either.
 
-座標の文字列を「最も近い double の正確な値」（有理数）に変換する部分。証明していない。
+## 3. Decimal → double rounding (`lean/MeshCheck/Parse/Binary64.lean`)
 
-- Lean の `Float` もビット列の解釈も使っていない。10進を正確な有理数として読み、
-  最近接・偶数丸め（IEEE-754 の既定）で binary64 に丸める処理を、有理数演算だけで書いている。
-- テスト：`scripts/test_binary64.py` で Python の `float()`（正しく丸める）と約2万件を突き合わせ、
-  一致を確認している。ランダムな double、隣り合う double のちょうど中間（偶数丸めの境目）、
-  オーバーフローの境目、非正規化数を含む。
-- `-0.0` は 0 として扱う（有理数に符号付きゼロはなく、検査結果にも影響しない）。
+Turns a coordinate's text into the exact value (a rational) of the nearest double. Not proved.
 
-## 4. CLI の出力（`lean/MeshCheck/Main.lean`）
+- It uses neither Lean's `Float` nor bit patterns: the decimal is read as an exact rational and
+  rounded to binary64 (round to nearest, ties to even, the IEEE-754 default) with rational
+  arithmetic only.
+- Tests: `scripts/test_binary64.py` compares about 20,000 cases with Python's `float()` (which
+  rounds correctly): random doubles, exact midpoints between neighbouring doubles (the
+  ties-to-even boundary), the overflow boundary, subnormals.
+- `-0.0` is taken as 0 (rationals have no signed zero, and no check depends on it).
 
-`check` の結果を人が読む形式と JSON に整形する部分。判定と一覧は `check` の値をそのまま
-出しているが、整形自体（例：人が読む形式の20件での打ち切り）は証明していない。JSON の書き出しも
-このファイルにある小さな実装（`Lean.Data.Json` を使うと Lean のコンパイラ全体がプログラムに
-リンクされ、90MB を超えるため）。終了コードは `ok` から決めている。
+## 4. The program's output (`lean/MeshCheck/Main.lean`)
 
-辺は `Report` では整列した番号の組 `(a, b)`（`a < b`）で持つ。`Report.Correct` はそれを仕様の
-順序なし対 `s(a, b)` に読み替えて述べているので、表示される組は仕様の辺そのもの。
+Formats `check`'s result for people and as JSON. The verdict and the lists are `check`'s values
+as they are, but the formatting (e.g. cutting human-readable lists at 20) is not proved. JSON is
+written by a small implementation in this file (with `Lean.Data.Json` the whole Lean compiler is
+linked into the program, over 90 MB). `scripts/test_json_names.py` checks it with file names
+holding quotes, backslashes, non-ASCII and control characters. The exit code comes from `ok`.
 
-## 5. Lean とその実行環境
+`Report` keeps an edge as a sorted pair `(a, b)` (`a < b`). `Report.Correct` reads it as the
+spec's unordered pair `s(a, b)`, so the pairs printed are the spec's edges.
 
-- Lean 4 のカーネル（証明の検査）と、標準の3公理（`propext`, `Classical.choice`, `Quot.sound`）。
-- コンパイラと実行時ライブラリ：`check` は Lean の定義どおりにコンパイルされて動くと信頼している。
-  特に `Nat`/`Int` の多倍長演算（GMP）、`Array`、`Std.HashMap`、`List.mergeSort` の
-  実行時の実装（`@[csimp]` で置き換えられるものは、置き換えの正しさが証明済み）。
-- 並列計算（`Check/Par.lean`）：論理の上では `Task.spawn f` は `f ()` の値そのもので、並列版の
-  `parMap` などが `List.map` などと等しいことは証明済み（`Proofs/Par.lean`）。実行時のスレッドプールと
-  `Task` の実装（いつどのスレッドで計算するか）は信頼している。
-- Mathlib v4.36.0（仕様の `Sym2`, `Set.ncard` などの定義）。検査プログラムそのもの（`Check/`、
-  `Parse/`、`Spec/Mesh.lean`・`Volume.lean`・`Output.lean`・`TetMesh.lean`、`Main.lean`）は
-  Mathlib を import せず、Lean 本体の `Rat` などだけで書いてある。証明はこれらの定義に対して
-  Mathlib を使って行う。`scripts/check_all.sh` は、プログラムが Mathlib などのパッケージを
-  リンクしていないことも確かめる。
+## 5. Lean and its runtime
 
-## 6. Rust 版（`rust/`）
+- Lean 4's kernel (which checks the proofs) and the three standard axioms (`propext`,
+  `Classical.choice`, `Quot.sound`).
+- The compiler and runtime: `check` is trusted to run as its Lean definition says. In particular
+  the runtime implementations of `Nat`/`Int` big-number arithmetic (GMP), `Array`,
+  `Std.HashMap` and `List.mergeSort` (where `@[csimp]` swaps an implementation in, the swap is
+  proved correct).
+- Parallel evaluation (`Check/Par.lean`): in the logic `Task.spawn f` is just the value `f ()`,
+  and the parallel `parMap`, `par2` and the rest are proved equal to `List.map` and the like
+  (`Proofs/Par.lean`). The runtime's thread pool and `Task` implementation (when and on which
+  thread a value is computed) are trusted.
+- Mathlib v4.36.0 (the spec's `Sym2`, `Set.ncard` and other definitions). The checker program
+  itself (`Check/`, `Parse/`, `Spec/Mesh.lean`, `Volume.lean`, `Output.lean`, `TetMesh.lean`,
+  `Main.lean`) imports no Mathlib and is written with core Lean's `Rat` and the like; the proofs
+  about those definitions use Mathlib. `scripts/check_all.sh` also checks that the program links
+  neither Mathlib nor any other package.
 
-Rust 版は証明していない。Lean 版（証明済み）と同じ結果を返すことを、差分テスト
-（`scripts/difftest.py`）で確かめているだけ。差分テストの入力には、ほぼ一直線・正確に一直線の
-三角形、極端な指数（非正規化数、1e±300）、`-0.0`、不正な番号・巨大な番号、不正な行を含める。
-検査6用には、格子点の小さなメッシュ（同一平面・接触・角や辺の共有・同じ位置の別番号の頂点・
-面のすぐ上下 2^-k の点・極端な縮尺）を4割ほど混ぜる（3000件中約400件が交差あり）。
+## 6. The Rust version (`rust/`)
 
-差分テストが実際にバグを見つけられることは、わざと壊した版で確認した。
+The Rust version is not proved. That it gives the same results as the (proved) Lean version is
+only tested, by the difference test (`scripts/difftest.py`). Its inputs include nearly and
+exactly collinear triangles, extreme exponents (subnormals, 1e±300), `-0.0`, bad and huge
+vertex numbers and bad lines. For check 6 about 40% are small meshes on lattice points
+(coplanar, touching, shared corners and edges, distinct vertices at one position, points 2^-k
+above and below a face, extreme scales); about 400 of 3000 have intersections.
 
-- 浮動小数点の結果だけで退化を判定する版：3016件中14件で食い違いを検出。
-- 分離の判定で、共有していない角が境界上にあっても分離とみなす版：1525件中154件。
-- 共有頂点での角度の重なりを開いた角で判定する版：3025件中158件。
+The difference test was shown to catch bugs, on versions broken on purpose:
 
-四面体（フェーズ5）も同じ差分テストで確かめる。入力の3割をランダムな MSH にする（立方体を6つの
-四面体に分けたもの、ランダムな四面体、向きの反転・重複・削除・未知の節点・平らな四面体、2.2 と 4.1、
-疎なタグ、ほかの要素型、壊れた行）。わざと壊した版（四面体の面の1つの向きを逆にした版）は 1544件中774件で検出。
+- degeneracy decided from the floating-point result only: 14 of 3016 files differ;
+- separation accepted when an unshared corner lies on the boundary: 154 of 1525;
+- the angle overlap at a shared vertex judged with open angles: 158 of 3025.
 
-Rust 版の検査6は、Lean 版と違う手順で同じ答えを出す。分離する半空間（相手の面の平面、
-座標平面に射影した相手の辺を通る鉛直な面、共有頂点が1つのときは射影した角度の重なり）を
-浮動小数点フィルタつきの厳密な符号判定（Shewchuk の orient2d / orient3d の誤差上界、
-決まらなければ多倍長整数）で試し、決まらない組だけを整数係数の Fourier–Motzkin で厳密に解く。
-各分離の健全性の理由は `rust/core/src/intersect.rs` の先頭に書いた（証明はない）。
+Tetrahedra (phase 5) go through the same test: 30% of the inputs are random MSH files (a cube
+cut into six tetrahedra, random tetrahedra, flipped, repeated, removed, unknown nodes, flat
+tetrahedra, versions 2.2 and 4.1, sparse tags, other element types, broken lines). A version
+broken on purpose (one face of a tetrahedron reversed) differs on 774 of 1544.
 
-## 7. 要約（`rust/core/src/summary.rs`、Blender の `feedback()`）
+The Rust version's check 6 reaches the same answers by another route. It tries separating
+half-spaces (the other face's plane, vertical planes through the other's edges projected to a
+coordinate plane, and, with one shared vertex, the overlap of the projected angles) with exact
+sign tests behind floating-point filters (Shewchuk's error bounds for orient2d / orient3d, big
+integers when the filter cannot tell), and solves only the pairs left undecided exactly, by
+Fourier–Motzkin with integer coefficients. Why each separation is sound is written at the top of
+`rust/core/src/intersect.rs` (not proved).
 
-LLM や人に向けて、報告を「穴」「溶接されていない継ぎ目」「向きが逆の面」「交差する部品」などに
-まとめ、場所（座標）を添える部分。証明していない。もとにする判定と違反の一覧は証明済みの検査と
-同じもの（Rust 版は差分テストで Lean 版と一致）だが、まとめ方・場所・文章はここで計算する。
-中心・大きさ・体積は浮動小数点の近似値で、表示用。判定（OK / NG）には使っていない。
-差分テストでは、全ての入力で要約が失敗せず、判定が報告と一致することを確かめる。
+## 7. The summary (`rust/core/src/summary.rs`, Blender's `feedback()`)
 
-## 8. Blender 拡張での受け渡し（`blender/meshcheck/mesh.py`・`checkers.py`）
+Groups the report for a language model or a person into holes, unwelded seams, flipped faces,
+intersecting parts and so on, with places (coordinates). Not proved. The verdict and the lists
+of violations it starts from are the proved checker's (the Rust version agrees with the Lean one
+in the difference test), but the grouping, the places and the wording are computed here.
+Centres, sizes and volumes are floating-point approximations, for display only; the verdict
+(OK / NG) does not use them. The difference test checks that the summary never fails and that
+its verdict matches the report's.
 
-Blender の判定は証明済みの Lean のプログラムが出す。そこへ渡す部分は証明していない：
-三角形分割（Blender の `loop_triangles`）、座標を最短の往復可能な10進数（Python の `repr`）で
-OBJ に書くこと（Lean のパーサーは同じ double に読み戻す。10進→double の丸めは `test_binary64.py`
-で Python と突き合わせ済み）、JSON を読んで番号を0始まりに直すこと。Rust 版の結果と完全に
-一致するかを毎回比べるので、ここに誤りがあれば「CHECKERS DISAGREE」として表に出る。
-Windows 用のプログラムは Linux で生成した C を Windows 版 Lean のコンパイラで作る
-（`scripts/build_lean_windows.sh`）。C コンパイラとリンカ、Lean の実行時ライブラリは信頼する。
+## 8. The Blender extension's hand-over (`blender/meshcheck/mesh.py`, `checkers.py`)
+
+In Blender the verdict comes from the proved Lean program. What feeds it is not proved: the
+triangulation (Blender's `loop_triangles`), writing the coordinates to OBJ as shortest
+round-trip decimals (Python's `repr`; the Lean parser reads them back to the same doubles, and
+decimal → double rounding is compared with Python in `test_binary64.py`), and reading the JSON
+and renumbering from 0. The Rust version's result is compared with it in full every time, so a
+mistake here shows up as "CHECKERS DISAGREE". The Windows program is built from C generated on
+Linux, with the Windows Lean toolchain's compiler (`scripts/build_lean_windows.sh`); the C
+compiler, the linker and Lean's runtime are trusted. `scripts/compare_windows.sh` checks that it
+writes the same output and exit codes as the Linux program on every test file.
+
+## 9. Relations between objects (`blender/meshcheck/between.py`)
+
+Which objects' surfaces meet is checked by the proved check 6, on one mesh holding all the
+objects' triangles. Splitting those pairs into overlap, inside and touch is not proved. Signs
+come from a floating-point orient3d with Shewchuk's error bound, and from Python's `Fraction`
+exactly when the bound cannot tell. Inside or not is the parity of a ray's crossings with the
+surface; a degenerate hit (an edge, a corner, a face's plane) is retried in another direction.
+For large objects, at most 64 corners of the inner object are looked at.

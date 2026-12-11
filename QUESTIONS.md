@@ -1,162 +1,205 @@
-# 仕様についての決定事項
+# Decisions about the spec
 
-2026-12-10 にコードオーナー（Claude）の判断に任された。下の「暫定」をそのまま決定とし、
-仕様（`lean/MeshCheck/Spec/`）・実装・テストはこれに従う。
-変える場合は該当項目を書き換え、仕様を直す（証明も直す必要がある）。
+(Japanese: QUESTIONS.ja.md)
 
-## 検査の意味
+On 2026-12-10 these were left to the code owner (Claude). The provisional answers below stand as
+decisions, and the spec (`lean/MeshCheck/Spec/`), the implementation and the tests follow them.
+To change one, rewrite its item and fix the spec (and then the proofs).
 
-### Q1. 孤立頂点（どの面にも使われていない頂点）
-- 暫定：違反ではなく警告。全体判定に影響しない（`Mesh.isolatedVertices`）。
-- 「使われている」の判定には、検査1で不正な面も含めて数える（`f 1 1 2` の頂点1は孤立ではない）。
+## What the checks mean
 
-### Q2. 検査2〜4が見る面
-- 暫定：検査1（番号が範囲内・重複なし）を通った面だけを見る。
-  番号が不正な面は座標も辺も決まらず、検査1で報告済みのため。
-- 結果：`f 1 1 2` は検査1の違反としてだけ報告され、退化面としては報告されない。
+### Q1. Isolated vertices (used by no face)
+- Provisional: a warning, not a violation. It does not affect the verdict (`Mesh.isolatedVertices`).
+- Faces that fail check 1 still count as using their vertices (in `f 1 1 2`, vertex 1 is not
+  isolated).
 
-### Q3. 非多様体辺と向き不一致の二重報告
-- 依頼文の定義どおり「同じ有向辺が2回以上現れる」を向き不一致とした（`Mesh.misorientedEdges`）。
-- その結果、3枚以上の面が共有する辺では、どう向けても2枚は同じ向きになるので、必ず向き不一致にも出る。
-- 代案：向きの検査は「ちょうど2枚の面が共有する辺」だけに限る。
-- 暫定：依頼文どおり（二重に出る）。
+### Q2. The faces checks 2–4 look at
+- Provisional: only faces that pass check 1 (numbers in range, none repeated). A face with bad
+  numbers has no coordinates or edges to speak of, and check 1 already reports it.
+- So `f 1 1 2` is reported only under check 1, not as a degenerate face.
 
-### Q4. 重複面
-- 同じ3頂点の面が2枚、逆向きにある場合（`f 1 2 3` と `f 1 3 2`）は、各辺がちょうど2枚・逆向きなので、仕様上は水密になる（厚さ0の板）。同じ向きなら向き不一致として出る。
-- 暫定：特別扱いしない（仕様の定義どおり）。テスト `tests/double_sided.obj`。
+### Q3. Non-manifold edges also reported as misoriented
+- As the brief defines it, a misoriented edge is "the same directed edge appearing twice or more"
+  (`Mesh.misorientedEdges`).
+- So an edge shared by three or more faces always shows up as misoriented too: however they
+  are turned, two of them run the same way.
+- Alternative: check orientation only on edges shared by exactly two faces.
+- Provisional: as the brief says (reported twice).
 
-### Q5. 面が0枚のメッシュ
-- 検査1〜7はどれも「すべての面／辺について…」なので、面が0枚だと全部成立する。
-- 決定（2026-12-11 変更）：検査8（囲む体積が正）が成り立たないので NG。警告「面がありません」
-  （JSON は `warnings.no_faces`）も出す。四面体が0個の MSH も同じ理由で T5 が NG。
+### Q4. Repeated faces
+- Two faces on the same three vertices, in opposite directions (`f 1 2 3` and `f 1 3 2`): every
+  edge is on exactly two faces in opposite directions, so by the spec it is watertight (a plate
+  of zero thickness). In the same direction, it shows up as misoriented.
+- Provisional: no special case (the spec's definitions as they are). Test
+  `tests/double_sided.obj`.
 
-### Q6. 水密の「境界辺が0本」
-- 検査3（各辺がちょうど2枚）が成り立てば境界辺は自動的に0本なので、検査5の最後の条件は冗長。
-- 依頼文に合わせて仕様には残し、冗長であることは証明で示す。
+### Q5. A mesh with no faces
+- Checks 1–7 all say "for every face / edge …", so with no faces they all hold.
+- Decision (changed 2026-12-11): NG, since check 8 (positive enclosed volume) fails. The warning
+  "no faces" (`warnings.no_faces` in JSON) is given too. An MSH file with no tetrahedra fails T5
+  for the same reason.
 
-### Q7. 番号の付け方
-- 暫定：頂点番号・面番号とも1始まりで報告する。頂点番号は OBJ ファイルに書かれた番号そのもの、面番号は何番目の `f` 行か。
+### Q6. Watertight's "no boundary edges"
+- Once check 3 holds (every edge on exactly two faces) there are no boundary edges, so the last
+  condition of check 5 is redundant.
+- It stays in the spec to match the brief, and a proof shows it is redundant.
 
-### Q8. 座標は「double の値」なので、10進表記と結果が変わることがある
-- 依頼どおり、各座標は「その10進文字列に最も近い double」の正確な値として扱う。
-- 例：`(0,0,0)`, `(0.1,0.7,0)`, `(0.3,2.1,0)` は10進では一直線（3倍）だが、double の値では外積の z 成分が正確に 3/2^56 で、仕様上は退化面ではない。
-- これは意図どおり（Blender などが実際に持つ値を検査する）と理解している。10進の値どおりに判定したい場合は仕様が変わる。
+### Q7. Numbering
+- Provisional: vertex and face numbers are reported from 1. A vertex number is the number in
+  the OBJ file; a face number is which `f` line it is.
 
-## 検査6：自己交差（フェーズ3で追加）
+### Q8. Coordinates are double values, so results can differ from the decimal text
+- As asked, each coordinate is the exact value of the double nearest to its decimal text.
+- Example: `(0,0,0)`, `(0.1,0.7,0)`, `(0.3,2.1,0)` lie on a line in decimal (×3), but with the
+  doubles the cross product's z component is exactly 3/2^56, so by the spec the face is not
+  degenerate.
+- This is intended (the values Blender and other tools actually hold are what is checked). To
+  judge by the decimal values the spec would have to change.
 
-仕様は `lean/MeshCheck/Spec/Intersect.lean`。面は塗りつぶした三角形（3頂点の凸結合の全体）として扱う。
+## Check 6: self-intersection (added in phase 3)
 
-### Q17. 全体判定に検査6を含めるか
-- 決定：含める。`ok = 検査5 ∧ 検査6`。検査5（水密）の意味は変えない。
-- 自己交差した閉じたメッシュ（`tests/si_cube_dent.obj`）は、水密でも全体では NG。
+The spec is `lean/MeshCheck/Spec/Intersect.lean`. A face is a filled triangle (all convex
+combinations of its three corners).
 
-### Q18. 検査6が比べる面
-- 決定：検査1と検査2を通った面（`Mesh.Proper`）だけ。退化面・番号が不正な面は既に報告済み。
-- 結果は面番号の組 `(k₁, k₂)`（`k₁ < k₂`）の一覧。
+### Q17. Does the verdict include check 6?
+- Decision: yes. `ok = check 5 ∧ check 6`. The meaning of check 5 (watertight) is unchanged.
+- A closed mesh that intersects itself (`tests/si_cube_dent.obj`) is NG overall even though it is
+  watertight.
 
-### Q19. 「共有している部分」は頂点番号で決める
-- 2枚の面が触れてよいのは、同じ頂点番号の角を共有している点、または同じ頂点番号の辺の上だけ。
-- 番号が違えば、位置が同じでも共有とはみなさない。溶接されていない頂点で触れていれば交差として報告する
-  （`tests/si_touch_vertex.obj`：点 (1,0,0) を頂点2と頂点5が別々に持つ）。
+### Q18. The faces check 6 compares
+- Decision: only faces that pass checks 1 and 2 (`Mesh.Proper`). Degenerate faces and faces
+  with bad numbers are already reported.
+- The result is a list of face-number pairs `(k₁, k₂)` (`k₁ < k₂`).
 
-### Q20. 接触・同一平面・重複面
-- 接しているだけでも交差：共有していない場所で1点でも触れれば報告（`tests/si_touch.obj`）。
-  2^-60 だけ離れていれば交差ではない（`tests/si_near_miss.obj`）。
-- 同一平面上で重なる面も交差（`tests/si_bowtie.obj`）。角を1つ共有するだけなら交差ではない（`tests/si_vertex_only.obj`）。
-- 辺を共有する2枚が折り重なれば交差（`tests/si_fold.obj`）。
-- 同じ3頂点番号の面2枚は、共有部分が面全体なので交差ではない（`tests/double_sided.obj` は検査6 OK）。
+### Q19. What two faces share is decided by vertex numbers
+- Two faces may touch only at a corner with the same vertex number, or along an edge with the
+  same vertex numbers.
+- Different numbers are not shared even at the same position: faces touching at unwelded
+  vertices are reported as intersecting (`tests/si_touch_vertex.obj`: the point (1,0,0) is held
+  separately by vertices 2 and 5).
 
-## 四面体メッシュ（フェーズ5）
+### Q20. Touching, coplanar and repeated faces
+- Touching counts: one point in common outside what they share is reported
+  (`tests/si_touch.obj`). 2^-60 apart is not an intersection (`tests/si_near_miss.obj`).
+- Faces overlapping in one plane intersect (`tests/si_bowtie.obj`). Sharing only a corner does
+  not (`tests/si_vertex_only.obj`).
+- Two faces on a shared edge folded onto each other intersect (`tests/si_fold.obj`).
+- Two faces with the same three vertex numbers share the whole face, so they do not intersect
+  (`tests/double_sided.obj` passes check 6).
 
-仕様は `lean/MeshCheck/Spec/Tet.lean`。
+## Tetrahedral meshes (phase 5)
 
-### Q21. 入力形式
-- 決定：Gmsh MSH の ASCII 版（2.x と 4.1）。拡張子 `.msh` で四面体モードになる。バイナリ版は入力エラー。
-- 4節点四面体（要素型 4）だけを検査する。点・線・三角形・四角形の要素は無視する（Gmsh が境界に付けるため）。
-  それ以外の体積要素（六面体、プリズム、ピラミッド、2次四面体など）は入力エラー。2次要素は対象外。
-- 存在しない節点タグを使う要素は T1（番号が範囲外）として報告する。同じ節点タグが2回あれば入力エラー。
+The spec is `lean/MeshCheck/Spec/Tet.lean`.
 
-### Q22. 検査の内容
-- T1 番号、T2 体積が正（0 は「平ら」、負は「裏返り」として別々に報告）、T3 3つ以上の四面体が共有する面がない、
-  T4 面を共有する2つの四面体がその面の両側にある（同じ向きの面が2回出ない）、
-  T5 境界面（ちょうど1つの四面体の面、外向き）が曲面検査1〜8をすべて通る。
-- 体積の向きは Gmsh と同じ（`(0,0,0),(1,0,0),(0,1,0),(0,0,1)` の順が正）。
-- T2〜T5 は T1 を通った四面体だけを見る（Q2 と同じ考え方）。
+### Q21. Input format
+- Decision: Gmsh MSH, ASCII (2.x and 4.1). The `.msh` extension selects tetrahedron mode. Binary
+  MSH is an input error.
+- Only 4-node tetrahedra (element type 4) are checked. Point, line, triangle and quadrangle
+  elements are ignored (Gmsh adds them on boundaries). Other volume elements (hexahedra, prisms,
+  pyramids, second-order tetrahedra, …) are an input error. Second-order elements are out of
+  scope.
+- An element using a node tag that does not exist is reported under T1 (number out of range).
+  A node tag given twice is an input error.
 
-### Q23. 見ていないこと
-- 境界が正しい閉曲面で、隣どうしも正しくつながっていても、離れた四面体どうしの内部での重なり
-  （メッシュが自分自身を2重に覆う場合など）は検査していない。実際のメッシャーの出力では起きにくい。
-- 要素の品質（アスペクト比、二面角など）は対象外。
+### Q22. What is checked
+- T1 numbers; T2 positive volume (0 reported as "flat", negative as "inverted", separately); T3
+  no face shared by three or more tetrahedra; T4 two tetrahedra sharing a face lie on its two
+  sides (the same directed face does not appear twice); T5 the boundary faces (faces of exactly
+  one tetrahedron, outward) pass surface checks 1–8.
+- Volume orientation as in Gmsh (`(0,0,0),(1,0,0),(0,1,0),(0,0,1)` in this order is positive).
+- T2–T5 look only at tetrahedra that pass T1 (as in Q2).
 
-### Q24. 出力の番号
-- 節点・要素は Gmsh のタグで報告する。境界面は「要素タグと、その四面体の何番目の面（1〜4）」で表す。
-  面 i は、四面体 (a,b,c,d) の (b,c,d), (a,d,c), (a,b,d), (a,c,b) の i 番目。
+### Q23. What is not checked
+- Even with a correct closed boundary and correctly joined neighbours, tetrahedra far apart may
+  overlap inside (a mesh covering itself twice, for example); this is not checked. Real mesher
+  output rarely does this.
+- Element quality (aspect ratio, dihedral angles, …) is out of scope.
 
-## OBJ の読み方（パーサー、証明の対象外）
+### Q24. Numbers in the output
+- Nodes and elements are reported by their Gmsh tags. A boundary face is "element tag and which
+  face (1–4) of that tetrahedron": face i of tetrahedron (a,b,c,d) is the i-th of (b,c,d),
+  (a,d,c), (a,b,d), (a,c,b).
 
-### Q9. 10進 → double の丸め
-- 暫定：IEEE-754 の既定（最近接・偶数丸め）。Lean の `Float` の文字列変換は使わず、10進を正確な有理数として読んでから、有理数演算で最近接の double に丸める（丸め関数自体は Lean で書くので、後で証明対象に入れることもできる）。
+## How OBJ is read (the parser, not proved)
 
-### Q10. 範囲外・特殊な数値
-- 暫定：`nan`、`inf`、double で表せない大きさ（例 `1e400`）はパースエラー。
-- 小さすぎる値（例 `1e-400`）は IEEE どおり 0 または非正規化数に丸める。
+### Q9. Decimal → double rounding
+- Provisional: the IEEE-754 default (round to nearest, ties to even). Lean's `Float` string
+  conversion is not used: the decimal is read as an exact rational, then rounded to the nearest
+  double with rational arithmetic (the rounding is written in Lean, so it could be brought under
+  the proofs later).
 
-### Q11. `v` 行の成分数
-- 暫定：先頭3つを座標とし、4つ目以降（重み `w` や頂点カラー `r g b`）は無視する。3つ未満はパースエラー。
+### Q10. Out-of-range and special numbers
+- Provisional: `nan`, `inf` and magnitudes no double can hold (e.g. `1e400`) are parse errors.
+- Values too small (e.g. `1e-400`) round to 0 or a subnormal, as IEEE says.
 
-### Q12. `f` 行の書式
-- `f 1/2/3 4/5/6 7/8/9` や `f 1//3 …`：暫定で `/` の前の頂点番号だけを使う。
-- 負の番号（相対参照、`-1` は直前の頂点）：暫定で OBJ の規則どおり、その行までの頂点数から絶対番号に直す。結果が0以下なら番号0として扱い、検査1で範囲外として報告する。
-- 番号0：検査1で範囲外として報告する。
-- 頂点が3つ未満の面：パースエラー（4つ以上は依頼どおりエラー）。
+### Q11. Components of a `v` line
+- Provisional: the first three are the coordinates; a fourth and more (a weight `w`, a vertex
+  colour `r g b`) are ignored. Fewer than three is a parse error.
 
-### Q13. 面より後に出てくる頂点
-- 暫定：範囲の判定はファイル全体の `v` 行数で行う（`f` 行より後の `v` 行を参照してもよい）。
+### Q12. `f` line items
+- `f 1/2/3 4/5/6 7/8/9` and `f 1//3 …`: provisionally only the vertex number before `/` is used.
+- Negative numbers (relative; `-1` is the latest vertex): provisionally made absolute by OBJ's
+  rule, from the number of vertices so far. A result of 0 or less becomes number 0, reported by
+  check 1 as out of range.
+- Number 0: reported by check 1 as out of range.
+- A face with fewer than three vertices: parse error (four or more: an error, as the brief says).
 
-### Q14. 行継続（行末の `\`）
-- 暫定：非対応。`v`/`f` 行の末尾が `\` ならパースエラー。
+### Q13. Vertices after the faces that use them
+- Provisional: ranges are judged against the number of `v` lines in the whole file (an `f` line
+  may refer to `v` lines after it).
 
-## CLI
+### Q14. Line continuation (a trailing `\`)
+- Provisional: not supported. A `v`/`f` line ending in `\` is a parse error.
 
-### Q15. 終了コード
-- 暫定：OK = 0、NG = 1、入力エラー（読めない・パースエラー）= 2。
+## The program
 
-### Q16. 違反が大量にあるとき
-- 暫定：JSON は全件出す。人が読む形式は各項目の先頭20件と総数を出す。
+### Q15. Exit codes
+- Provisional: OK = 0, NG = 1, input error (unreadable, parse error) = 2.
 
-## 検査7・8 と STL（2026-12-11 追加）
+### Q16. Very many violations
+- Provisional: JSON lists them all. The human-readable form gives the first 20 of each and the
+  count.
 
-### Q25. STL の読み方
-- 決定：ファイルの長さがちょうど `84 + 50 × 面数`（面数は 80 バイト目の値）ならバイナリ、それ以外は
-  `solid` で始まる ASCII として読む（`solid` で始まるバイナリも長さで正しく判別できる）。
-- バイナリの座標は float32 の正確な値。ASCII の座標は OBJ と同じく最も近い double。
-  法線は読まない（向きは角の順で決まる。書き出し側の法線はよく間違っている）。
-- 座標が完全に一致する角を1つの頂点にまとめる。番号は最初に現れた順、面番号はファセットの順。
-  そのため、2つの角が同じ位置にあるファセット（長さ0の辺）は「同じ頂点を2回使う面」として
-  検査1で報告される（検査2の退化面ではない）。
-  -0 と +0 は同じ値。少しでも違う角はまとめない（「近い点をまとめる」許容誤差は仕様を曖昧にするので
-  入れない。その隙間は検査3で穴として報告される）。
-- ASCII のキーワードは大文字小文字を区別しない。`solid … endsolid` が続けて複数あってもよく、
-  最後の `endsolid` がなくてもよい。`solid`・`endsolid` の後の名前は行末までだが、次の `facet`・`endsolid`
-  （`endsolid` の後は `solid`）の手前で止まる。全体が1行のファイルや、改行が CR だけのファイルも読める。
-  NaN・無限大の座標、頂点が3つでないファセットはエラー。
+## Checks 7 and 8, and STL (added 2026-12-11)
 
-### Q26. 検査7（1点で接する頂点）
-- 決定：頂点の周りの面が、その頂点を通る辺を共有することで1つにつながっていなければ NG。
-  例：角だけで接する2つの立方体、頂点で接する2つの四角すい（砂時計）、1点だけ共有する2枚の三角形。
-  3D プリントや CAE の前処理では非多様体として扱われる典型例。
-- 検査1を通る面だけを数える（検査3・4と同じ）。
+### Q25. How STL is read
+- Decision: if the file is exactly `84 + 50 × facets` bytes long (facets being the count at byte
+  80) it is binary, otherwise ASCII starting with `solid` (binary files that start with `solid`
+  are still told apart by their length).
+- Binary coordinates are the exact float32 values. ASCII coordinates are the nearest double, as
+  in OBJ. Normals are not read (orientation comes from the order of the corners; writers often
+  get normals wrong).
+- Corners with exactly equal coordinates become one vertex, numbered in order of first
+  appearance; face numbers follow the facets. So a facet with two corners at one position (an
+  edge of length 0) is reported by check 1 as "a face using one vertex twice" (not as a
+  degenerate face under check 2). -0 and +0 are the same value. Corners that differ at all are
+  not merged (a "merge nearby points" tolerance would blur the spec; such gaps are reported by
+  check 3 as holes).
+- ASCII keywords ignore case. Several `solid … endsolid` blocks may follow each other, and the
+  last `endsolid` may be missing. The name after `solid` / `endsolid` runs to the end of the line
+  but stops before a following `facet` / `endsolid` (after `endsolid`: `solid`). Files on one
+  line, or with CR-only line ends, are read too. NaN or infinite coordinates, and facets without
+  exactly three vertices, are errors.
 
-### Q27. 検査8（面が外を向いている）
-- 決定：Σ p·(q×r)（全ての面について、6 × 原点と面が作る四面体の符号付き体積）が正なら OK。
-  閉じた曲面ならこれは囲む体積の6倍で、原点の位置によらない。全体が裏返っていれば負、
-  厚みのない形（表裏の両面がある板など）や空のメッシュは0。
-- LLM や手書きのスクリプトで作ったメッシュは、巻き順を逆にして全体が裏返っていることが多い。
-  検査4（向きの一貫性）はこれを見つけられないので、この検査を加えた。
-- 全体の体積で判定する。離れた複数の殻のうち1つだけが裏返っている場合、全体の体積が正なら見逃す。
-  殻ごとに判定すると、意図した空洞（内側を向いた内殻）まで NG になるため。
-  同じく、外向きの殻が別の殻の中に丸ごと入っている場合（立体の中の立体。交差はしていない）も通る。
-  これらは証明の対象外の要約（`--summary`、Blender の `feedback()`）が警告として補う。
-- 閉じていないメッシュでも値は出すが、意味は参考程度（人が読む形式ではそう書く）。
-- 空のメッシュ（面が0）は体積0なので NG になる（以前は警告つきの OK だった）。
+### Q26. Check 7 (pinched vertices)
+- Decision: NG when the faces around a vertex are not all joined through edges at that vertex.
+  Examples: two cubes meeting only at a corner, two pyramids meeting at their tips (an
+  hourglass), two triangles sharing only one point. Typical non-manifold cases for 3D printing
+  and CAE preprocessing.
+- Only faces that pass check 1 count (as in checks 3 and 4).
 
+### Q27. Check 8 (faces point outward)
+- Decision: OK when Σ p·(q×r) (over all faces: 6 × the signed volume of the tetrahedron the
+  origin makes with the face) is positive. For a closed surface this is 6 × the enclosed volume,
+  and does not depend on where the origin is. It is negative for a mesh that is inside out, and
+  0 for shapes with no thickness (a plate with both sides, for example) and for an empty mesh.
+- Meshes made by language models or hand-written scripts are often inside out, with every
+  winding reversed. Check 4 (consistent orientation) cannot see that, hence this check.
+- The verdict uses the whole volume. If only one of several separate shells is inside out and
+  the total is still positive, it is missed: judging each shell would also fail intended
+  cavities (inner shells facing inward). Likewise a shell lying entirely inside another (a solid
+  within a solid, not intersecting) passes. The unproved summary (`--summary`, Blender's
+  `feedback()`) adds warnings for these.
+- Meshes that are not closed still get a value, but it means little (the human-readable form
+  says so).
+- An empty mesh (no faces) has volume 0 and is NG (it used to be OK with a warning).

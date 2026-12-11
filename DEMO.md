@@ -1,10 +1,13 @@
-# 浮動小数点版との比較
+# Compared with a floating-point checker
 
-`scripts/naive_check.py`（NumPy、約50行）は、外積を double で計算する素朴な検査器。
-退化面の判定は「外積の長さが 0」（既定）か「`--eps` 以下」。辺の検査は組合せ的なので
-Lean 版と一致し、食い違うのは退化面の判定だけ。
+(Japanese: DEMO.ja.md)
 
-再現:
+`scripts/naive_check.py` (NumPy, about 50 lines) is a straightforward checker that computes cross
+products in doubles. A face is degenerate when its cross product has length 0 (default) or at
+most `--eps`. The edge checks are combinatorial and agree with the Lean version; only the
+degeneracy verdicts differ.
+
+To reproduce:
 
 ```
 python3 -m venv .venv && .venv/bin/pip install numpy
@@ -12,31 +15,32 @@ python3 -m venv .venv && .venv/bin/pip install numpy
 lean/.lake/build/bin/meshcheck tests/<name>.obj
 ```
 
-## 結果
+## Results
 
-| テスト | 正確な判定（Lean） | double、外積 = 0 | double、長さ ≤ 1e-12 |
+| Test | Exact (Lean) | doubles, cross product = 0 | doubles, length ≤ 1e-12 |
 |---|---|---|---|
-| `near_degenerate_float_zero` | OK（退化面なし） | NG：面1を退化と誤判定 | NG：面1・面3を退化と誤判定 |
-| `near_degenerate_exact_zero` | NG（面1が退化） | OK：面1の退化を見逃す | NG（面1は正しいが、面3も誤って退化） |
+| `near_degenerate_float_zero` | OK (no degenerate face) | NG: face 1 wrongly degenerate | NG: faces 1 and 3 wrongly degenerate |
+| `near_degenerate_exact_zero` | NG (face 1 degenerate) | OK: misses face 1 | NG (face 1 right, but face 3 wrongly degenerate too) |
 
-### `near_degenerate_float_zero`：正確には退化していないのに、double では外積が 0
+### `near_degenerate_float_zero`: not degenerate, but the cross product is 0 in doubles
 
-面1 は `(0,0,0)`, `(1+2⁻⁵¹, 1+2⁻⁵², 0)`, `(1+2⁻⁵², 1, 0)`（ファイル上は `1.0000000000000004` など）。
-外積の z 成分は正確には
+Face 1 is `(0,0,0)`, `(1+2⁻⁵¹, 1+2⁻⁵², 0)`, `(1+2⁻⁵², 1, 0)` (`1.0000000000000004` and so on in
+the file). The z component of its cross product is exactly
 
     (1+2⁻⁵¹)·1 − (1+2⁻⁵²)² = −2⁻¹⁰⁴
 
-で 0 ではない。double では `(1+2⁻⁵²)²` が `1+2⁻⁵¹` に丸められ、差がちょうど 0 になる。
+which is not 0. In doubles `(1+2⁻⁵²)²` rounds to `1+2⁻⁵¹`, and the difference comes out exactly 0.
 
-### `near_degenerate_exact_zero`：正確には一直線なのに、double では外積が 0 でない
+### `near_degenerate_exact_zero`: exactly on a line, but the cross product is not 0 in doubles
 
-面1 は `(4,5,0)`, `(−a·4, −a·5, 0)`, `(0,0,0)`（a = 9·2⁻⁵⁴ ≈ 5e-16）。3点とも原点を通る
-方向 `(4,5,0)` の直線上にあり、正確な外積は 0。double では `r − p` の各成分が別々に丸められるので
-比が崩れ、外積の z 成分が `3.55e-15` になる。
+Face 1 is `(4,5,0)`, `(−a·4, −a·5, 0)`, `(0,0,0)` (a = 9·2⁻⁵⁴ ≈ 5e-16). All three points lie on
+the line through the origin in direction `(4,5,0)`, and the exact cross product is 0. In doubles
+each component of `r − p` is rounded on its own, the ratio breaks, and the z component comes out
+as `3.55e-15`.
 
-### しきい値（eps）を入れても直らない
+### A tolerance (eps) does not fix it
 
-`--eps 1e-12` にすると両方のファイルで面1は「退化」になるが、面3（`(0,0,0)`、ごく近い点、
-`(0,0,1)` を結ぶ細長いが正しい三角形、外積の長さ 3e-16〜3e-15）まで退化と判定する。
-しきい値は「どこまでを退化とみなすか」という別の仕様を持ち込むだけで、どの値を選んでも
-正確な判定と食い違うメッシュを作れる。
+With `--eps 1e-12` face 1 is degenerate in both files, but so is face 3 (a thin but valid
+triangle joining `(0,0,0)`, a very close point and `(0,0,1)`, with a cross product of length
+3e-16 to 3e-15). A tolerance only brings in another definition of "degenerate", and whatever
+value is chosen, meshes can be built where it disagrees with the exact verdict.

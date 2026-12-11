@@ -10,7 +10,7 @@
 4. 向きが一貫している　5. 水密（1〜4 かつ境界辺なし）　6. 自己交差がない（共有する角・辺以外で
 面どうしが触れない）　7. 1点で接する頂点がない（頂点の周りの面が1つの扇としてつながる）
 8. 面が外を向いている（囲む体積が正。裏返し・厚みゼロを検出）。全体判定は 5〜8 すべて。
-意味の細部は `QUESTIONS.md`。
+意味の細部は `QUESTIONS.ja.md`。
 
 STL はバイナリと ASCII の両方を読む。STL には頂点の共有がないので、座標が完全に一致する角を
 1つの頂点にまとめてから検査する（少しでもずれた角はまとめない。その隙間は穴として報告される）。
@@ -39,10 +39,10 @@ lake exe meshcheck --json model.stl   # JSON
 | `lean/MeshCheck/Main.lean` | CLI |
 | `tests/` | テスト用 OBJ・STL・MSH と期待結果（`expected.json`） |
 | `scripts/` | テスト実行、浮動小数点版の比較用チェッカー |
-| `PROOF_STATUS.md` / `TRUSTED_BASE.md` / `QUESTIONS.md` / `DEMO.md` | 証明の状況 / 信頼部分 / 仕様の決定事項 / 浮動小数点版との比較 |
+| `PROOF_STATUS.ja.md` / `TRUSTED_BASE.ja.md` / `QUESTIONS.ja.md` / `DEMO.ja.md`（英語版は `.ja` なし） | 証明の状況 / 信頼部分 / 仕様の決定事項 / 浮動小数点版との比較 |
 
-Lean 版の速さ：10万面のトーラスで約3秒、10万面の平らな格子で約1.7秒、20万要素の四面体メッシュで
-約3.8秒（重い段階は並列に計算する。16スレッドでの値）。
+Lean 版の速さ：10万面のトーラスで約2.2秒、10万面の平らな格子で約1.1秒、20万要素の四面体メッシュで
+約3.5秒（重い段階は並列に計算する。16スレッドでの値）。
 
 ## Rust 版（フェーズ2・3）
 
@@ -75,7 +75,7 @@ target/release/meshcheck-rs [--json] model.obj      # CLI（Lean 版と同じ出
 
 両方で同じ三角形を検査し、判定と違反の一覧（全8項目と警告）が完全に一致することを毎回確かめる。
 食い違えば「CHECKERS DISAGREE」と出し、証明済みの側の判定を採る。証明済みの検査器は大きなメッシュで
-遅い（10万面で約3秒、Rust は 0.2 秒）ので、パネルの「Proved Checker」や `verify=False` で切れる。
+遅い（10万面で約2秒、Rust は 0.2 秒）ので、パネルの「Proved Checker」や `verify=False` で切れる。
 
 ```
 scripts/build_blender.sh          # blender/dist/ に Linux 用と Windows 用の zip を作る
@@ -98,7 +98,8 @@ scripts/build_blender.sh --test   # さらに見つかった全 Blender（ヘッ
   その問題の要素を選択し、3D ビューをその場所に向ける。
 - 検査するのは Blender が三角形分割したメッシュ（`loop_triangles`。エクスポート時の三角形化と同じ）。
   座標は Blender が持つ float32 の値そのもの（正確に double に入るので丸めはない）。
-  「Apply Modifiers」でモディファイア適用後のメッシュも検査できる。100万三角形で約4秒。
+  「Apply Modifiers」でモディファイア適用後のメッシュも検査できる。100万三角形で、高速版だけなら約4秒、
+  証明済みの検査器も合わせて約25秒。
 - 選択は Blender のポリゴン・辺・頂点の番号に戻して行う。四角形の中の対角線のように Blender の辺に
   ない辺は選択できない。
 
