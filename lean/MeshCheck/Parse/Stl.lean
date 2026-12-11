@@ -2,6 +2,7 @@ module
 
 public import MeshCheck.Spec.Mesh
 public import MeshCheck.Parse.Binary64
+public import MeshCheck.Parse.Words
 public import Std.Data.HashMap
 
 @[expose] public section
@@ -86,40 +87,40 @@ def parseBinaryStl (b : ByteArray) : Except String Mesh := do
     w := w.facet (← pt 1) (← pt 2) (← pt 3)
   return w.mesh
 
-/-- Tokens with their line numbers. -/
-def stlTokens (text : String) : Array (String × ℕ) := Id.run do
-  let mut out := #[]
-  let mut n := 0
-  for line in text.splitOn "\n" do
-    n := n + 1
-    for t in (line.split (fun c => c == ' ' || c == '\t' || c == '\r')).toList do
-      if !t.isEmpty then out := out.push (t.toString, n)
-  return out
+/-- Reading words of an ASCII STL file. -/
+abbrev StlM := StateT Lookahead (Except String)
 
-def parseAsciiStl (text : String) : Except String Mesh := do
-  let toks := stlTokens text
-  let at? (i : ℕ) : Option (String × ℕ) := toks[i]?
-  let kw (i : ℕ) : String := (at? i).map (·.1.toLower) |>.getD ""
-  let expect (i : ℕ) (k : String) : Except String Unit :=
-    match at? i with
-    | none => .error s!"end of file: expected {k}"
-    | some (t, n) => if t.toLower == k then .ok () else .error s!"line {n}: expected {k}, found {t}"
-  -- the name after `solid` / `endsolid`: the rest of its line, up to a keyword that starts
-  -- the next part (so that a whole file on one line still reads)
-  let skipName (i : ℕ) (stop : String) : ℕ := Id.run do
-    let n := (at? i).map (·.2) |>.getD 0
-    let mut j := i + 1
-    while j < toks.size && toks[j]!.2 == n && kw j != stop && kw j != "endsolid" do j := j + 1
-    return j
+def word (i : ℕ) : StlM (Option (String × ℕ)) := modifyGet (·.get i)
+
+/-- Word `i`, in lower case (`""` past the end). -/
+def kw (i : ℕ) : StlM String := return ((← word i).map (·.1.toLower)).getD ""
+
+def lineOf (i : ℕ) : StlM ℕ := return ((← word i).map (·.2)).getD 0
+
+def expect (i : ℕ) (k : String) : StlM Unit := do
+  match ← word i with
+  | none => throw s!"end of file: expected {k}"
+  | some (t, n) => if t.toLower == k then pure () else throw s!"line {n}: expected {k}, found {t}"
+
+/-- Past the name after `solid` / `endsolid` at `i`: the rest of its line, up to a keyword
+that starts the next part (so that a whole file on one line still reads). -/
+def skipName (i : ℕ) (stop : String) : StlM ℕ := do
+  let n ← lineOf i
+  let mut j := i + 1
+  while (← word j).any (·.2 == n) && (← kw j) != stop && (← kw j) != "endsolid" do j := j + 1
+  return j
+
+def asciiStl : StlM Mesh := do
   let mut w : Welder := {}
   let mut i := 0
-  while i < toks.size do
+  while (← word i).isSome do
     expect i "solid"
-    i := skipName i "facet"
+    i ← skipName i "facet"
     let mut inSolid := true
-    while inSolid && i < toks.size do
-      if kw i == "endsolid" then
-        i := skipName i "solid"
+    while inSolid && (← word i).isSome do
+      modify (·.forgetBefore i)
+      if (← kw i) == "endsolid" then
+        i ← skipName i "solid"
         inSolid := false
       else
         expect i "facet"
@@ -130,17 +131,19 @@ def parseAsciiStl (text : String) : Except String Mesh := do
         expect (i + 1) "loop"
         i := i + 2
         let mut pts : Array Point := #[]
-        while kw i == "vertex" do
-          let n := (at? i).map (·.2) |>.getD 0
-          let num (j : ℕ) : Except String ℚ := match at? j with
-            | none => .error "end of file in a vertex"
-            | some (t, n') => if n' != n then .error s!"line {n}: a vertex needs 3 coordinates"
+        while (← kw i) == "vertex" do
+          let n ← lineOf i
+          let num (j : ℕ) : StlM ℚ := do
+            match ← word j with
+            | none => throw "end of file in a vertex"
+            | some (t, n') =>
+              if n' != n then throw s!"line {n}: a vertex needs 3 coordinates"
               else match parseDouble t with
-                | .ok v => .ok v
-                | .error e => .error s!"line {n}: {e}"
+                | .ok v => pure v
+                | .error e => throw s!"line {n}: {e}"
           pts := pts.push ⟨← num (i + 1), ← num (i + 2), ← num (i + 3)⟩
           i := i + 4
-        let line := (at? i).map (·.2) |>.getD 0
+        let line ← lineOf i
         expect i "endloop"
         if pts.size != 3 then throw s!"line {line}: facet with {pts.size} vertices"
         expect (i + 1) "endfacet"
@@ -152,12 +155,14 @@ def parseAsciiStl (text : String) : Except String Mesh := do
 /-- Parse an STL file from its bytes. -/
 def parseStl (b : ByteArray) : Except String Mesh :=
   if isBinaryStl b then parseBinaryStl b
-  else match String.fromUTF8? b with
-    | none => .error "not an STL file (neither binary nor ASCII)"
-    | some text =>
-      let text := if text.startsWith "﻿" then (text.drop 1).toString else text
-      if ((stlTokens text)[0]?.map (·.1.toLower)) != some "solid" then
+  else if !b.validateUTF8 then .error "not an STL file (neither binary nor ASCII)"
+  else
+    -- a UTF-8 byte-order mark is skipped
+    let start := if b.size ≥ 3 && b[0]! == 0xEF && b[1]! == 0xBB && b[2]! == 0xBF then 3 else 0
+    let words : Lookahead := { words := ⟨b, start, 1⟩ }
+    match words.words.next.1 with
+    | some (t, _) => if t.toLower == "solid" then (asciiStl.run' words) else
         .error "not an STL file (neither binary nor ASCII)"
-      else parseAsciiStl text
+    | none => .error "not an STL file (neither binary nor ASCII)"
 
 end MeshCheck.Parse

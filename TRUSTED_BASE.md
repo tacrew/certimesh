@@ -31,6 +31,10 @@ When the program cannot open a file (missing, a directory, …) the message come
 differs between the Lean and Rust versions (the exit code, 2, is the same). The difference test
 leaves it out.
 
+The ASCII STL and PLY readers take the file's words one at a time from its bytes
+(`lean/MeshCheck/Parse/Words.lean`, trusted like the parsers), never the whole file as
+separate strings.
+
 ## 2b. The MSH parser (`lean/MeshCheck/Parse/Msh.lean`)
 
 Builds a `TetMesh` and the node and element tags from Gmsh MSH (ASCII 2.x / 4.1). Not proved. How
@@ -53,9 +57,10 @@ and elements, broken headers, truncated and padded data) byte for byte, messages
 
 Turns a coordinate's text into the exact value (a rational) of the nearest double. Not proved.
 
-- It uses neither Lean's `Float` nor bit patterns: the decimal is read as an exact rational and
-  rounded to binary64 (round to nearest, ties to even, the IEEE-754 default) with rational
-  arithmetic only.
+- It uses neither Lean's `Float` nor bit patterns: the decimal is read as an exact fraction of
+  natural numbers and rounded to binary64 (round to nearest, ties to even, the IEEE-754
+  default) with integer arithmetic only: the binade from the bit lengths, then one division
+  with remainder.
 - Tests: `scripts/test_binary64.py` compares about 20,000 cases with Python's `float()` (which
   rounds correctly): random doubles, exact midpoints between neighbouring doubles (the
   ties-to-even boundary), the overflow boundary, subnormals.

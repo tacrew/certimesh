@@ -2,6 +2,7 @@ module
 
 public import MeshCheck.Spec.Mesh
 public import MeshCheck.Parse.Binary64
+public import MeshCheck.Parse.Words
 
 @[expose] public section
 
@@ -204,34 +205,34 @@ structure PlyReader where
   format : PlyFormat
   /-- binary: the byte offset -/
   pos : ℕ
-  /-- ASCII: the tokens, and the next one's index -/
-  toks : Array String
-  tok : ℕ
-
-def PlyReader.atEnd (r : PlyReader) : Bool :=
-  if r.format == .ascii then r.tok ≥ r.toks.size else r.pos ≥ r.bytes.size
+  /-- ASCII: the words still to read -/
+  words : Words
 
 /-- A binary value of type `t`, exactly, or `none` at the end of the data. -/
 def PlyReader.scalar (r : PlyReader) (t : PlyType) : Except String (Option (ℚ × PlyReader)) := do
   let n := t.size
   if r.pos + n > r.bytes.size then return none
-  let byte (i : ℕ) : ℕ := r.bytes[r.pos + i]!.toNat
-  let bits := (List.range n).foldl (fun acc i =>
-    acc + byte i * 256 ^ (if r.format == .little then i else n - 1 - i)) 0
+  let bits := Id.run do
+    let mut bits : ℕ := 0
+    -- most significant byte first
+    for i in [0:n] do
+      let j := if r.format == .little then r.pos + n - 1 - i else r.pos + i
+      bits := bits * 256 + r.bytes[j]!.toNat
+    return bits
   let some q := t.decode bits | throw "infinite or NaN"
   return some (q, { r with pos := r.pos + n })
 
 /-- An integer of type `t`, or `none` at the end of the data. -/
 def PlyReader.int (r : PlyReader) (t : PlyType) : Except String (Option (ℤ × PlyReader)) := do
   if r.format == .ascii then
-    let some s := r.toks[r.tok]? | return none
+    let (some (s, _), w) := r.words.next | return none
     let (neg, ds) := match s.toList with
       | '-' :: d => (true, d)
       | '+' :: d => (false, d)
       | d => (false, d)
     if ds.isEmpty || !ds.all Char.isDigit then throw s!"not an integer: {s}"
     let v : ℤ := (String.ofList ds).toNat!
-    return some (if neg then -v else v, { r with tok := r.tok + 1 })
+    return some (if neg then -v else v, { r with words := w })
   match ← r.scalar t with
   | none => return none
   | some (q, r') =>
@@ -241,8 +242,8 @@ def PlyReader.int (r : PlyReader) (t : PlyType) : Except String (Option (ℤ × 
 /-- A coordinate of type `t` (exact in binary, nearest double in ASCII), or `none` at the end. -/
 def PlyReader.coord (r : PlyReader) (t : PlyType) : Except String (Option (ℚ × PlyReader)) := do
   if r.format == .ascii then
-    let some s := r.toks[r.tok]? | return none
-    return some (← parseDouble s, { r with tok := r.tok + 1 })
+    let (some (s, _), w) := r.words.next | return none
+    return some (← parseDouble s, { r with words := w })
   match ← r.scalar t with
   | none => return none
   | some (q, r') => return some (q, r')
@@ -250,20 +251,18 @@ def PlyReader.coord (r : PlyReader) (t : PlyType) : Except String (Option (ℚ �
 /-- Past a value of type `t` without reading it, or `none` at the end. -/
 def PlyReader.skip (r : PlyReader) (t : PlyType) : Option PlyReader :=
   if r.format == .ascii then
-    if r.tok < r.toks.size then some { r with tok := r.tok + 1 } else none
+    match r.words.next with
+    | (some _, w) => some { r with words := w }
+    | (none, _) => none
   else if r.pos + t.size ≤ r.bytes.size then some { r with pos := r.pos + t.size } else none
 
 def parsePly (b : ByteArray) : Except String Mesh := do
   let (lines, start) ← plyHeaderLines b
   let (format, elems) ← parsePlyHeader lines
   unless elems.any (·.name == "vertex") do throw "PLY: no vertex element"
-  let toks ← if format == .ascii then
-      match String.fromUTF8? (b.extract start b.size) with
-      | some t => pure (t.split (fun c => c == ' ' || c == '\t' || c == '\n' || c == '\r')
-          |>.toList.map (·.toString) |>.filter (· ≠ "") |>.toArray)
-      | none => throw "PLY: the data is not text"
-    else pure #[]
-  let mut r : PlyReader := ⟨b, format, start, toks, 0⟩
+  -- the header is text (each line was checked), so the data is text exactly when the whole is
+  if format == .ascii && !b.validateUTF8 then throw "PLY: the data is not text"
+  let mut r : PlyReader := ⟨b, format, start, ⟨b, start, 1⟩⟩
   let mut vertices : Array Point := #[]
   let mut faces : Array Face := #[]
   let mut seenVertex := false
@@ -313,7 +312,7 @@ def parsePly (b : ByteArray) : Except String Mesh := do
         let num (v : ℤ) : ℕ := if v < 0 then 0 else v.toNat + 1
         faces := faces.push ⟨num corners[0]!, num corners[1]!, num corners[2]!⟩
   if format == .ascii then
-    if r.tok < r.toks.size then throw "PLY: data after the last element"
+    if r.words.next.1.isSome then throw "PLY: data after the last element"
   else if r.pos < b.size then
     throw s!"PLY: {b.size - r.pos} bytes after the last element"
   return ⟨vertices.toList, faces.toList⟩
