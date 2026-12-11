@@ -255,18 +255,14 @@ fn check_upto(m: &Mesh, cap: Option<usize>) -> Report {
         }
     }
     r.pinched = pinched(n, &valid);
-    let tris: Vec<[[f64; 3]; 3]> = m
-        .faces
-        .iter()
-        .filter_map(|f| {
-            let pos = f.clone().map(|x| x.position(n));
-            match pos {
+    r.volume_sign = volume_sign(|| {
+        m.faces
+            .iter()
+            .filter_map(|f| match f.clone().map(|x| x.position(n)) {
                 [Some(a), Some(b), Some(c)] => Some([m.vertices[a], m.vertices[b], m.vertices[c]]),
                 _ => None,
-            }
-        })
-        .collect();
-    r.volume_sign = volume_sign(&tris);
+            })
+    });
     let mut used = vec![false; n];
     for i in m.faces.iter().flatten().filter_map(|x| x.position(n)) {
         used[i] = true;

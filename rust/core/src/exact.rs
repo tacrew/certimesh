@@ -249,7 +249,8 @@ fn orient3d_exact(all: [[f64; 3]; 4]) -> i32 {
 
 /// The sign of `Σ p · (q × r)` over the triangles: six times the enclosed volume (check 8).
 /// Floating-point first with a bound on its error; exact when the sum is too close to 0.
-pub fn volume_sign(tris: &[[[f64; 3]; 3]]) -> i32 {
+/// `tris` gives the triangles afresh each time it is called (it is read twice, never stored).
+pub fn volume_sign<I: Iterator<Item = [[f64; 3]; 3]>>(tris: impl Fn() -> I) -> i32 {
     let terms = |t: &[[f64; 3]; 3]| {
         let [p, q, r] = *t;
         [
@@ -263,10 +264,10 @@ pub fn volume_sign(tris: &[[[f64; 3]; 3]]) -> i32 {
     };
     // filter: with every coordinate 0 or in [2^-250, 2^250] no product under- or overflows; each
     // product is off by at most 2u + u² relative and the sum of N terms by (N-1)u of Σ|terms|
-    if tris.iter().flatten().flatten().all(|&c| tame3(c)) {
+    if tris().all(|t| t.iter().flatten().all(|&c| tame3(c))) {
         let (mut s, mut a, mut n) = (0.0f64, 0.0f64, 0usize);
-        for t in tris {
-            for (x, y, z, sg) in terms(t) {
+        for t in tris() {
+            for (x, y, z, sg) in terms(&t) {
                 let v = x * y * z;
                 s += if sg > 0 { v } else { -v };
                 a += v.abs();
@@ -278,23 +279,30 @@ pub fn volume_sign(tris: &[[[f64; 3]; 3]]) -> i32 {
             return if s > 0.0 { 1 } else { -1 };
         }
     }
-    // exact: every product is an integer times a power of 2
-    let mut parts: Vec<(BigInt, i32)> = Vec::new();
-    for t in tris {
-        for (x, y, z, sg) in terms(t) {
-            let (dx, dy, dz) = (decompose(x), decompose(y), decompose(z));
-            let m = BigInt::from(dx.0) * BigInt::from(dy.0) * BigInt::from(dz.0) * sg;
-            if !m.is_zero() {
-                parts.push((m, dx.1 + dy.1 + dz.1));
-            }
-        }
-    }
-    let Some(emin) = parts.iter().map(|p| p.1).min() else {
+    // exact: every product is an integer times a power of 2; with the smallest power known
+    // (a first pass), the sum is one big integer, built without keeping the terms
+    let product = |x: f64, y: f64, z: f64| {
+        let (dx, dy, dz) = (decompose(x), decompose(y), decompose(z));
+        let m = BigInt::from(dx.0) * BigInt::from(dy.0) * BigInt::from(dz.0);
+        (m, dx.1 + dy.1 + dz.1)
+    };
+    let nonzero = |x: f64, y: f64, z: f64| x != 0.0 && y != 0.0 && z != 0.0;
+    let Some(emin) = tris()
+        .flat_map(|t| terms(&t))
+        .filter(|&(x, y, z, _)| nonzero(x, y, z))
+        .map(|(x, y, z, _)| product(x, y, z).1)
+        .min()
+    else {
         return 0;
     };
     let mut total = BigInt::zero();
-    for (m, e) in parts {
-        total += m << ((e - emin) as usize);
+    for t in tris() {
+        for (x, y, z, sg) in terms(&t) {
+            if nonzero(x, y, z) {
+                let (m, e) = product(x, y, z);
+                total += (m * sg) << ((e - emin) as usize);
+            }
+        }
     }
     sign(&total)
 }

@@ -141,7 +141,9 @@ fn dir_box(t: &Tri, i: usize) -> DirBox {
 /// Faces that share exactly one vertex meet elsewhere only if their angles at that vertex
 /// overlap: a common point `p ≠ v` gives the direction `(p - v)/|p - v|` in both. So disjoint
 /// direction boxes show that they do not intersect. Only a quick way out; never says "meet".
-fn dirs_apart(t: &Tri, dt: &[DirBox; 3], u: &Tri, du: &[DirBox; 3]) -> bool {
+/// The boxes are worked out for the pair (kept for every face they took 168 bytes a face,
+/// a third of the memory).
+fn dirs_apart(t: &Tri, u: &Tri) -> bool {
     let mut shared = None;
     for (i, &a) in t.v.iter().enumerate() {
         for (j, &b) in u.v.iter().enumerate() {
@@ -154,7 +156,7 @@ fn dirs_apart(t: &Tri, dt: &[DirBox; 3], u: &Tri, du: &[DirBox; 3]) -> bool {
         }
     }
     let Some((i, j)) = shared else { return false };
-    let (Some((lt, ht)), Some((lu, hu))) = (dt[i], du[j]) else {
+    let (Some((lt, ht)), Some((lu, hu))) = (dir_box(t, i), dir_box(u, j)) else {
         return false;
     };
     (0..3).any(|k| ht[k] < lu[k] || hu[k] < lt[k])
@@ -171,10 +173,6 @@ pub fn self_intersections(tris: &[Tri]) -> Vec<(usize, usize)> {
 /// the first pieces are small and grow, and no more are started once enough pairs are found.
 pub fn self_intersections_upto(tris: &[Tri], limit: usize) -> Vec<(usize, usize)> {
     let boxes: Vec<Bx> = tris.iter().map(Bx::of).collect();
-    let dirs: Vec<[DirBox; 3]> = tris
-        .iter()
-        .map(|t| [0, 1, 2].map(|i| dir_box(t, i)))
-        .collect();
     let tree = build(&boxes, (0..tris.len()).collect());
     // the pairs of faces `from..to`, in order
     let pairs = |from: usize, to: usize| {
@@ -187,7 +185,7 @@ pub fn self_intersections_upto(tris: &[Tri], limit: usize) -> Vec<(usize, usize)
             mine.clear();
             for &j in &cand {
                 let u = &tris[j];
-                if t.k < u.k && !dirs_apart(t, &dirs[i], u, &dirs[j]) && intersects(t, u) {
+                if t.k < u.k && !dirs_apart(t, u) && intersects(t, u) {
                     mine.push(u.k);
                 }
             }

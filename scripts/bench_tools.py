@@ -33,15 +33,23 @@ def worker(tool, path):
     # import first: the time is the work alone
     if tool == "mc":
         import meshcheck as mc
+        v, f = V.tolist(), F.tolist()  # what it takes; converted before the clock starts
     elif tool == "cgal":
         import igl.copyleft.cgal as cg
     elif tool == "meshlab":
         import pymeshlab
     elif tool == "trimesh":
         import trimesh
+    # the work's own memory: reset the peak (Linux clear_refs 5) once the arrays are in, and
+    # report how far it rises above that
+    import gc
+    gc.collect()
+    with open("/proc/self/clear_refs", "w") as fh:
+        fh.write("5")
+    rss0 = status_kb("VmRSS")
     t = time.perf_counter()
     if tool == "mc":
-        r = mc.check(V.tolist(), F.tolist(), base=0)
+        r = mc.check(v, f, base=0)
         out = len(r["checks"]["self_intersection"]["pairs"])
     elif tool == "cgal":
         _, _, IF, _, _ = cg.remesh_self_intersections(V, F, detect_only=True, cutoff=10**9)
@@ -56,7 +64,13 @@ def worker(tool, path):
     elif tool == "trimesh":
         m = trimesh.Trimesh(V, F, process=False)
         out = [bool(m.is_watertight), bool(m.is_winding_consistent), float(m.volume)]
-    print(json.dumps({"s": time.perf_counter() - t, "out": out}))
+    s = time.perf_counter() - t
+    print(json.dumps({"s": s, "out": out, "work_mb": (status_kb("VmHWM") - rss0) / 1024}))
+
+
+def status_kb(key):
+    with open("/proc/self/status") as fh:
+        return next(int(l.split()[1]) for l in fh if l.startswith(key + ":"))
 
 
 def measure(tool, path, timeout):
@@ -86,6 +100,7 @@ def measure(tool, path, timeout):
     elif code == 0 and out.strip():
         j = json.loads(out.strip().splitlines()[-1])
         rec["s"], rec["out"] = round(j["s"], 3), j["out"]
+        rec["work_mb"] = round(j["work_mb"], 1)
     if rss_kb is not None:
         rec["mb"] = round(rss_kb / 1024, 1)
     return rec
