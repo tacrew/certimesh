@@ -46,7 +46,8 @@ property holds, and each list of problems contains exactly the violations, each 
 holds for tetrahedral meshes (`tetCheck_correct`). The proofs use no `sorry` and no axioms beyond
 Lean's standard three. There are also sanity theorems about the spec itself, e.g. moving a mesh
 does not change the verdict, and turning every face of an outward mesh over makes it fail
-check 8.
+check 8. With `--max-pairs N` the report is the same except that check 6 lists the first N
+pairs of its list, every one of them intersecting, with the same verdict (`checkCapped_*`).
 
 Not proved, and listed in `TRUSTED_BASE.md`: the file parsers (decimal to the nearest double
 is tested against Python on 20 000 cases), the output formatting, the Lean compiler and
@@ -129,7 +130,14 @@ cd lean && lake exe cache get && lake build meshcheck
 .lake/build/bin/meshcheck model.obj           # human-readable
 .lake/build/bin/meshcheck --json model.stl    # JSON
 .lake/build/bin/meshcheck model.msh           # tetrahedra
+.lake/build/bin/meshcheck --max-pairs 100000 model.obj   # list at most 100 000 intersecting pairs
 ```
+
+`--max-pairs N` (both checkers) stops looking for intersecting pairs once N are found and says
+whether more exist ("truncated" in JSON). The verdict is unchanged, and what is listed is proved
+to be the first N pairs of the full list (`checkCapped_eq`, `checkCapped_ok`). Meant for meshes
+like overlapping wireframes with hundreds of millions of crossing pairs; the Blender extension
+uses 100 000.
 
 Exit code: 0 = OK, 1 = NG, 2 = the input could not be read. The program is about 4 MB: the
 checker is written without Mathlib, which only the proofs import. About 2.2 s for a

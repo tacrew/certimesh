@@ -26,7 +26,13 @@ lake exe meshcheck [--json] model.msh
 cd lean && lake exe cache get && lake build meshcheck
 lake exe meshcheck model.obj          # 人が読む形式
 lake exe meshcheck --json model.stl   # JSON
+lake exe meshcheck --max-pairs 100000 model.obj   # 交わる組は最大10万組まで挙げる
 ```
+
+`--max-pairs N`（両方の検査器）は交わる組を N 組見つけた時点で探すのをやめ、まだあるかを示す
+（JSON の "truncated"）。判定は変わらず、挙げた組が全体の一覧の先頭 N 組であることは証明済み
+（`checkCapped_eq`・`checkCapped_ok`）。ワイヤーフレームを重ねたような、交わる組が数億あるメッシュ向け。
+Blender 拡張は10万組を使う。
 
 終了コード：0 = OK、1 = NG、2 = 入力エラー。
 

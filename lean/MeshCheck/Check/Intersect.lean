@@ -308,7 +308,26 @@ def selfIntersectionsOf (m : Mesh) : List (ℕ × ℕ) :=
     (((tree.query (g₁.box.coarse s)).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
       GoodFace.k).mergeSort.map (g₁.k, ·)
 
+/-- The first `n` of `selfIntersectionsOf m`, without looking for the rest. -/
+def selfIntersectionsTakeOf (m : Mesh) (n : ℕ) : List (ℕ × ℕ) :=
+  let gs := goodFaces m
+  let s := coarseScale m
+  let tree := Tree.build (gs |> parMap fun g => (g.box.coarse s, g))
+  gs |> flatMapTake (n := n) fun g₁ =>
+    (((tree.query (g₁.box.coarse s)).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
+      GoodFace.k).mergeSort.map (g₁.k, ·)
+
 /-- Check 6. Coordinates are first scaled to integers (scaling changes no answer). -/
 def selfIntersections (m : Mesh) : List (ℕ × ℕ) := selfIntersectionsOf (scaleMesh (intScale m) m)
+
+/-- The first `n` pairs of `selfIntersections m`, for meshes where listing every pair would
+take too long. -/
+def selfIntersectionsTake (m : Mesh) (n : ℕ) : List (ℕ × ℕ) :=
+  selfIntersectionsTakeOf (scaleMesh (intScale m) m) n
+
+/-- The first `n` pairs of `selfIntersections m`, and whether there are more. -/
+def selfIntersectionsCapped (m : Mesh) (n : ℕ) : List (ℕ × ℕ) × Bool :=
+  let l := selfIntersectionsTake m (n + 1)
+  (l.take n, decide (n < l.length))
 
 end MeshCheck.Check

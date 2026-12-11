@@ -11,7 +11,7 @@
 //! result are 0-based too; otherwise they are 1-based as in OBJ.
 
 use meshcheck_core::{
-    Index, Mesh, check as check_mesh, parse_obj, parse_stl, summarize, summarize_with,
+    Index, Mesh, check as check_mesh, check_capped, parse_obj, parse_stl, summarize, summarize_with,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -67,9 +67,11 @@ fn to_py(py: Python<'_>, v: &Value) -> PyResult<Py<PyAny>> {
 /// the problems grouped and located (see `meshcheck-rs --summary`); its messages name vertex
 /// and face numbers (1-based) only with `summary_numbers`. `summary_vertices`, if given (one
 /// point per vertex), are the positions the summary speaks of (for example world coordinates);
-/// the checks themselves always use `vertices`.
+/// the checks themselves always use `vertices`. With `max_pairs` (≥ 1), check 6 lists at most
+/// that many intersecting pairs (the first, in order) and stops looking; its "truncated" says
+/// whether more exist. The verdict is the same.
 #[pyfunction]
-#[pyo3(signature = (vertices, faces, base = 0, summary = false, summary_numbers = true, summary_vertices = None))]
+#[pyo3(signature = (vertices, faces, base = 0, summary = false, summary_numbers = true, summary_vertices = None, max_pairs = None))]
 fn check(
     py: Python<'_>,
     vertices: Vec<[f64; 3]>,
@@ -78,7 +80,11 @@ fn check(
     summary: bool,
     summary_numbers: bool,
     summary_vertices: Option<Vec<[f64; 3]>>,
+    max_pairs: Option<usize>,
 ) -> PyResult<Py<PyAny>> {
+    if max_pairs == Some(0) {
+        return Err(PyValueError::new_err("max_pairs must be at least 1"));
+    }
     if let Some(sv) = &summary_vertices
         && (sv.len() != vertices.len() || sv.iter().flatten().any(|x| !x.is_finite()))
     {
@@ -114,7 +120,10 @@ fn check(
             })
             .collect(),
     };
-    let report = py.detach(|| check_mesh(&mesh));
+    let report = py.detach(|| match max_pairs {
+        None => check_mesh(&mesh),
+        Some(n) => check_capped(&mesh, n),
+    });
     let mut v = report.to_json("");
     rebase(&mut v, shift as u64);
     if summary {

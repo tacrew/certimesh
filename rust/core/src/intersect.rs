@@ -162,22 +162,35 @@ fn dirs_apart(t: &Tri, dt: &[DirBox; 3], u: &Tri, du: &[DirBox; 3]) -> bool {
 
 /// `(k₁, k₂)`, `k₁ < k₂`, sorted, for every pair of faces that intersect.
 pub fn self_intersections(tris: &[Tri]) -> Vec<(usize, usize)> {
+    self_intersections_upto(tris, usize::MAX)
+}
+
+/// The first `limit` pairs of `self_intersections` (sorted), without looking for the rest:
+/// the faces are taken in order (`tris` is sorted by number), each one's pairs sorted.
+pub fn self_intersections_upto(tris: &[Tri], limit: usize) -> Vec<(usize, usize)> {
     let boxes: Vec<Bx> = tris.iter().map(Bx::of).collect();
     let dirs: Vec<[DirBox; 3]> = tris.iter().map(|t| [0, 1, 2].map(|i| dir_box(t, i))).collect();
     let tree = build(&boxes, (0..tris.len()).collect());
     let mut out = Vec::new();
     let mut cand = Vec::new();
+    let mut mine = Vec::new();
     for (i, t) in tris.iter().enumerate() {
+        if out.len() >= limit {
+            break;
+        }
         cand.clear();
         query(&tree, &boxes, &boxes[i], &mut cand);
+        mine.clear();
         for &j in &cand {
             let u = &tris[j];
             if t.k < u.k && !dirs_apart(t, &dirs[i], u, &dirs[j]) && intersects(t, u) {
-                out.push((t.k, u.k));
+                mine.push(u.k);
             }
         }
+        mine.sort_unstable();
+        out.extend(mine.iter().map(|&k| (t.k, k)));
     }
-    out.sort_unstable();
+    out.truncate(limit);
     out
 }
 

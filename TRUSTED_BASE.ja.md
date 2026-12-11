@@ -125,7 +125,9 @@ Windows 用のプログラムは Linux で生成した C を Windows 版 Lean �
 証明済みの検査器は `checkers.PROVED_TIME_LIMIT` 秒（120秒）まで動かす。超えたら止めて、
 高速版の判定だけを、そうと分かるように示す（「fast checker only: the proved checker did not finish
 within 120 s」）。交わる組が数百万ある（Lean は組ごとに証明する）メッシュで起こる
-（Wireframe モディファイアをかけた文字で940万組）。
+（Wireframe モディファイアをかけた文字で940万組）。両方の検査器には交わる組を最大
+`checkers.MAX_PAIRS`（10万）組まで求める（`--max-pairs`）。判定は同じで、パネルと要約の一覧はそのときは
+先頭10万組になり、要約がそう伝える。
 
 ## 9. 物体どうしの関係（`blender/meshcheck/between.py`）
 

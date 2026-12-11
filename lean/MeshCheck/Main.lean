@@ -91,7 +91,10 @@ instance {α : Type} [ToJson α] : ToJson (List α) := ⟨fun xs => .arr (xs.map
 def edgeJson (e : ℕ × ℕ) (faces : List ℕ) : Json :=
   Json.mkObj [("edge", toJson [e.1, e.2]), ("faces", toJson faces)]
 
-def reportJson (path : String) (m : Mesh) (r : Report) : Json :=
+/-- With `--max-pairs n`: `n` and whether pairs were left out. -/
+abbrev Cap := Option (ℕ × Bool)
+
+def reportJson (path : String) (m : Mesh) (r : Report) (cap : Cap := none) : Json :=
   Json.mkObj [
     ("file", toJson path),
     ("vertices", toJson m.vertices.length),
@@ -109,8 +112,11 @@ def reportJson (path : String) (m : Mesh) (r : Report) : Json :=
       ("orientation", Json.mkObj [("ok", toJson r.check4),
         ("edges", Json.arr (r.misoriented.map fun x => edgeJson x.1 x.2).toArray)]),
       ("watertight", Json.mkObj [("ok", toJson r.check5)]),
-      ("self_intersection", Json.mkObj [("ok", toJson r.check6),
-        ("pairs", toJson (r.selfIntersections.map fun d => [d.1, d.2]))]),
+      ("self_intersection", Json.mkObj ([("ok", toJson r.check6),
+        ("pairs", toJson (r.selfIntersections.map fun d => [d.1, d.2]))] ++
+        match cap with
+        | some (_, more) => [("truncated", toJson more)]
+        | none => [])),
       ("pinched_vertices", Json.mkObj [("ok", toJson r.check7),
         ("vertices", toJson r.pinched)]),
       ("outward", Json.mkObj [("ok", toJson r.check8),
@@ -134,7 +140,7 @@ def volumeNote (sign : ℤ) (closed : Bool) : String :=
     else "encloses no volume (empty, flat or double-sided)"
   s!"       {what}{if closed then "" else "; the surface is not closed, so this is only indicative"}\n"
 
-def reportText (path : String) (m : Mesh) (r : Report) : String := Id.run do
+def reportText (path : String) (m : Mesh) (r : Report) (cap : Cap := none) : String := Id.run do
   let mut out := s!"{path}: {m.vertices.length} vertices, {m.faces.length} faces\n"
   out := out ++ s!"[{verdict r.check1}] 1. vertex numbers\n"
   unless r.outOfRange.isEmpty do
@@ -156,6 +162,8 @@ def reportText (path : String) (m : Mesh) (r : Report) : String := Id.run do
   out := out ++ s!"[{verdict r.check6}] 6. no self-intersections\n"
   unless r.selfIntersections.isEmpty do
     out := out ++ s!"       intersecting faces: {showList r.selfIntersections fun d => s!"{d.1} and {d.2}"}\n"
+  if let some (n, true) := cap then
+    out := out ++ s!"       only the first {n} intersecting pairs were looked for; there are more\n"
   out := out ++ s!"[{verdict r.check7}] 7. no pinched vertices\n"
   unless r.pinched.isEmpty do
     out := out ++ s!"       vertices where the surface meets itself at a point: {showList r.pinched toString}\n"
@@ -295,10 +303,20 @@ def tetReportText (path : String) (msh : Msh) (nm : Names) (r : TetReport) : Str
 "
   return out
 
-def usage : String := "usage: meshcheck [--json] model.obj|model.stl|model.msh"
+def usage : String := "usage: meshcheck [--json] [--max-pairs N] model.obj|model.stl|model.msh"
+
+/-- `--max-pairs N` (`N ≥ 1`) taken out of the arguments; `none` if it is malformed. -/
+def takeCap : List String → Option (Option ℕ × List String)
+  | [] => some (none, [])
+  | "--max-pairs" :: v :: rest =>
+    match v.toNat? with
+    | some n => if n = 0 then none else (takeCap rest).map fun (_, fs) => (some n, fs)
+    | none => none
+  | a :: rest => if a = "--max-pairs" then none else (takeCap rest).map fun (c, fs) => (c, a :: fs)
 
 def main (args : List String) : IO UInt32 := do
-  let (json, files) := (args.contains "--json", args.filter (· != "--json"))
+  let (json, rest) := (args.contains "--json", args.filter (· != "--json"))
+  let some (maxPairs, files) := takeCap rest | IO.eprintln usage; return 2
   let [path] := files | IO.eprintln usage; return 2
   let fail (msg : String) : IO UInt32 := do
     if json then IO.println (Json.mkObj [("file", toJson path), ("error", toJson msg)]).compress
@@ -306,8 +324,10 @@ def main (args : List String) : IO UInt32 := do
     return 2
   let ext := path.toLower
   let surface (m : Mesh) : IO UInt32 := do
-    let r := check m
-    IO.print (if json then (reportJson path m r).pretty ++ "\n" else reportText path m r)
+    let (r, cap) : Report × Cap := match maxPairs with
+      | none => (check m, none)
+      | some n => let (r, more) := checkCapped m n; (r, some (n, more))
+    IO.print (if json then (reportJson path m r cap).pretty ++ "\n" else reportText path m r cap)
     return if r.ok then 0 else 1
   if ext.endsWith ".stl" then
     let bytes ← try IO.FS.readBinFile path catch e => return ← fail (toString e)

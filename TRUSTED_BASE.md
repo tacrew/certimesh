@@ -147,7 +147,9 @@ The proved checker may run for `checkers.PROVED_TIME_LIMIT` seconds (120). Past 
 stopped and the fast checker's verdict is shown alone, marked as such ("fast checker only: the
 proved checker did not finish within 120 s"). This happens on meshes with millions of crossing
 pairs, each of which the Lean program proves separately (a text with a wireframe modifier:
-9.4 million pairs).
+9.4 million pairs). Both checkers are also asked for at most `checkers.MAX_PAIRS` (100 000)
+intersecting pairs (`--max-pairs`); the verdict is the same, and the panel's and the summary's
+lists are then the first 100 000 pairs, which the summary says.
 
 ## 9. Relations between objects (`blender/meshcheck/between.py`)
 

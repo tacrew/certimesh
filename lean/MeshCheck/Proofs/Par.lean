@@ -30,6 +30,29 @@ theorem par_eq (g : List α → List β) (hg : ∀ a b, g (a ++ b) = g a ++ g b)
 theorem parFlatMap_eq (f : α → List β) (xs : List α) : parFlatMap f xs = xs.flatMap f :=
   par_eq (·.flatMap f) (fun _ _ => List.flatMap_append) rfl xs
 
+theorem flatMapTake_go (f : α → List β) (n size : ℕ) (xs : List α) (acc : List β) :
+    flatMapTake.go f n size xs acc = (acc ++ xs.flatMap f).take n := by
+  induction h : xs.length using Nat.strong_induction_on generalizing xs size acc with
+  | _ len ih =>
+    unfold flatMapTake.go
+    split
+    · rename_i h
+      rw [List.take_append_of_le_length h]
+    · split
+      · simp
+      · rename_i x rest
+        subst h
+        rw [ih _ (by simp only [List.length_drop, List.length_cons]; omega) _ _ _ rfl,
+          parFlatMap_eq]
+        have e : (x :: rest).flatMap f =
+            (x :: rest.take size).flatMap f ++ (rest.drop size).flatMap f := by
+          rw [← List.flatMap_append]; simp
+        rw [e, List.append_assoc]
+
+theorem flatMapTake_eq (f : α → List β) (n : ℕ) (xs : List α) :
+    flatMapTake f n xs = (xs.flatMap f).take n := by
+  simp [flatMapTake, flatMapTake_go]
+
 theorem parMap_eq (f : α → β) (xs : List α) : parMap f xs = xs.map f :=
   par_eq (·.map f) (fun _ _ => List.map_append) rfl xs
 

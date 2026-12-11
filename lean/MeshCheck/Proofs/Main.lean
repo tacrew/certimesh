@@ -108,4 +108,36 @@ theorem check_ok_iff : (check m).ok = true ↔
     m.Watertight ∧ m.NoSelfIntersection ∧ m.NoPinchedVertices ∧ m.Outward :=
   (check_correct m).2.2.2.2.2.2.2.2.1
 
+/-! ## At most `n` pairs listed by check 6 -/
+
+/-- `checkCapped` gives `check`'s report with check 6's list cut to its first `n` pairs, and
+says whether pairs were left out. -/
+theorem checkCapped_eq (n : ℕ) :
+    checkCapped m n = ({ check m with selfIntersections := (check m).selfIntersections.take n },
+      decide (n < (check m).selfIntersections.length)) := by
+  rw [checkCapped, selfIntersectionsCapped_eq]; rfl
+
+/-- When no pair was left out, the report is `check`'s, so `check_correct` holds for it. -/
+theorem checkCapped_complete (n : ℕ) (h : (checkCapped m n).2 = false) :
+    (checkCapped m n).1 = check m := by
+  rw [checkCapped_eq] at h ⊢
+  simp only [decide_eq_false_iff_not, not_lt] at h
+  simp only [List.take_of_length_le h]
+
+/-- Every pair listed intersects. -/
+theorem checkCapped_sound (n : ℕ) {d : ℕ × ℕ} (h : d ∈ (checkCapped m n).1.selfIntersections) :
+    d ∈ m.selfIntersections := by
+  rw [checkCapped_eq] at h
+  exact ((selfIntersections_spec m).2 d).mp (List.mem_of_mem_take h)
+
+/-- With `n ≥ 1` the verdict is `check`'s. -/
+theorem checkCapped_ok (n : ℕ) (hn : 0 < n) : (checkCapped m n).1.ok = (check m).ok := by
+  rw [checkCapped_eq]
+  have h6 : ((check m).selfIntersections.take n).isEmpty = (check m).selfIntersections.isEmpty := by
+    cases (check m).selfIntersections with
+    | nil => simp
+    | cons x xs => obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'; rfl
+  simp only [Report.ok, Report.check1, Report.check2, Report.check3, Report.check4,
+    Report.check5, Report.check6, Report.check7, Report.check8, h6]
+
 end MeshCheck.Check

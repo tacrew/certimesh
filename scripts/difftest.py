@@ -324,8 +324,9 @@ def stl(r):
     if rare(0.05): data = data.replace(b"o", b"\xff", 1)
     return data
 
-def run(exe, path, json_mode=True, raw=False):
-    p = subprocess.run([exe] + (["--json"] if json_mode else []) + [path], capture_output=True, text=True)
+def run(exe, path, json_mode=True, raw=False, extra=()):
+    p = subprocess.run([exe] + (["--json"] if json_mode else []) + list(extra) + [path],
+                       capture_output=True, text=True)
     if raw:  # the bytes must match, not only the values
         return p.returncode, p.stdout, p.stderr
     return p.returncode, (json.loads(p.stdout) if json_mode else p.stdout + p.stderr)
@@ -349,12 +350,19 @@ def main():
                 f.write({"obj": obj, "fans": fans, "hub": hub, "shells": shells, "msh": msh}[kind](r))
         paths.append(path)
     paths += [os.path.join(ROOT, "tests", f) for f in sorted(os.listdir(os.path.join(ROOT, "tests"))) if f.endswith((".obj", ".msh", ".stl"))]
+    caps = {p: str(random.Random(p).choice([1, 2, 3, 5, 20])) for p in paths}
     def compare(path):
         out = []
         for mode in (True, False):
             a, b = run(LEAN, path, mode, raw=True), run(RUST, path, mode, raw=True)
             if a != b:
                 out.append((path, mode, a, b))
+        # with at most N pairs listed (N small, so that the list is often cut): the same bytes
+        for mode in (True, False):
+            cap = ("--max-pairs", caps[path])
+            c, d = run(LEAN, path, mode, raw=True, extra=cap), run(RUST, path, mode, raw=True, extra=cap)
+            if c != d:
+                out.append((path, f"max-pairs {caps[path]} " + ("json" if mode else "text"), c, d))
         # the summary (Rust only, not proved) must not fail where the report does not
         if not path.endswith(".msh"):
             p = subprocess.run([RUST, "--summary", "--json", path], capture_output=True, text=True)

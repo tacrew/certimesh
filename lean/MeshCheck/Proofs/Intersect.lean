@@ -560,4 +560,19 @@ theorem selfIntersections_spec (m : Mesh) :
   have h := selfIntersectionsOf_spec (scaleMesh (intScale m) m)
   rwa [scale_selfIntersections (by simp [intScale])] at h
 
+theorem selfIntersectionsTakeOf_eq (m : Mesh) (n : ℕ) :
+    selfIntersectionsTakeOf m n = (selfIntersectionsOf m).take n := by
+  simp only [selfIntersectionsTakeOf, selfIntersectionsOf, flatMapTake_eq, parFlatMap_eq]
+
+/-- The capped list is the first `n` pairs of the full one; the flag says whether it has more. -/
+theorem selfIntersectionsCapped_eq (m : Mesh) (n : ℕ) :
+    selfIntersectionsCapped m n =
+      ((selfIntersections m).take n, decide (n < (selfIntersections m).length)) := by
+  have e : selfIntersectionsTake m (n + 1) = (selfIntersections m).take (n + 1) :=
+    selfIntersectionsTakeOf_eq _ _
+  simp only [selfIntersectionsCapped, e, List.take_take, List.length_take, Prod.mk.injEq]
+  constructor
+  · rw [Nat.min_def]; simp
+  · simp only [decide_eq_decide]; omega
+
 end MeshCheck.Check

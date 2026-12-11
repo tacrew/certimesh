@@ -2,7 +2,7 @@
 //! `lean/MeshCheck/Check/Checker.lean`.
 
 use crate::exact::{cross_is_zero, volume_sign};
-use crate::intersect::{Tri, self_intersections};
+use crate::intersect::{Tri, self_intersections_upto};
 use crate::parse::Mesh;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -33,9 +33,20 @@ pub struct Report {
     /// Sign of six times the enclosed volume (check 8): 1, 0 or -1.
     pub volume_sign: i32,
     pub isolated: Vec<usize>,
+    /// With a cap on check 6 (`check_capped`): the cap, and whether pairs were left out.
+    pub max_pairs: Option<(usize, bool)>,
 }
 
 impl Report {
+    fn self_intersection_json(&self) -> Value {
+        let mut v = json!({"ok": self.check6(), "pairs": self.self_intersections
+            .iter().map(|&(a, b)| json!([a, b])).collect::<Vec<_>>()});
+        if let Some((_, more)) = self.max_pairs {
+            v["truncated"] = json!(more);
+        }
+        v
+    }
+
     pub fn check1(&self) -> bool {
         self.out_of_range.is_empty() && self.repeated_index.is_empty()
     }
@@ -84,8 +95,7 @@ impl Report {
                           "non_manifold": edges(&self.non_manifold)},
                 "orientation": {"ok": self.check4(), "edges": edges(&self.misoriented)},
                 "watertight": {"ok": self.check5()},
-                "self_intersection": {"ok": self.check6(), "pairs": self.self_intersections
-                    .iter().map(|&(a, b)| json!([a, b])).collect::<Vec<_>>()},
+                "self_intersection": self.self_intersection_json(),
                 "pinched_vertices": {"ok": self.check7(), "vertices": self.pinched},
                 "outward": {"ok": self.check8(), "volume_sign": self.volume_sign},
             },
@@ -175,6 +185,15 @@ fn pinched(n: usize, valid: &[(usize, [usize; 3])]) -> Vec<usize> {
 }
 
 pub fn check(m: &Mesh) -> Report {
+    check_upto(m, None)
+}
+
+/// `check` with at most `n` (≥ 1) pairs listed by check 6; `max_pairs` says whether more exist.
+pub fn check_capped(m: &Mesh, n: usize) -> Report {
+    check_upto(m, Some(n))
+}
+
+fn check_upto(m: &Mesh, cap: Option<usize>) -> Report {
     let n = m.vertices.len();
     let mut r = Report {
         vertices: n,
@@ -225,7 +244,16 @@ pub fn check(m: &Mesh) -> Report {
         valid.iter().flat_map(|(k, f)| sides(f).map(|d| (d, *k))),
         |c| c >= 2,
     );
-    r.self_intersections = self_intersections(&proper);
+    match cap {
+        None => r.self_intersections = self_intersections_upto(&proper, usize::MAX),
+        Some(n) => {
+            let mut sis = self_intersections_upto(&proper, n.saturating_add(1));
+            let more = sis.len() > n;
+            sis.truncate(n);
+            r.self_intersections = sis;
+            r.max_pairs = Some((n, more));
+        }
+    }
     r.pinched = pinched(n, &valid);
     let tris: Vec<[[f64; 3]; 3]> = m
         .faces

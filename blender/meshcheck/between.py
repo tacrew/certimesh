@@ -7,7 +7,7 @@ import meshcheck as mc
 import numpy as np
 
 from . import mesh as meshdata
-from .checkers import proved_check
+from .checkers import MAX_PAIRS, proved_check
 
 
 def _world_triangles(obj, use_modifiers, depsgraph):
@@ -174,7 +174,9 @@ def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
     (check 6: two triangles that share a point, other than through shared vertex numbers;
     triangles of different objects share none, so touching counts). Only triangles whose box
     meets another object's box take part. Returns {"pairs": {(i, j): [(t, u), ...]}} with
-    object indices i < j into `objects` and their triangle numbers; "relation": for each pair
+    object indices i < j into `objects` and their triangle numbers ("truncated": True when more
+    than `MAX_PAIRS` intersecting triangle pairs exist, and only the first were looked at, so
+    some meeting objects may be missed); "relation": for each pair
     of objects that meet or nest, "cross" (their surfaces pass through each other: the solids
     overlap), "inside" (one closed object holds the other, whose surface may touch it from
     inside or not meet it at all; "outer" names the holder) or "touch" (the surfaces meet
@@ -214,10 +216,12 @@ def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
         return {k: sorted(v) for k, v in sorted(out.items())}
 
     r = {"polygons": [p for _, _, p, _ in parts], "applied": [a for _, _, _, a in parts],
-         "proved": None}
+         "proved": None, "truncated": False}
     r["pairs"] = {}
     if tris:
-        fast = mc.check(verts, tris, base=0)["checks"]["self_intersection"]["pairs"]
+        si = mc.check(verts, tris, base=0, max_pairs=MAX_PAIRS)["checks"]["self_intersection"]
+        fast = si["pairs"]
+        r["truncated"] = si["truncated"]
         r["pairs"] = cross(fast)
     r["proved_note"] = "not asked for"
     if verify and tris:

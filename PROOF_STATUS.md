@@ -13,6 +13,11 @@ theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔
   m.Watertight ∧ m.NoSelfIntersection ∧ m.NoPinchedVertices ∧ m.Outward
 ```
 
+With `--max-pairs n` (`checkCapped`): the report is `check`'s with check 6's list cut to its
+first `n` pairs and a flag saying whether more exist (`checkCapped_eq`); every listed pair
+intersects (`checkCapped_sound`); with nothing left out it is `check`'s report
+(`checkCapped_complete`); for `n ≥ 1` the verdict is `check`'s (`checkCapped_ok`).
+
 `Report.Correct` (`lean/MeshCheck/Spec/Report.lean`) holds all of the following.
 
 | Check | Verdict equivalence (sound and complete) | Violations listed exactly as the spec's set (no repeats) |
@@ -66,7 +71,8 @@ ASCII (`Parse/Msh.lean`, trusted). The Rust version (not proved) agrees in the d
 (`sideMeets_sound`: when a side of one passes through the other by integer volume signs, the
 volumes themselves are weights of a common point, by two polynomial identities `vol_sum`,
 `vol_point`; it is asked first and only its "they meet" answer is used), correctness of one
-pair's verdict (`intersects_iff`), the set
+pair's verdict (`intersects_iff`), the first `n` pairs computed without the rest
+(`selfIntersectionsCapped_eq`, via `flatMapTake_eq`: pieces in order, stopping early), the set
   of faces compared (`mem_goodFaces`), the list of pairs exactly and without repeats
   (`selfIntersectionsOf_spec`; the tree compares boxes rounded outward to coarse integer units,
   and overlapping boxes still overlap after rounding: `Box.overlaps_coarse`), answers unchanged

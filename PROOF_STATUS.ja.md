@@ -13,6 +13,11 @@ theorem check_ok_iff  (m : Mesh) : (check m).ok = true ↔
   m.Watertight ∧ m.NoSelfIntersection ∧ m.NoPinchedVertices ∧ m.Outward
 ```
 
+`--max-pairs n`（`checkCapped`）では、報告は検査6の一覧を先頭 `n` 組に切った `check` の報告で、
+まだあるかを示す印がつく（`checkCapped_eq`）。挙げた組はどれも交わる（`checkCapped_sound`）。
+切られなければ `check` の報告そのもの（`checkCapped_complete`）。`n ≥ 1` なら判定は `check` と同じ
+（`checkCapped_ok`）。
+
 `Report.Correct`（`lean/MeshCheck/Spec/Report.lean`）は次をすべて含む。
 
 | 項目 | 判定の同値（健全性＋完全性） | 違反箇所の一覧が仕様の集合と完全に一致（重複なし） |
@@ -58,7 +63,8 @@ T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検�
   さらに組ごとに相手の面の法線、共有頂点まわりで傾けた平面、両方の辺の外積。どの方向でも検証してから使うので、
   方向の選び方は正しさに関係しない）、頂点を共有しない面の辺の判定（`sideMeets_sound`。一方の辺が他方を
 整数の体積の符号で貫くとき、その体積自体が共通点の重みになる。2つの多項式恒等式 `vol_sum`・`vol_point` による。
-最初に試し、「交わる」という答えだけを使う）、1組の判定の正しさ
+最初に試し、「交わる」という答えだけを使う）、残りを求めずに先頭 `n` 組だけを求めること
+（`selfIntersectionsCapped_eq`。`flatMapTake_eq`：順に区切って途中でやめる）、1組の判定の正しさ
   （`intersects_iff`）、比べる面の集合（`mem_goodFaces`）、組の一覧の完全一致と重複なし
   （`selfIntersectionsOf_spec`。木は箱を粗い整数単位に外向きに丸めて比べ、重なる箱は丸めても重なる：
   `Box.overlaps_coarse`）、座標を2の冪倍しても答えが変わらないこと

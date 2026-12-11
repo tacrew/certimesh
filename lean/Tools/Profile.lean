@@ -28,10 +28,13 @@ def main (args : List String) : IO Unit := do
   let cs := coarseScale s
   let bs ← stage "boxes" (fun _ => gs.map fun g => (g.box.coarse cs, g)) List.length
   let tree ← stage "tree" (fun _ => Tree.build bs) (fun t => t.items.length)
-  let _ ← stage "query" (fun _ => gs.foldl (fun acc g => acc + (tree.query (g.box.coarse cs)).length) 0) id
-  let _ ← stage "query + certs" (fun _ => gs.foldl (fun acc g₁ => acc +
-    ((tree.query (g₁.box.coarse cs)).filter fun g₂ => g₁.k < g₂.k && certOk g₁ g₂).length) 0) id
-  let _ ← stage "selfIntersections" (fun _ => selfIntersections m) List.length
+  if args.contains "--capped" then
+    let _ ← stage "selfIntersectionsTake 100001" (fun _ => selfIntersectionsTake m 100001) List.length
+  else
+    let _ ← stage "query" (fun _ => gs.foldl (fun acc g => acc + (tree.query (g.box.coarse cs)).length) 0) id
+    let _ ← stage "query + certs" (fun _ => gs.foldl (fun acc g₁ => acc +
+      ((tree.query (g₁.box.coarse cs)).filter fun g₂ => g₁.k < g₂.k && certOk g₁ g₂).length) 0) id
+    let _ ← stage "selfIntersections" (fun _ => selfIntersections m) List.length
   let _ ← stage "pinched" (fun _ => pinched n m) List.length
   let _ ← stage "volumeSign" (fun _ => volumeSign m) Int.natAbs
   let _ ← stage "volumeSign (scaled)" (fun _ => volumeSign s) Int.natAbs

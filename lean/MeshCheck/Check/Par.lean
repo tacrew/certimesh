@@ -30,6 +30,22 @@ def grain : ℕ := 255
 def parFlatMap (f : α → List β) (xs : List α) : List β :=
   ((chunks grain xs).map fun c => Task.spawn fun _ => c.flatMap f).flatMap Task.get
 
+/-- `(xs.flatMap f).take n`: `parFlatMap` over pieces of `xs`, one after another, stopping
+once `n` results are in. The pieces start at 16 elements (about one per thread) and double
+(up to `grain * 64`), so that a list dense with results stops early and a sparse one still runs
+in parallel. -/
+def flatMapTake (f : α → List β) (n : ℕ) (xs : List α) : List β :=
+  go 16 xs []
+where
+  go (size : ℕ) (xs : List α) (acc : List β) : List β :=
+    if n ≤ acc.length then acc.take n
+    else match xs with
+      | [] => acc.take n
+      | x :: rest =>
+        go (min (2 * size) (grain * 64)) (rest.drop size) (acc ++ parFlatMap f (x :: rest.take size))
+  termination_by xs.length
+  decreasing_by simp only [List.length_drop, List.length_cons]; omega
+
 /-- `xs.map f`, the pieces computed in parallel. -/
 def parMap (f : α → β) (xs : List α) : List β :=
   ((chunks grain xs).map fun c => Task.spawn fun _ => c.map f).flatMap Task.get

@@ -3,7 +3,7 @@
 use meshcheck_core::check::EdgeFaces;
 use meshcheck_core::tet::{Key, Names};
 use meshcheck_core::{
-    Msh, Report, TetReport, check, parse_msh, parse_obj, parse_stl, summarize, summary_text,
+    Msh, Report, TetReport, check, check_capped, parse_msh, parse_obj, parse_stl, summarize, summary_text,
     tet_check,
 };
 use std::process::ExitCode;
@@ -132,6 +132,11 @@ fn report_text(path: &str, r: &Report) -> String {
         out += &format!(
             "       intersecting faces: {}\n",
             show_list(&r.self_intersections, |d| format!("{} and {}", d.0, d.1))
+        );
+    }
+    if let Some((n, true)) = r.max_pairs {
+        out += &format!(
+            "       only the first {n} intersecting pairs were looked for; there are more\n"
         );
     }
     out += &format!("[{}] 7. no pinched vertices\n", verdict(r.check7()));
@@ -313,7 +318,24 @@ fn load(path: &str) -> Result<Loaded, String> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let usage = || {
+        eprintln!(
+            "usage: meshcheck-rs [--json] [--summary] [--max-pairs N] model.obj|model.stl|model.msh"
+        );
+        ExitCode::from(2)
+    };
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // `--max-pairs N` (N ≥ 1): list at most N intersecting pairs
+    let mut max_pairs = None;
+    while let Some(i) = args.iter().position(|a| a == "--max-pairs") {
+        match args.get(i + 1).and_then(|v| v.parse::<usize>().ok()) {
+            Some(n) if n > 0 && args[i + 1].bytes().all(|b| b.is_ascii_digit()) => {
+                max_pairs = Some(n);
+                args.drain(i..i + 2);
+            }
+            _ => return usage(),
+        }
+    }
     let json = args.iter().any(|a| a == "--json");
     let summary = args.iter().any(|a| a == "--summary");
     let files: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
@@ -322,8 +344,7 @@ fn main() -> ExitCode {
         args.iter()
             .all(|a| !a.starts_with("--") || a == "--json" || a == "--summary"),
     ) else {
-        eprintln!("usage: meshcheck-rs [--json] [--summary] model.obj|model.stl|model.msh");
-        return ExitCode::from(2);
+        return usage();
     };
     let path = path.as_str();
     match load(path) {
@@ -336,7 +357,10 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         Ok(Loaded::Surface(m)) => {
-            let r = check(&m);
+            let r = match max_pairs {
+                None => check(&m),
+                Some(n) => check_capped(&m, n),
+            };
             match (json, summary) {
                 (true, false) => println!(
                     "{}",

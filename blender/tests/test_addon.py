@@ -243,6 +243,21 @@ mcb.locate.show_problem(types.SimpleNamespace(screen=types.SimpleNamespace(areas
 bpy.ops.object.mode_set(mode="OBJECT")
 assert rv3d.view_location == [9.0, 0.0, 0.0] and rv3d.view_distance == 5.0, vars(rv3d)
 
+# at most MAX_PAIRS intersecting pairs: both checkers stop there, agree, and say so
+def two_cubes(bm):
+    cube(bm)
+    cube(bm, offset=(1, 0.5, 0.25))
+cap = mcb.checkers.MAX_PAIRS
+mcb.checkers.MAX_PAIRS = 2
+try:
+    r = check_object(fresh("capped", two_cubes))
+finally:
+    mcb.checkers.MAX_PAIRS = cap
+si = r["checks"]["self_intersection"]
+assert len(si["pairs"]) == 2 and si["truncated"] and not mcb.checkers.ok(r), si
+assert r["proved"] is None or r["proved"]["agrees"], r["proved"]
+assert any(w["kind"] == "pairs_truncated" for w in r["summary"]["warnings"]), r["summary"]["warnings"]
+
 # out of time: the proved checker is stopped and the fast checker's verdict stands, said so
 limit = mcb.checkers.PROVED_TIME_LIMIT
 mcb.checkers.PROVED_TIME_LIMIT = 1e-6

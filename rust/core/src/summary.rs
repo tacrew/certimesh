@@ -696,6 +696,11 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
     if r.faces == 0 {
         warnings.push(json!({"kind": "no_faces", "message": "the mesh has no faces"}));
     }
+    if let Some((n, true)) = r.max_pairs {
+        warnings.push(json!({"kind": "pairs_truncated", "max_pairs": n, "message": format!(
+            "only the first {n} intersecting face pairs were looked for and there are more: the \
+             self-intersections above are some of them, not all")}));
+    }
 
     let shells: Vec<Value> = (1..=nshells)
         .map(|s| {

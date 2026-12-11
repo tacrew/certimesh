@@ -5,7 +5,7 @@ import subprocess
 import bpy
 
 from .between import between_objects
-from .checkers import check_object, proved_line
+from .checkers import MAX_PAIRS, check_object, proved_line
 from .mesh import has_modifiers
 
 LIST = 30
@@ -114,6 +114,9 @@ def _between_text(objects, use_modifiers, depsgraph, verify):
         out = [head + f"{len(rel)} pair" + ("" if len(rel) == 1 else "s")
                + f" of objects: {what} (fine for parts meant to touch or be joined; "
                "not for objects meant to stay apart, or to be exported together as one solid)"]
+    if r.get("truncated"):
+        out.append(f"  only the first {MAX_PAIRS} intersecting triangle pairs were looked for and there are "
+                   "more: objects that meet elsewhere may be missing above")
     p = r["proved"]
     if p is None:
         out.append(f"  fast checker only ({r.get('proved_note') or 'the proved checker did not run'})")

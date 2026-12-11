@@ -56,6 +56,11 @@ LEAN_NAME = "meshcheck-lean.exe" if sys.platform == "win32" else "meshcheck-lean
 # pairs (each needs a proof); Blender waits meanwhile. Set it higher to wait longer.
 PROVED_TIME_LIMIT = 120
 
+# At most this many intersecting face pairs are looked for (by both checkers; the verdict is the
+# same, and "truncated" says whether more exist). Overlapping wireframes or arrays can have
+# hundreds of millions, which no one reads and whose list alone would fill the memory.
+MAX_PAIRS = 100_000
+
 
 def lean_path():
     """The bundled proved checker, ready to run, or None if this build has none."""
@@ -95,7 +100,7 @@ def _rebase(v):
     return v
 
 
-def lean_check(verts, tris, timeout=None):
+def lean_check(verts, tris, timeout=None, max_pairs=None):
     """The proved checker's result for vertices (lists or n×3 arrays of doubles) and 0-based
     triangles, numbered 0-based like `check_object`'s, or None if this build has no proved
     checker. The coordinates go to it as shortest round-trip decimals, which it reads back to
@@ -113,7 +118,8 @@ def lean_check(verts, tris, timeout=None):
             f.write("".join(["v %r %r %r\n" % tuple(v) for v in verts]))
             f.write("".join(["f %d %d %d\n" % (a + 1, b + 1, c + 1) for a, b, c in tris]))
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-        p = subprocess.run([exe, "--json", path], capture_output=True, text=True,
+        cap = ["--max-pairs", str(max_pairs)] if max_pairs else []
+        p = subprocess.run([exe, "--json", *cap, path], capture_output=True, text=True,
                            timeout=timeout, creationflags=flags)
     if p.returncode not in (0, 1):
         raise RuntimeError(f"the proved checker failed: {(p.stderr or p.stdout).strip()}")
@@ -123,7 +129,7 @@ def lean_check(verts, tris, timeout=None):
 def proved_check(verts, tris):
     """`lean_check` within `PROVED_TIME_LIMIT`: (its result or None, why it is None or "")."""
     try:
-        lean = lean_check(verts, tris, timeout=PROVED_TIME_LIMIT)
+        lean = lean_check(verts, tris, timeout=PROVED_TIME_LIMIT, max_pairs=MAX_PAIRS)
     except subprocess.TimeoutExpired:
         return None, f"the proved checker did not finish within {PROVED_TIME_LIMIT} s"
     return lean, "" if lean is not None else "no proved checker in this build"
@@ -139,7 +145,8 @@ def check_mesh(mesh, matrix=None, verify=True):
     verts, tl = co.tolist(), tris.tolist()
     wv = meshdata.world(co, matrix).tolist() if matrix is not None else None
     # the checks use the stored coordinates; the summary speaks in world coordinates
-    r = mc.check(verts, tl, base=0, summary=True, summary_numbers=False, summary_vertices=wv)
+    r = mc.check(verts, tl, base=0, summary=True, summary_numbers=False, summary_vertices=wv,
+                 max_pairs=MAX_PAIRS)
     # "proved": None (not run, not bundled or out of time: "proved_note" says which), else
     # whether the proved checker says OK and whether the fast checker's results are the same
     r["proved"], r["proved_note"] = None, "not asked for"
