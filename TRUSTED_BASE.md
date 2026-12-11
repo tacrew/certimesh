@@ -112,8 +112,11 @@ random lattice pairs, touching ones included). Otherwise it tries separating
 half-spaces (the other face's plane, vertical planes through the other's edges projected to a
 coordinate plane, planes parallel to one side of each face, and, with one shared vertex, the
 overlap of the projected angles) with exact
-sign tests behind floating-point filters (Shewchuk's error bounds for orient2d / orient3d, big
-integers when the filter cannot tell), and decides the pairs left undecided exactly: with no shared vertex number, two closed
+sign tests behind floating-point filters (Shewchuk's error bounds for orient2d / orient3d; when the
+filter cannot tell, Shewchuk's adaptive exact arithmetic on doubles through the `robust` crate,
+for coordinates within 2^±250 (2^±400 in 2D) where nothing underflows or overflows, else big
+integers; a unit test compares the two on 300 000 cases, exactly coplanar and one unit in the
+last place off), and decides the pairs left undecided exactly: with no shared vertex number, two closed
 triangles meet exactly when a side of one meets the other (orient3d signs, or orient2d in a
 coordinate plane when the side lies in the other's plane; a unit test compares this with the
 linear programs on 200 000 lattice pairs, flat and nested ones included, and fails when the

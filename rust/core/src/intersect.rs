@@ -169,7 +169,10 @@ pub fn self_intersections(tris: &[Tri]) -> Vec<(usize, usize)> {
 /// the faces are taken in order (`tris` is sorted by number), each one's pairs sorted.
 pub fn self_intersections_upto(tris: &[Tri], limit: usize) -> Vec<(usize, usize)> {
     let boxes: Vec<Bx> = tris.iter().map(Bx::of).collect();
-    let dirs: Vec<[DirBox; 3]> = tris.iter().map(|t| [0, 1, 2].map(|i| dir_box(t, i))).collect();
+    let dirs: Vec<[DirBox; 3]> = tris
+        .iter()
+        .map(|t| [0, 1, 2].map(|i| dir_box(t, i)))
+        .collect();
     let tree = build(&boxes, (0..tris.len()).collect());
     let mut out = Vec::new();
     let mut cand = Vec::new();
@@ -198,15 +201,30 @@ fn shared(a: &Tri, b: &Tri) -> [bool; 3] {
     a.v.map(|i| b.v.contains(&i))
 }
 
-/// When each of `t`, `u` has corners strictly on both sides of the other's plane (so no corner
-/// is shared, and no corner lies on the other plane), whether they meet, by Guigue and
-/// Devillers' test: each face cuts the line where the planes meet in a segment, and the
-/// faces meet when the segments overlap, which two exact signs tell. Otherwise `None`.
+/// For `t`, `u` with no shared vertex: when the floating-point filter tells every corner's
+/// side of the other's plane, and all of one face's corners are strictly on one side, they are
+/// apart; when each has corners strictly on both sides (so none on the other plane), whether
+/// they meet, by Guigue and Devillers' test: each face cuts the line where the planes meet in
+/// a segment, and the faces meet when the segments overlap, which two exact signs tell.
+/// Otherwise `None`.
 fn straddle_meets(t: &Tri, u: &Tri) -> Option<bool> {
     // the bracket [a, b, c, d] = det[a - d, b - d, c - d] of the paper
     let br = |a: P, b: P, c: P, d: P| -orient3d(a, b, c, d);
-    let dp = t.p.map(|x| br(u.p[0], u.p[1], u.p[2], x));
-    let dq = u.p.map(|x| br(t.p[0], t.p[1], t.p[2], x));
+    // the corners' sides by the floating-point filter alone: when it cannot tell one (a corner
+    // on or very near the other plane, as on flat parts of a model) the other tests decide,
+    // most often without exact arithmetic
+    let side = |a: P, b: P, c: P, d: P| orient3d_filter(a, b, c, d).map(|s| -s);
+    let dp = [0, 1, 2].map(|i| side(u.p[0], u.p[1], u.p[2], t.p[i]));
+    let dq = [0, 1, 2].map(|i| side(t.p[0], t.p[1], t.p[2], u.p[i]));
+    if dp.contains(&None) || dq.contains(&None) {
+        return None;
+    }
+    let (dp, dq) = (dp.map(Option::unwrap), dq.map(Option::unwrap));
+    // all corners of one strictly on one side of the other's plane: apart
+    let one_side = |d: [i32; 3]| d[0] != 0 && d[0] == d[1] && d[1] == d[2];
+    if one_side(dp) || one_side(dq) {
+        return Some(false);
+    }
     // the corner alone on its side, if every corner is off the plane and the sides differ
     let lone = |d: [i32; 3]| {
         if d.contains(&0) || (d[0] == d[1] && d[1] == d[2]) {
@@ -233,9 +251,8 @@ fn segments_meet_2d(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool 
     let (o3, o4) = (orient2d(c, d, a), orient2d(c, d, b));
     if o1 == 0 && o2 == 0 {
         // on one line: the coordinates' ranges overlap in both axes
-        return (0..2).all(|i| {
-            a[i].min(b[i]) <= c[i].max(d[i]) && c[i].min(d[i]) <= a[i].max(b[i])
-        });
+        return (0..2)
+            .all(|i| a[i].min(b[i]) <= c[i].max(d[i]) && c[i].min(d[i]) <= a[i].max(b[i]));
     }
     o1 * o2 <= 0 && o3 * o4 <= 0
 }
@@ -250,7 +267,11 @@ fn segment_meets_triangle(a: P, b: P, t: &Tri) -> bool {
     if sa != 0 || sb != 0 {
         // the segment's line crosses the plane once, within the segment: at a point of the
         // closed triangle when the line passes no side of it on the wrong hand
-        let s = [orient3d(a, b, v0, v1), orient3d(a, b, v1, v2), orient3d(a, b, v2, v0)];
+        let s = [
+            orient3d(a, b, v0, v1),
+            orient3d(a, b, v1, v2),
+            orient3d(a, b, v2, v0),
+        ];
         return !(s.contains(&1) && s.contains(&-1));
     }
     // in the triangle's plane: drop a coordinate along which the triangle stays proper (the
@@ -261,9 +282,26 @@ fn segment_meets_triangle(a: P, b: P, t: &Tri) -> bool {
         .expect("a proper triangle");
     let (a, b) = (drop(a, k), drop(b, k));
     let w = [drop(v0, k), drop(v1, k), drop(v2, k)];
-    let o = [orient2d(w[0], w[1], a), orient2d(w[1], w[2], a), orient2d(w[2], w[0], a)];
+    let o = [
+        orient2d(w[0], w[1], a),
+        orient2d(w[1], w[2], a),
+        orient2d(w[2], w[0], a),
+    ];
     (!(o.contains(&1) && o.contains(&-1)))
         || (0..3).any(|i| segments_meet_2d(a, b, w[i], w[(i + 1) % 3]))
+}
+
+/// With exactly one shared vertex (`st`, `su` as from `shared`): the side of `t` opposite it
+/// meets `u`, or the side of `u` opposite it meets `t`. Then they meet outside the shared
+/// vertex; when not, they may still (the caller goes on).
+fn one_shared_meet(t: &Tri, st: &[bool; 3], u: &Tri, su: &[bool; 3]) -> bool {
+    let opposite = |a: &Tri, sa: &[bool; 3]| {
+        let i = (0..3).find(|&i| sa[i]).expect("one shared vertex");
+        (a.p[(i + 1) % 3], a.p[(i + 2) % 3])
+    };
+    let (a, b) = opposite(t, st);
+    let (c, d) = opposite(u, su);
+    segment_meets_triangle(a, b, u) || segment_meets_triangle(c, d, t)
 }
 
 /// Proper `t` and `u` with no shared vertex number meet (anywhere, closed triangles): then
@@ -276,29 +314,44 @@ fn disjoint_meet(t: &Tri, u: &Tri) -> bool {
 
 /// `t` and `u` (proper, distinct numbers) meet at a point outside their shared part.
 pub fn intersects(t: &Tri, u: &Tri) -> bool {
-    if let Some(m) = straddle_meets(t, u) {
-        return m;
-    }
     let st = shared(t, u);
     let su = shared(u, t);
-    // cheap first: floating-point filters only, then exact signs
+    // a shared corner is on the other's plane (sign 0, which only exact arithmetic tells):
+    // that test cannot answer then
+    if !st.contains(&true)
+        && let Some(m) = straddle_meets(t, u)
+    {
+        return m;
+    }
+    // cheap first: floating-point filters only
     if plane_apart(t, &st, u, false)
         || plane_apart(u, &su, t, false)
         || slabs_apart(t, &st, u, false)
         || slabs_apart(u, &su, t, false)
         || cones_apart(t, &st, u, false)
-        || plane_apart(t, &st, u, true)
+        || edges_apart(t, &st, u, false)
+    {
+        return false;
+    }
+    // no shared vertex: the side tests decide, exactly, both ways
+    if !st.contains(&true) {
+        return disjoint_meet(t, u);
+    }
+    // one shared vertex: the side of either face opposite it holds no point of the shared
+    // part (a proper face's side misses its opposite corner), so meeting the other face there
+    // is meeting outside it; the common way faces around one vertex cross, and cheap
+    if st.iter().filter(|&&x| x).count() == 1 && one_shared_meet(t, &st, u, &su) {
+        return true;
+    }
+    // then the separations with exact signs, then the linear program
+    if plane_apart(t, &st, u, true)
         || plane_apart(u, &su, t, true)
         || slabs_apart(t, &st, u, true)
         || slabs_apart(u, &su, t, true)
         || cones_apart(t, &st, u, true)
-        || edges_apart(t, &st, u, false)
         || edges_apart(t, &st, u, true)
     {
         return false;
-    }
-    if !st.contains(&true) {
-        return disjoint_meet(t, u);
     }
     (0..3).any(|i| !st[i] && lp_feasible(t, u, i))
 }
@@ -385,7 +438,15 @@ fn edges_apart(a: &Tri, sa: &[bool; 3], b: &Tri, exact: bool) -> bool {
                 continue;
             }
             for w in [1, -1] {
-                if (0..3).all(|x| (0..3).all(|z| if sa[x] { s[x][z] * w >= 0 } else { s[x][z] * w > 0 })) {
+                if (0..3).all(|x| {
+                    (0..3).all(|z| {
+                        if sa[x] {
+                            s[x][z] * w >= 0
+                        } else {
+                            s[x][z] * w > 0
+                        }
+                    })
+                }) {
                     return true;
                 }
             }
@@ -587,11 +648,60 @@ mod tests {
         (0..3).any(|i| !st[i] && lp_feasible(t, u, i))
     }
 
+    /// The one-shared-vertex shortcut says "meet" only when the linear program does, and
+    /// often: fans of faces around a vertex, in one plane and not.
+    #[test]
+    fn one_shared_meet_is_sound() {
+        let mut seed = 4242u64;
+        let mut rnd = |k: u64| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((seed >> 33) % k) as f64
+        };
+        let (mut said, mut met, mut n_pairs) = (0, 0, 0);
+        for n in 0..200000 {
+            let k = [3, 4, 9][n % 3];
+            let planar = n % 4 == 0;
+            let mut pt = || [rnd(k), rnd(k), if planar { 0.0 } else { rnd(k) }];
+            let v = pt();
+            let (j, l) = ((n / 7) % 3, (n / 21) % 3);
+            let mut tp = [pt(), pt(), pt()];
+            let mut up = [pt(), pt(), pt()];
+            tp[j] = v;
+            up[l] = v;
+            let mut tv = [1, 2, 3];
+            let mut uv = [4, 5, 6];
+            tv[j] = 9;
+            uv[l] = 9;
+            let t = Tri { k: 1, v: tv, p: tp };
+            let u = Tri { k: 2, v: uv, p: up };
+            if cross_is_zero(t.p[0], t.p[1], t.p[2]) || cross_is_zero(u.p[0], u.p[1], u.p[2]) {
+                continue;
+            }
+            let (st, su) = (shared(&t, &u), shared(&u, &t));
+            let g = general(&t, &u);
+            n_pairs += 1;
+            met += g as usize;
+            if one_shared_meet(&t, &st, &u, &su) {
+                assert!(g, "{:?} {:?}", t.p, u.p);
+                said += 1;
+            }
+            assert_eq!(intersects(&t, &u), g, "{:?} {:?}", t.p, u.p);
+        }
+        assert!(
+            n_pairs > 100000 && said > met / 2 && met < n_pairs,
+            "{n_pairs} {met} {said}"
+        );
+    }
+
     #[test]
     fn straddle_agrees_with_lp() {
         let mut seed = 12345u64;
         let mut rnd = |k: u64| {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             ((seed >> 33) % k) as f64
         };
         let (mut decided, mut met) = (0, 0);
@@ -599,8 +709,16 @@ mod tests {
             // small integer grids make touching (zero signs in the overlap test) common
             let k = if n % 2 == 0 { 5 } else { 40 };
             let mut pt = || [rnd(k), rnd(k), rnd(k)];
-            let t = Tri { k: 1, v: [1, 2, 3], p: [pt(), pt(), pt()] };
-            let u = Tri { k: 2, v: [4, 5, 6], p: [pt(), pt(), pt()] };
+            let t = Tri {
+                k: 1,
+                v: [1, 2, 3],
+                p: [pt(), pt(), pt()],
+            };
+            let u = Tri {
+                k: 2,
+                v: [4, 5, 6],
+                p: [pt(), pt(), pt()],
+            };
             if cross_is_zero(t.p[0], t.p[1], t.p[2]) || cross_is_zero(u.p[0], u.p[1], u.p[2]) {
                 continue;
             }
@@ -612,14 +730,19 @@ mod tests {
                 }
             }
         }
-        assert!(decided > 10000 && met > 1000 && met < decided, "{decided} {met}");
+        assert!(
+            decided > 10000 && met > 1000 && met < decided,
+            "{decided} {met}"
+        );
     }
 
     #[test]
     fn disjoint_meet_agrees_with_lp() {
         let mut seed = 777u64;
         let mut rnd = |k: u64| {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             ((seed >> 33) % k) as f64
         };
         let (mut n_pairs, mut met, mut flat) = (0, 0, 0);
@@ -629,8 +752,16 @@ mod tests {
             let k = [3, 4, 9][n % 3];
             let planar = n % 6 == 0;
             let mut pt = || [rnd(k), rnd(k), if planar { 0.0 } else { rnd(k) }];
-            let mut t = Tri { k: 1, v: [1, 2, 3], p: [pt(), pt(), pt()] };
-            let u = Tri { k: 2, v: [4, 5, 6], p: [pt(), pt(), pt()] };
+            let mut t = Tri {
+                k: 1,
+                v: [1, 2, 3],
+                p: [pt(), pt(), pt()],
+            };
+            let u = Tri {
+                k: 2,
+                v: [4, 5, 6],
+                p: [pt(), pt(), pt()],
+            };
             if n % 6 == 3 {
                 // corners of `t` in the closed `u`: weights over 8 (exact), so `t` lies in
                 // `u`, often wholly inside it
@@ -652,7 +783,9 @@ mod tests {
             met += m as usize;
             flat += planar as usize;
         }
-        assert!(n_pairs > 100000 && met > 10000 && met < n_pairs && flat > 10000,
-                "{n_pairs} {met} {flat}");
+        assert!(
+            n_pairs > 100000 && met > 10000 && met < n_pairs && flat > 10000,
+            "{n_pairs} {met} {flat}"
+        );
     }
 }

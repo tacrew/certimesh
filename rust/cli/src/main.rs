@@ -3,8 +3,8 @@
 use meshcheck_core::check::EdgeFaces;
 use meshcheck_core::tet::{Key, Names};
 use meshcheck_core::{
-    Msh, Report, TetReport, check, check_capped, parse_msh, parse_obj, parse_stl, summarize, summary_text,
-    tet_check,
+    Msh, Report, TetReport, check, check_capped, parse_msh, parse_obj, parse_stl, summarize,
+    summary_text, tet_check,
 };
 use std::process::ExitCode;
 
@@ -362,10 +362,7 @@ fn main() -> ExitCode {
                 Some(n) => check_capped(&m, n),
             };
             match (json, summary) {
-                (true, false) => println!(
-                    "{}",
-                    pretty(&r.to_json(path), "")
-                ),
+                (true, false) => println!("{}", pretty(&r.to_json(path), "")),
                 (false, false) => print!("{}", report_text(path, &r)),
                 (true, true) => {
                     let mut s = summarize(&m, &r);
@@ -383,10 +380,7 @@ fn main() -> ExitCode {
                 origins: &r.origins,
             };
             if json {
-                println!(
-                    "{}",
-                    pretty(&r.to_json(path, &nm), "")
-                );
+                println!("{}", pretty(&r.to_json(path, &nm), ""));
             } else {
                 print!("{}", tet_report_text(path, &msh, &nm, &r));
             }

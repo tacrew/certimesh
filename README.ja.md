@@ -68,8 +68,8 @@ target/release/meshcheck-rs [--json] model.obj      # CLI（Lean 版と同じ出
 - Python：`cd rust/python && maturin build --release` で wheel（abi3、Python 3.10 以上）。
   `meshcheck.check(vertices, faces, base=0)`、`meshcheck.check_obj(path)`。結果は `--json` と同じ dict。
 - 厳密計算：外積が 0 かどうか、点が平面・直線のどちら側か（orient2d / orient3d）を、浮動小数点の
-  フィルタ（Shewchuk の誤差上界）で決まらないときだけ多倍長整数で正確に計算する。指数が極端な
-  座標は常に多倍長で計算する。自己交差は分離する半空間で素早く否定し、残りを厳密な線形計画で決める。
+  フィルタ（Shewchuk の誤差上界）で決まらないときだけ、Shewchuk の適応的な厳密計算（倍精度のまま）で
+  正確に計算する。指数が極端な座標は多倍長整数で計算する。自己交差は分離する半空間で素早く否定し、残りを厳密な線形計画で決める。
 
 全部の確認：`scripts/check_all.sh [--large]`（`--large` は10万面のトーラスで時間も測る）。
 
@@ -180,4 +180,4 @@ joined, a bug for objects meant to stay apart.
 ## ライセンス
 
 GPL-3.0-or-later（`LICENSE`）。Copyright 2026 tacrew。
-同梱・依存する Rust クレート（num-bigint、serde_json、pyo3 など）は MIT / Apache-2.0 で、GPLv3 と両立する。
+同梱・依存する Rust クレート（num-bigint、robust、serde_json、pyo3 など）は MIT / Apache-2.0 で、GPLv3 と両立する。

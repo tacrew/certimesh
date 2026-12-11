@@ -2,8 +2,9 @@
 //!
 //! The specification and the proved reference implementation are in `lean/`. This crate must
 //! give exactly the same answers; `scripts/difftest.py` compares the two on many inputs.
-//! Arithmetic is exact: a floating-point filter decides the easy cases and exact big-integer
-//! arithmetic decides the rest.
+//! Arithmetic is exact: a floating-point filter decides the easy cases, Shewchuk's adaptive
+//! exact arithmetic on doubles (the `robust` crate) most of the rest, and big integers what is
+//! left (coordinates of extreme size, and the linear program).
 
 pub mod check;
 pub mod exact;

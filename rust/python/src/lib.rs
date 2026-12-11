@@ -72,6 +72,7 @@ fn to_py(py: Python<'_>, v: &Value) -> PyResult<Py<PyAny>> {
 /// whether more exist. The verdict is the same.
 #[pyfunction]
 #[pyo3(signature = (vertices, faces, base = 0, summary = false, summary_numbers = true, summary_vertices = None, max_pairs = None))]
+#[allow(clippy::too_many_arguments)] // the Python keyword arguments
 fn check(
     py: Python<'_>,
     vertices: Vec<[f64; 3]>,

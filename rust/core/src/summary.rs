@@ -514,7 +514,11 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             let (i, j) = (face_index[&a], face_index[&b]);
             let (si, sj) = (shell_of[i], shell_of[j]);
             // shells are numbered from 1, so (0, root) never equals a pair of shells
-            let key = if si == sj { (0, d.root(i)) } else { (si.min(sj), si.max(sj)) };
+            let key = if si == sj {
+                (0, d.root(i))
+            } else {
+                (si.min(sj), si.max(sj))
+            };
             let next = order.len();
             let id = *order.entry(key).or_insert(next);
             let c = clusters.entry(id).or_insert((0, Vec::new(), Bbox::empty()));
@@ -697,9 +701,11 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
         warnings.push(json!({"kind": "no_faces", "message": "the mesh has no faces"}));
     }
     if let Some((n, true)) = r.max_pairs {
-        warnings.push(json!({"kind": "pairs_truncated", "max_pairs": n, "message": format!(
+        warnings.push(
+            json!({"kind": "pairs_truncated", "max_pairs": n, "message": format!(
             "only the first {n} intersecting face pairs were looked for and there are more: the \
-             self-intersections above are some of them, not all")}));
+             self-intersections above are some of them, not all")}),
+        );
     }
 
     let shells: Vec<Value> = (1..=nshells)

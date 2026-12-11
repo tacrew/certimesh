@@ -40,7 +40,7 @@ fn det_is_zero_exact(v: [f64; 8]) -> bool {
 /// In range for the floating-point filter: 0 or 2^-400 ≤ |x| ≤ 2^400. Then no difference or
 /// product below can underflow or overflow, and Shewchuk's orient2d error bound holds.
 fn tame(x: f64) -> bool {
-    x == 0.0 || (x.abs() >= f64::powi(2.0, -400) && x.abs() <= f64::powi(2.0, 400))
+    in_range(x, 400)
 }
 
 /// `(a - b)(c - d) - (e - f)(g - h)` with `[a, b, c, d, e, f, g, h] = v` is exactly zero.
@@ -94,6 +94,12 @@ fn sign(x: &BigInt) -> i32 {
 /// Sign of `(b - a) × (c - a)` in the plane: 1 when `a, b, c` turn left.
 pub fn orient2d(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> i32 {
     orient2d_filter(a, b, c).unwrap_or_else(|| {
+        if [a, b, c].iter().flatten().all(|&x| tame(x)) {
+            // Shewchuk's adaptive exact arithmetic on doubles: exact while nothing underflows
+            // or overflows, which the range above ensures (products of two differences)
+            let p = |x: [f64; 2]| robust::Coord { x: x[0], y: x[1] };
+            return sgn(robust::orient2d(p(a), p(b), p(c)));
+        }
         let v = [b[0], a[0], c[1], a[1], b[1], a[1], c[0], a[0]];
         let n = scaled(&v);
         sign(&((&n[0] - &n[1]) * (&n[2] - &n[3]) - (&n[4] - &n[5]) * (&n[6] - &n[7])))
@@ -122,13 +128,45 @@ pub fn orient2d_filter(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> Option<i32> {
 /// In range for the orient3d filter: 0 or 2^-250 ≤ |x| ≤ 2^250 (products of three differences
 /// neither underflow nor overflow).
 fn tame3(x: f64) -> bool {
-    x == 0.0 || (x.abs() >= f64::powi(2.0, -250) && x.abs() <= f64::powi(2.0, 250))
+    in_range(x, 250)
+}
+
+/// `x` is 0 or `2^-e ≤ |x| ≤ 2^e`, by its bits (nonnegative doubles order as their bits;
+/// NaN and infinities are out).
+#[inline(always)]
+fn in_range(x: f64, e: u64) -> bool {
+    let b = x.to_bits() & !(1u64 << 63);
+    b == 0 || ((1023 - e) << 52 <= b && b <= (1023 + e) << 52)
 }
 
 /// Sign of `det[b - a, c - a, d - a]`: 1 when `d` is on the side of the plane `a b c` that
 /// `(b - a) × (c - a)` points to.
 pub fn orient3d(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> i32 {
-    orient3d_filter(a, b, c, d).unwrap_or_else(|| orient3d_exact([a, b, c, d]))
+    orient3d_filter(a, b, c, d).unwrap_or_else(|| {
+        if [a, b, c, d].iter().flatten().all(|&x| tame3(x)) {
+            // Shewchuk's adaptive exact arithmetic on doubles, exact in this range (products of
+            // three differences neither underflow nor overflow); his orient3d is
+            // det[a - d, b - d, c - d] = -det[b - a, c - a, d - a]. Coplanar faces (flat parts
+            // of a model) make the filter fail on every pair: big integers were 20 times slower.
+            let p = |x: [f64; 3]| robust::Coord3D {
+                x: x[0],
+                y: x[1],
+                z: x[2],
+            };
+            return -sgn(robust::orient3d(p(a), p(b), p(c), p(d)));
+        }
+        orient3d_exact([a, b, c, d])
+    })
+}
+
+fn sgn(x: f64) -> i32 {
+    if x > 0.0 {
+        1
+    } else if x < 0.0 {
+        -1
+    } else {
+        0
+    }
 }
 
 /// `orient3d` when the floating-point filter alone can tell, else `None`.
@@ -167,7 +205,11 @@ pub fn det3diff(u: [[f64; 3]; 2], v: [[f64; 3]; 2], w: [[f64; 3]; 2]) -> i32 {
         let (bx, by, bz) = (d(0, 0), d(0, 1), d(0, 2));
         let (cx, cy, cz) = (d(1, 0), d(1, 1), d(1, 2));
         let (dx, dy, dz) = (d(2, 0), d(2, 1), d(2, 2));
-        sign(&(bx * (&cy * &dz - &cz * &dy) + by * (&cz * &dx - &cx * &dz) + bz * (cx * dy - cy * dx)))
+        sign(
+            &(bx * (&cy * &dz - &cz * &dy)
+                + by * (&cz * &dx - &cx * &dz)
+                + bz * (cx * dy - cy * dx)),
+        )
     })
 }
 
@@ -262,6 +304,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn range_by_bits() {
+        let p = |k: i32| f64::powi(2.0, k);
+        for (x, e, want) in [
+            (0.0, 250, true),
+            (-0.0, 250, true),
+            (p(250), 250, true),
+            (-p(-250), 250, true),
+            (p(250) * (1.0 + f64::EPSILON), 250, false),
+            (p(-251), 250, false),
+            (p(-250) * (1.0 - f64::EPSILON / 2.0), 250, false),
+            (f64::NAN, 250, false),
+            (f64::INFINITY, 400, false),
+            (p(400), 400, true),
+            (p(-401), 400, false),
+            (1.5, 400, true),
+        ] {
+            assert_eq!(in_range(x, e), want, "{x:e} {e}");
+            if !x.is_nan() {
+                assert_eq!(
+                    in_range(x, e),
+                    x == 0.0 || (x.abs() >= p(-(e as i32)) && x.abs() <= p(e as i32))
+                );
+            }
+        }
+    }
+
+    #[test]
     fn decompose_known_values() {
         assert_eq!(decompose(1.0), (1 << 52, -52));
         assert_eq!(decompose(-3.0), (-(3 << 51), -51));
@@ -287,6 +356,73 @@ mod tests {
         let q = [1e-300, 2e-300, 0.0];
         let r = [2e-300, 3e-300, 0.0];
         assert!(!cross_is_zero(p, q, r));
+    }
+
+    /// The adaptive double arithmetic gives the big integers' signs, also on exactly coplanar
+    /// and collinear points, one unit in the last place off them, and at the ends of the range.
+    #[test]
+    fn adaptive_agrees_with_big_integers() {
+        let mut st = 0x9e3779b97f4a7c15u64;
+        let mut next = move || {
+            st = st.wrapping_add(0x9e3779b97f4a7c15);
+            let mut z = st;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+            z ^ (z >> 31)
+        };
+        let ulp = |x: f64, up: bool| {
+            if x == 0.0 {
+                return x;
+            }
+            let b = x.to_bits();
+            f64::from_bits(if (x > 0.0) == up { b + 1 } else { b - 1 })
+        };
+        let scales = [-245, -200, -60, -1, 0, 3, 60, 200, 245];
+        let (mut zeros3, mut zeros2) = (0, 0);
+        for _ in 0..300_000 {
+            let e = scales[(next() % scales.len() as u64) as usize];
+            let sc = f64::powi(2.0, e);
+            let small = next() % 2 == 0;
+            let mut coord = || {
+                let r = next();
+                if small {
+                    ((r % 33) as f64 - 16.0) * sc
+                } else {
+                    (((r >> 11) as f64) / (1u64 << 53) as f64 * 2.0 - 1.0) * sc
+                }
+            };
+            let mut pt = || [coord(), coord(), coord()];
+            let (a, b, c) = (pt(), pt(), pt());
+            let mut d = pt();
+            match next() % 3 {
+                // on the plane: a + s (b - a) + t (c - a), exact for small coordinates
+                0 => {
+                    let (s, t) = ((next() % 5) as f64 - 2.0, (next() % 5) as f64 - 2.0);
+                    d = [0, 1, 2].map(|i| a[i] + s * (b[i] - a[i]) + t * (c[i] - a[i]));
+                }
+                // and one unit in the last place off it
+                1 => {
+                    let (s, t) = ((next() % 5) as f64 - 2.0, (next() % 5) as f64 - 2.0);
+                    d = [0, 1, 2].map(|i| a[i] + s * (b[i] - a[i]) + t * (c[i] - a[i]));
+                    let k = (next() % 3) as usize;
+                    d[k] = ulp(d[k], next() % 2 == 0);
+                }
+                _ => {}
+            }
+            if ![a, b, c, d].iter().flatten().all(|&x| tame3(x)) {
+                continue;
+            }
+            let want = orient3d_exact([a, b, c, d]);
+            assert_eq!(orient3d(a, b, c, d), want, "{a:?} {b:?} {c:?} {d:?}");
+            zeros3 += (want == 0) as u32;
+            let (a2, b2, c2) = ([a[0], a[1]], [b[0], b[1]], [d[0], d[1]]);
+            let n = scaled(&[b2[0], a2[0], c2[1], a2[1], b2[1], a2[1], c2[0], a2[0]]);
+            let want =
+                sign(&((&n[0] - &n[1]) * (&n[2] - &n[3]) - (&n[4] - &n[5]) * (&n[6] - &n[7])));
+            assert_eq!(orient2d(a2, b2, c2), want, "{a2:?} {b2:?} {c2:?}");
+            zeros2 += (want == 0) as u32;
+        }
+        assert!(zeros3 > 30_000 && zeros2 > 1_000, "{zeros3} {zeros2}");
     }
 
     #[test]

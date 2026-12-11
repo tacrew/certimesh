@@ -148,7 +148,8 @@ heavy steps run in parallel; times on 16 threads).
 
 `rust/` is the same checker, fast and **not proved**: 0.2 s for the torus, 0.4 s for the grid,
 0.6 s for the tetrahedra. Exact predicates (floating-point filters with Shewchuk's error
-bounds, big integers when the filter cannot decide), separating planes for self-intersections,
+bounds; when it cannot decide, Shewchuk's adaptive exact arithmetic on doubles, or big integers
+for coordinates of extreme size), separating planes for self-intersections,
 and an exact linear program for the rest. It is tested against the Lean checker
 (`scripts/difftest.py`: random and adversarial meshes; the JSON, text, exit codes and error
 messages must be identical), and both checkers by metamorphic tests (`scripts/metamorphic.py`:
@@ -187,4 +188,4 @@ both.
 ## License
 
 GPL-3.0-or-later (`LICENSE`). Copyright 2026 tacrew. The Rust crates it uses (num-bigint,
-serde_json, pyo3, …) are MIT / Apache-2.0, compatible with GPLv3.
+robust, serde_json, pyo3, …) are MIT / Apache-2.0, compatible with GPLv3.
