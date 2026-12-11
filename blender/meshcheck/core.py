@@ -290,10 +290,145 @@ def feedback(obj=None, use_modifiers=True, depsgraph=None, verify=True):
 
 
 def feedback_all(objects=None, use_modifiers=True, verify=True):
-    """`feedback` for several mesh objects (default: every visible mesh object in the scene)."""
+    """`feedback` for several mesh objects (default: every visible mesh object in the scene),
+    then which of them touch or overlap each other (`between_objects`)."""
     if objects is None:
         objects = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.visible_get()]
     if not objects:
         return "meshcheck: no mesh objects"
     dg = bpy.context.evaluated_depsgraph_get()
-    return "\n".join(feedback(o, use_modifiers, dg, verify) for o in objects)
+    out = [feedback(o, use_modifiers, dg, verify) for o in objects]
+    if len(objects) > 1:
+        out.append(_between_text(objects, use_modifiers, dg, verify))
+    return "\n".join(out)
+
+
+# --- between objects ---
+
+def _world_triangles(obj, use_modifiers, depsgraph):
+    """World-space vertex coordinates (doubles), triangles, their polygons, and whether the
+    modifiers were applied."""
+    import numpy as np
+    applied = use_modifiers and _has_modifiers(obj)
+    ev = obj.evaluated_get(depsgraph) if applied else None
+    mesh = ev.to_mesh() if applied else obj.data
+    try:
+        mesh.calc_loop_triangles()
+        co = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+        mesh.vertices.foreach_get("co", co)
+        tris = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int64)
+        mesh.loop_triangles.foreach_get("vertices", tris)
+        polys = np.empty(len(mesh.loop_triangles), dtype=np.int64)
+        mesh.loop_triangles.foreach_get("polygon_index", polys)
+    finally:
+        if applied:
+            ev.to_mesh_clear()
+    m = np.array(obj.matrix_world, dtype=np.float64)
+    world = co.reshape(-1, 3).astype(np.float64) @ m[:3, :3].T + m[:3, 3]
+    return world, tris.reshape(-1, 3), polys, applied
+
+
+def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
+    """Which mesh objects touch or overlap each other, in world coordinates.
+
+    All the objects' triangles are put in one mesh and its self-intersections are checked
+    (check 6: two triangles that share a point, other than through shared vertex numbers;
+    triangles of different objects share none, so touching counts). Only triangles whose box
+    meets another object's box take part. Returns {"pairs": {(i, j): [(t, u), ...]}} with
+    object indices i < j into `objects` and their triangle numbers, "around": the mean of
+    those triangles' corners per pair, "polygons": per object, the polygon of each triangle,
+    "applied": per object, whether its modifiers were applied, and "proved": None, or {"agrees": ...} when the proved checker ran (its pairs are the ones
+    returned). Raises ValueError if the triangles cannot be checked (e.g. a NaN)."""
+    import numpy as np
+    dg = depsgraph or bpy.context.evaluated_depsgraph_get()
+    parts = [_world_triangles(o, use_modifiers, dg) for o in objects]
+    boxes = [(w[t.ravel()].min(axis=0), w[t.ravel()].max(axis=0)) if len(t) else None
+             for w, t, _, _ in parts]
+    verts, tris, owner = [], [], []
+    for i, (w, t, _, _) in enumerate(parts):
+        if not len(t):
+            continue
+        lo, hi = w[t].min(axis=1), w[t].max(axis=1)
+        keep = np.zeros(len(t), dtype=bool)
+        for j, b in enumerate(boxes):
+            if j != i and b is not None:
+                keep |= np.all(lo <= b[1], axis=1) & np.all(hi >= b[0], axis=1)
+        ks = np.nonzero(keep)[0]
+        if not len(ks):
+            continue
+        base = len(verts)
+        verts.extend(map(tuple, w.tolist()))
+        tris.extend(map(tuple, (t[ks] + base).tolist()))
+        owner.extend((i, int(k)) for k in ks)
+
+    def cross(pairs):
+        out = {}
+        for a, b in pairs:
+            (i, t), (j, u) = owner[a], owner[b]
+            if i != j:
+                key, val = ((i, j), (t, u)) if i < j else ((j, i), (u, t))
+                out.setdefault(key, []).append(val)
+        return {k: sorted(v) for k, v in sorted(out.items())}
+
+    r = {"polygons": [p for _, _, p, _ in parts], "applied": [a for _, _, _, a in parts],
+         "proved": None}
+    if not tris:
+        r["pairs"] = {}
+        return r
+    fast = mc.check(verts, tris, base=0)["checks"]["self_intersection"]["pairs"]
+    r["pairs"] = cross(fast)
+    if verify:
+        lean = lean_check(verts, tris)
+        if lean is not None:
+            proved = lean["checks"]["self_intersection"]["pairs"]
+            r["proved"] = {"agrees": sorted(map(tuple, proved)) == sorted(map(tuple, fast))}
+            r["pairs"] = cross(proved)
+    r["around"] = {}
+    for (i, j), tu in r["pairs"].items():
+        (wa, ta, _, _), (wb, tb, _, _) = parts[i], parts[j]
+        pts = np.concatenate([wa[ta[[t for t, _ in tu]]].reshape(-1, 3),
+                              wb[tb[[u for _, u in tu]]].reshape(-1, 3)])
+        r["around"][(i, j)] = tuple(float(x) for x in pts.mean(axis=0))
+    return r
+
+
+def _num(x):
+    """6 significant digits, as the summaries give them."""
+    return float(f"{x:.5e}") + 0.0 if x else 0.0
+
+
+def _between_text(objects, use_modifiers, depsgraph, verify):
+    head = "Between objects (world coordinates): "
+    try:
+        r = between_objects(objects, use_modifiers, depsgraph, verify)
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
+        return head + f"cannot be checked: {e}"
+    pairs = r["pairs"]
+    n = len(objects)
+    if not pairs:
+        out = [head + f"no two of the {n} objects touch or overlap"]
+    else:
+        out = [head + f"{len(pairs)} pair" + ("" if len(pairs) == 1 else "s")
+               + " of objects touch or overlap (fine for parts meant to touch or be joined; "
+               "not for objects meant to stay apart, or to be exported together as one solid)"]
+    p = r["proved"]
+    if p is None:
+        out.append("  fast checker only (the proved checker did not run)")
+    elif p["agrees"]:
+        out.append("  verified by the proved checker (Lean); the fast checker agrees")
+    else:
+        out.append("  CHECKERS DISAGREE: the pairs below are the proved checker's (Lean); "
+                   "please report this scene")
+    for (i, j), tu in pairs.items():
+        a, b = objects[i], objects[j]
+        c = r["around"][(i, j)]
+        line = (f'  - "{a.name}" and "{b.name}": {len(tu)} triangle pair'
+                + ("" if len(tu) == 1 else "s")
+                + f", around ({', '.join(str(_num(x)) for x in c)})")
+        refs = []
+        for k, ob, ts in ((i, a, [t for t, _ in tu]), (j, b, [u for _, u in tu])):
+            if not r["applied"][k]:
+                polys = r["polygons"][k]
+                refs.append(f'polygons {_ids(int(polys[t]) for t in ts)} of "{ob.name}"')
+        out.append(line + (f" [Blender {'; '.join(refs)}]" if refs else ""))
+    return "\n".join(out)

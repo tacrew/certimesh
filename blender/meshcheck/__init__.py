@@ -12,10 +12,11 @@ Python in Blender), and for scripts:
 
     bpy.ops.mesh.meshcheck_feedback()            # prints: the active object, OK or each
                                                  # problem and where it is
-    bpy.ops.mesh.meshcheck_feedback(all=True)    # every visible mesh object
+    bpy.ops.mesh.meshcheck_feedback(all=True)    # every visible mesh object, then which
+                                                 # of them touch or overlap each other
 
-The functions themselves (`feedback`, `feedback_all`, `check_object`) are in this module, whose
-name depends on the repository the extension came from, e.g.
+The functions themselves (`feedback`, `feedback_all`, `check_object`, `between_objects`) are in
+this module, whose name depends on the repository the extension came from, e.g.
 `bl_ext.blender_org.meshcheck` or `bl_ext.user_default.meshcheck`.
 """
 
@@ -26,6 +27,7 @@ from . import core
 check_object = core.check_object
 feedback = core.feedback
 feedback_all = core.feedback_all
+between_objects = core.between_objects
 
 # Results per object name, for the panel and the select operators.
 _results: dict[str, dict] = {}

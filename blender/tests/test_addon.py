@@ -146,6 +146,33 @@ assert "NG" in mcb.feedback(o, use_modifiers=False).split("\n")[0]
 everything = mcb.feedback_all()
 assert everything.count("Object ") == sum(1 for x in bpy.context.scene.objects if x.type == "MESH"), everything
 
+assert "Between objects (world coordinates): " in everything, everything
+
+# objects that touch or overlap each other (world coordinates)
+A = fresh("A", cube)
+B = fresh("B", lambda bm: cube(bm, (1.5, 0.0, 0.0)))      # overlaps A
+C = fresh("C", cube)
+C.location = (20.0, 0.0, 0.0)
+D = fresh("D", cube)
+D.location = (22.0, 0.0, 0.0)                              # touches C at x = 21
+E = fresh("E", cube)
+E.location = (24.0 + 2.0 ** -18, 0.0, 0.0)  # just apart from D (float32 keeps 2^-18 at 24)
+bpy.context.view_layer.update()
+r = mcb.core.between_objects([A, B, C, D, E])
+assert set(r["pairs"]) == {(0, 1), (2, 3)} and r["proved"]["agrees"], r["pairs"].keys()
+assert all(t < 12 and u < 12 for tu in r["pairs"].values() for t, u in tu)
+assert abs(r["around"][(2, 3)][0] - 21.0) < 1e-9, r["around"]
+text = mcb.feedback_all([A, B, C, D, E])
+print(text.split("Between")[1])
+assert "Between objects (world coordinates): 2 pairs of objects touch or overlap" in text, text
+assert '- "A" and "B": ' in text and '- "C" and "D": ' in text and "around (21.0, " in text, text
+assert "verified by the proved checker (Lean); the fast checker agrees" in text.split("Between")[1]
+assert 'of "C"; polygons' in text and "[Blender polygons" in text, text
+assert "no two of the 2 objects touch or overlap" in mcb.feedback_all([D, E])
+assert "fast checker only" in mcb.feedback_all([D, E], verify=False).split("Between")[1]
+for x in (A, B, C, D, E):
+    bpy.data.objects.remove(x)
+
 # the same text from an operator, for tools that only run bpy.ops
 import contextlib, io
 buf = io.StringIO()
