@@ -1,6 +1,6 @@
 //! C ABI over meshcheck-core. See `include/meshcheck.h`.
 
-use meshcheck_core::{Index, Mesh, Report, check, parse_obj, parse_ply, parse_stl};
+use meshcheck_core::{Mesh, Report, check, parse_obj_bytes, parse_ply, parse_stl, read_file};
 use std::ffi::{CStr, CString, c_char, c_int};
 
 pub struct McReport {
@@ -33,48 +33,42 @@ fn finish(file: &str, result: Result<Mesh, String>) -> *mut McReport {
     Box::into_raw(Box::new(r))
 }
 
+/// The report on the file at `path`, read by `parse`.
+///
 /// # Safety
-/// `path` must be a NUL-terminated string.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mc_check_obj_file(path: *const c_char) -> *mut McReport {
+/// `path` must be null or a NUL-terminated string.
+unsafe fn check_file(
+    path: *const c_char,
+    parse: fn(&[u8]) -> Result<Mesh, String>,
+) -> *mut McReport {
     if path.is_null() {
         return finish("", Err("null path".into()));
     }
     let path = unsafe { CStr::from_ptr(path) }
         .to_string_lossy()
         .into_owned();
-    let text = std::fs::read(&path)
-        .map_err(|e| e.to_string())
-        .and_then(|b| String::from_utf8(b).map_err(|e| e.to_string()));
-    finish(&path, text.and_then(|t| parse_obj(&t)))
+    finish(&path, read_file(&path).and_then(|b| parse(&b)))
+}
+
+/// # Safety
+/// `path` must be a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mc_check_obj_file(path: *const c_char) -> *mut McReport {
+    unsafe { check_file(path, parse_obj_bytes) }
 }
 
 /// # Safety
 /// `path` must be a NUL-terminated string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mc_check_stl_file(path: *const c_char) -> *mut McReport {
-    if path.is_null() {
-        return finish("", Err("null path".into()));
-    }
-    let path = unsafe { CStr::from_ptr(path) }
-        .to_string_lossy()
-        .into_owned();
-    let bytes = std::fs::read(&path).map_err(|e| e.to_string());
-    finish(&path, bytes.and_then(|b| parse_stl(&b)))
+    unsafe { check_file(path, parse_stl) }
 }
 
 /// # Safety
 /// `path` must be a NUL-terminated string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mc_check_ply_file(path: *const c_char) -> *mut McReport {
-    if path.is_null() {
-        return finish("", Err("null path".into()));
-    }
-    let path = unsafe { CStr::from_ptr(path) }
-        .to_string_lossy()
-        .into_owned();
-    let bytes = std::fs::read(&path).map_err(|e| e.to_string());
-    finish(&path, bytes.and_then(|b| parse_ply(&b)))
+    unsafe { check_file(path, parse_ply) }
 }
 
 /// # Safety
@@ -89,34 +83,7 @@ pub unsafe extern "C" fn mc_check_obj_text(text: *const c_char, len: usize) -> *
     } else {
         unsafe { std::slice::from_raw_parts(text as *const u8, len) }
     };
-    let result = std::str::from_utf8(bytes)
-        .map_err(|e| e.to_string())
-        .and_then(parse_obj);
-    finish("", result)
-}
-
-/// Build a mesh from arrays; `faces` use `index_base` (0 or 1).
-pub fn mesh_from_arrays(xyz: &[f64], faces: &[u64], index_base: c_int) -> Result<Mesh, String> {
-    if index_base != 0 && index_base != 1 {
-        return Err("index_base must be 0 or 1".into());
-    }
-    if let Some(i) = xyz.iter().position(|x| !x.is_finite()) {
-        return Err(format!("vertex {}: coordinate is not finite", i / 3 + 1));
-    }
-    let vertices = xyz
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .map(|c| c.map(|x| x + 0.0))
-        .collect();
-    let shift = (1 - index_base) as u128;
-    let faces = faces
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .map(|c| Index::face_n(c.map(|i| i as u128 + shift)))
-        .collect();
-    Ok(Mesh { vertices, faces })
+    finish("", parse_obj_bytes(bytes))
 }
 
 /// # Safety
@@ -142,7 +109,12 @@ pub unsafe extern "C" fn mc_check_mesh(
     } else {
         unsafe { std::slice::from_raw_parts(faces, 3 * nfaces) }
     };
-    finish("", mesh_from_arrays(xyz, faces, index_base))
+    if index_base != 0 && index_base != 1 {
+        return finish("", Err("index_base must be 0 or 1".into()));
+    }
+    let points = xyz.as_chunks::<3>().0.iter().copied();
+    let faces = faces.as_chunks::<3>().0.iter().map(|f| f.map(i128::from));
+    finish("", Mesh::from_arrays(points, faces, index_base.into()))
 }
 
 /// # Safety

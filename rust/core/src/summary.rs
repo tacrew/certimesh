@@ -132,9 +132,6 @@ fn list_text(xs: &[usize]) -> String {
     }
 }
 
-/// The summary of `r`, the report of `m`, as JSON:
-/// `{"ok", "message", "mesh": {...}, "shells": [...], "problems": [...], "warnings": [...]}`.
-/// Each problem: `{"check": 1..8, "kind", "message", "where": [x, y, z], "bbox", ...numbers}`.
 /// Edges with the faces on them (positions in `valid`), as one sorted array of
 /// `(edge, face)` instead of a map of lists.
 struct EdgeTable(Vec<((u32, u32), u32)>);
@@ -163,151 +160,235 @@ impl EdgeTable {
     }
 }
 
-/// Numbers of vertices and faces are 1-based, as in the report.
-pub fn summarize(m: &Mesh, r: &Report) -> Value {
-    summarize_with(m, r, true)
+/// Shells: the faces joined across shared edges, numbered from 1 (index 0 is unused).
+struct Shells {
+    /// The shell of each face of `valid`.
+    of: Vec<usize>,
+    n: usize,
+    faces: Vec<usize>,
+    volume: Vec<f64>,
+    bbox: Vec<Bbox>,
+    /// Some edge of the shell is not on exactly two faces.
+    open: Vec<bool>,
 }
 
-/// As `summarize`; with `numbers` false the messages name no vertex / face / edge numbers
-/// (for callers whose own numbering differs, such as Blender's polygons), only places.
-pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
-    let nums = |label: &str, xs: &[usize]| {
-        if numbers {
+/// What the parts of the summary share: the mesh, its report, the index-valid faces and their
+/// edges and shells, and the problems found so far.
+struct Summary<'a> {
+    m: &'a Mesh,
+    r: &'a Report,
+    /// Whether messages name vertex / face / edge numbers.
+    numbers: bool,
+    /// The index-valid faces: face number and 1-based vertex numbers, by face number.
+    valid: Vec<(usize, [usize; 3])>,
+    edge_faces: EdgeTable,
+    shells: Shells,
+    problems: Vec<Value>,
+}
+
+impl<'a> Summary<'a> {
+    fn new(m: &'a Mesh, r: &'a Report, numbers: bool) -> Summary<'a> {
+        let n = m.vertices.len();
+        let mut valid: Vec<(usize, [usize; 3])> = Vec::new();
+        for (i, f) in m.faces.iter().enumerate() {
+            let pos = f.map(|x| x.position(n));
+            if let [Some(a), Some(b), Some(c)] = pos
+                && a != b
+                && b != c
+                && a != c
+            {
+                valid.push((i + 1, [a + 1, b + 1, c + 1]));
+            }
+        }
+        let edge_faces = EdgeTable::new(&valid);
+        let mut s = Summary {
+            m,
+            r,
+            numbers,
+            valid,
+            edge_faces,
+            shells: Shells {
+                of: Vec::new(),
+                n: 0,
+                faces: Vec::new(),
+                volume: Vec::new(),
+                bbox: Vec::new(),
+                open: Vec::new(),
+            },
+            problems: Vec::new(),
+        };
+        s.shells = s.find_shells();
+        s
+    }
+
+    fn find_shells(&self) -> Shells {
+        let mut dsu = Dsu::new(self.valid.len());
+        for fs in self.edge_faces.groups() {
+            for w in fs.windows(2) {
+                dsu.join(w[0].1 as usize, w[1].1 as usize);
+            }
+        }
+        let mut of = vec![0usize; self.valid.len()];
+        let mut ids: HashMap<usize, usize> = HashMap::new();
+        for (j, s) in of.iter_mut().enumerate() {
+            let root = dsu.root(j);
+            let next = ids.len() + 1;
+            *s = *ids.entry(root).or_insert(next);
+        }
+        let n = ids.len();
+        let mut faces = vec![0usize; n + 1];
+        let mut volume = vec![0.0f64; n + 1];
+        let mut bbox = vec![Bbox::empty(); n + 1];
+        let mut open = vec![false; n + 1];
+        for (j, &s) in of.iter().enumerate() {
+            let p = self.fpts(j);
+            faces[s] += 1;
+            volume[s] += vol6(p[0], p[1], p[2]) / 6.0;
+            for q in p {
+                bbox[s].add(q);
+            }
+        }
+        for fs in self.edge_faces.groups() {
+            if fs.len() != 2 {
+                open[of[fs[0].1 as usize]] = true;
+            }
+        }
+        Shells {
+            of,
+            n,
+            faces,
+            volume,
+            bbox,
+            open,
+        }
+    }
+
+    /// ` (label 1, 2, …)` when messages name numbers.
+    fn nums(&self, label: &str, xs: &[usize]) -> String {
+        if self.numbers {
             format!(" ({label} {})", list_text(xs))
         } else {
             String::new()
         }
-    };
-    let n = m.vertices.len();
-    let vpos = |i: usize| m.vertices[i - 1];
-    // index-valid faces, 1-based vertex numbers
-    let mut valid: Vec<(usize, [usize; 3])> = Vec::new();
-    for (i, f) in m.faces.iter().enumerate() {
-        let pos = f.map(|x| x.position(n));
-        if let [Some(a), Some(b), Some(c)] = pos
-            && a != b
-            && b != c
-            && a != c
-        {
-            valid.push((i + 1, [a + 1, b + 1, c + 1]));
-        }
     }
-    // the position in `valid` of face `k` (`valid` is sorted by face number)
-    let face_index = |k: usize| valid.binary_search_by_key(&k, |x| x.0).ok();
-    let fpts = |j: usize| valid[j].1.map(vpos);
-    let centre_of = |j: usize| {
-        let p = fpts(j);
-        [0, 1, 2].map(|i| (p[0][i] + p[1][i] + p[2][i]) / 3.0)
-    };
-    let edge_faces = EdgeTable::new(&valid);
-    // shells: faces joined across shared edges
-    let mut dsu = Dsu::new(valid.len());
-    for fs in edge_faces.groups() {
-        for w in fs.windows(2) {
-            dsu.join(w[0].1 as usize, w[1].1 as usize);
-        }
-    }
-    let mut shell_of = vec![0usize; valid.len()];
-    let mut shell_ids: HashMap<usize, usize> = HashMap::new();
-    for (j, s) in shell_of.iter_mut().enumerate() {
-        let root = dsu.root(j);
-        let next = shell_ids.len() + 1;
-        *s = *shell_ids.entry(root).or_insert(next);
-    }
-    let nshells = shell_ids.len();
-    let mut sh_faces = vec![0usize; nshells + 1];
-    let mut sh_vol = vec![0.0f64; nshells + 1];
-    let mut sh_box = vec![Bbox::empty(); nshells + 1];
-    let mut sh_open = vec![false; nshells + 1];
-    for (j, &s) in shell_of.iter().enumerate() {
-        let p = fpts(j);
-        sh_faces[s] += 1;
-        sh_vol[s] += vol6(p[0], p[1], p[2]) / 6.0;
-        for q in p {
-            sh_box[s].add(q);
-        }
-    }
-    for fs in edge_faces.groups() {
-        if fs.len() != 2 {
-            sh_open[shell_of[fs[0].1 as usize]] = true;
-        }
-    }
-    let mut bbox = Bbox::empty();
-    for &p in &m.vertices {
-        bbox.add(p);
-    }
-    let total_volume: f64 = sh_vol.iter().sum();
 
-    let mut problems: Vec<Value> = Vec::new();
-    let mut warnings: Vec<Value> = Vec::new();
-    let mut add = |check: u32, kind: &str, message: String, extra: Value| {
+    /// The position of vertex `i` (1-based).
+    fn vpos(&self, i: usize) -> P {
+        self.m.vertices[i - 1]
+    }
+
+    /// The position in `valid` of face `k`.
+    fn face_index(&self, k: usize) -> Option<usize> {
+        self.valid.binary_search_by_key(&k, |x| x.0).ok()
+    }
+
+    /// The corners of `valid[j]`.
+    fn fpts(&self, j: usize) -> [P; 3] {
+        self.valid[j].1.map(|i| self.vpos(i))
+    }
+
+    fn centre_of(&self, j: usize) -> P {
+        let p = self.fpts(j);
+        [0, 1, 2].map(|i| (p[0][i] + p[1][i] + p[2][i]) / 3.0)
+    }
+
+    fn face_box(&self, j: usize) -> Bbox {
+        let mut b = Bbox::empty();
+        for q in self.fpts(j) {
+            b.add(q);
+        }
+        b
+    }
+
+    fn total_volume(&self) -> f64 {
+        self.shells.volume.iter().sum()
+    }
+
+    fn add(&mut self, check: u32, kind: &str, message: String, extra: Value) {
         let mut o = json!({"check": check, "kind": kind, "message": message});
         if let (Value::Object(o), Value::Object(e)) = (&mut o, extra) {
             o.extend(e);
         }
-        problems.push(o);
-    };
+        self.problems.push(o);
+    }
 
-    // 1. vertex numbers
-    if !r.out_of_range.is_empty() {
-        add(
-            1,
-            "missing_vertex",
-            format!(
+    /// Check 1: vertex numbers.
+    fn indices(&mut self) {
+        let r = self.r;
+        if !r.out_of_range.is_empty() {
+            let message = format!(
                 "{} a vertex that does not exist{}",
                 count(r.out_of_range.len(), "face names", "faces name"),
-                nums("faces", &r.out_of_range)
-            ),
-            json!({"faces": ids(&r.out_of_range)}),
-        );
-    }
-    if !r.repeated_index.is_empty() {
-        add(
-            1,
-            "repeated_vertex",
-            format!(
+                self.nums("faces", &r.out_of_range)
+            );
+            self.add(
+                1,
+                "missing_vertex",
+                message,
+                json!({"faces": ids(&r.out_of_range)}),
+            );
+        }
+        if !r.repeated_index.is_empty() {
+            let message = format!(
                 "{} the same vertex twice (for STL: two corners at exactly the same position, a zero-length edge){}",
                 count(r.repeated_index.len(), "face uses", "faces use"),
-                nums("faces", &r.repeated_index)
-            ),
-            json!({"faces": ids(&r.repeated_index)}),
-        );
+                self.nums("faces", &r.repeated_index)
+            );
+            self.add(
+                1,
+                "repeated_vertex",
+                message,
+                json!({"faces": ids(&r.repeated_index)}),
+            );
+        }
     }
-    // 2. degenerate faces
-    if !r.degenerate.is_empty() {
+
+    /// Check 2: degenerate faces.
+    fn degenerate(&mut self) {
+        let r = self.r;
+        if r.degenerate.is_empty() {
+            return;
+        }
         let mut b = Bbox::empty();
         for k in &r.degenerate {
-            if let Some(j) = face_index(*k) {
-                for q in fpts(j) {
+            if let Some(j) = self.face_index(*k) {
+                for q in self.fpts(j) {
                     b.add(q);
                 }
             }
         }
-        add(
+        let message = format!(
+            "{} zero area (corners on one line) around {}{}",
+            count(r.degenerate.len(), "face has", "faces have"),
+            show(&pt(b.centre())),
+            self.nums("faces", &r.degenerate)
+        );
+        self.add(
             2,
             "degenerate",
-            format!(
-                "{} zero area (corners on one line) around {}{}",
-                count(r.degenerate.len(), "face has", "faces have"),
-                show(&pt(b.centre())),
-                nums("faces", &r.degenerate)
-            ),
+            message,
             json!({"faces": ids(&r.degenerate), "where": pt(b.centre()), "bbox": b.json()}),
         );
     }
-    // 3. open edges: loops, and seams where open edges lie on top of each other
-    let mut seam_vertices: HashSet<usize> = HashSet::new();
-    if !r.boundary.is_empty() {
+
+    /// Check 3, open edges: loops, and seams where open edges lie on top of each other. The
+    /// vertices on seams.
+    fn open_edges(&mut self) -> HashSet<usize> {
+        let r = self.r;
+        let mut seam_vertices: HashSet<usize> = HashSet::new();
+        if r.boundary.is_empty() {
+            return seam_vertices;
+        }
         let key = |p: P| p.map(|c| if c == 0.0 { 0u64 } else { c.to_bits() });
         let mut by_pos: HashMap<([u64; 3], [u64; 3]), usize> = HashMap::new();
         for e in &r.boundary {
-            let (a, b) = (key(vpos(e.edge.0)), key(vpos(e.edge.1)));
+            let (a, b) = (key(self.vpos(e.edge.0)), key(self.vpos(e.edge.1)));
             *by_pos
                 .entry(if a <= b { (a, b) } else { (b, a) })
                 .or_default() += 1;
         }
         let on_seam = |e: (usize, usize)| {
-            let (a, b) = (key(vpos(e.0)), key(vpos(e.1)));
+            let (a, b) = (key(self.vpos(e.0)), key(self.vpos(e.1)));
             by_pos[&if a <= b { (a, b) } else { (b, a) }] >= 2
         };
         // components of the open-edge graph
@@ -336,9 +417,9 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             let mut length = 0.0;
             let mut verts: Vec<usize> = Vec::new();
             for &(u, v) in edges {
-                b.add(vpos(u));
-                b.add(vpos(v));
-                length += dist(vpos(u), vpos(v));
+                b.add(self.vpos(u));
+                b.add(self.vpos(v));
+                length += dist(self.vpos(u), self.vpos(v));
                 verts.push(u);
                 verts.push(v);
             }
@@ -351,23 +432,23 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
                 holes.push(item);
             }
         }
-        let count_ = count;
-        for (k, (count, length, b, verts)) in holes.iter().enumerate() {
+        for (k, (edges, length, b, verts)) in holes.iter().enumerate() {
             let size = sub(b.hi, b.lo);
-            add(
+            let message = format!(
+                "hole or open border {} of {}: a loop of {}, length {}, around {}, size {}{}",
+                k + 1,
+                holes.len(),
+                count(*edges, "open edge", "open edges"),
+                num(*length),
+                show(&pt(b.centre())),
+                show(&pt(size)),
+                self.nums("vertices", verts)
+            );
+            self.add(
                 3,
                 "hole",
-                format!(
-                    "hole or open border {} of {}: a loop of {}, length {}, around {}, size {}{}",
-                    k + 1,
-                    holes.len(),
-                    count_(*count, "open edge", "open edges"),
-                    num(*length),
-                    show(&pt(b.centre())),
-                    show(&pt(size)),
-                    nums("vertices", verts)
-                ),
-                json!({"open_edges": count, "length": num(*length), "where": pt(b.centre()),
+                message,
+                json!({"open_edges": edges, "length": num(*length), "where": pt(b.centre()),
                        "bbox": b.json(), "vertices": ids(verts)}),
             );
         }
@@ -382,26 +463,34 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
                 b.add(bb.hi);
                 verts.extend(vs);
             }
-            add(
+            let message = format!(
+                "unwelded seam: the surface is cut along {} where two open borders lie exactly on top of \
+                 each other (duplicate vertices at the same positions, not merged), around {}{}",
+                count(edges, "edge", "edges"),
+                show(&pt(b.centre())),
+                self.nums("vertices", &verts)
+            );
+            self.add(
                 3,
                 "unwelded_seam",
-                format!(
-                    "unwelded seam: the surface is cut along {} where two open borders lie exactly on top of \
-                 each other (duplicate vertices at the same positions, not merged), around {}{}",
-                    count(edges, "edge", "edges"),
-                    show(&pt(b.centre())),
-                    nums("vertices", &verts)
-                ),
+                message,
                 json!({"open_edges": edges, "where": pt(b.centre()), "bbox": b.json(), "vertices": ids(&verts)}),
             );
         }
+        seam_vertices
     }
-    if !r.non_manifold.is_empty() {
+
+    /// Check 3, edges on three or more faces.
+    fn non_manifold(&mut self) {
+        let r = self.r;
+        if r.non_manifold.is_empty() {
+            return;
+        }
         let mut b = Bbox::empty();
         let mut most = 0;
         for e in &r.non_manifold {
-            b.add(vpos(e.edge.0));
-            b.add(vpos(e.edge.1));
+            b.add(self.vpos(e.edge.0));
+            b.add(self.vpos(e.edge.1));
             most = most.max(e.faces.len());
         }
         let first: Vec<String> = r
@@ -410,25 +499,32 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             .take(LIST)
             .map(|e| format!("{}-{}", e.edge.0, e.edge.1))
             .collect();
-        add(
+        let message = format!(
+            "{} by 3 or more faces (up to {}), around {}{}",
+            count(r.non_manifold.len(), "edge is shared", "edges are shared"),
+            most,
+            show(&pt(b.centre())),
+            if self.numbers {
+                format!(" (edges {})", first.join(", "))
+            } else {
+                String::new()
+            }
+        );
+        self.add(
             3,
             "non_manifold_edges",
-            format!(
-                "{} by 3 or more faces (up to {}), around {}{}",
-                count(r.non_manifold.len(), "edge is shared", "edges are shared"),
-                most,
-                show(&pt(b.centre())),
-                if numbers {
-                    format!(" (edges {})", first.join(", "))
-                } else {
-                    String::new()
-                }
-            ),
+            message,
             json!({"edges": r.non_manifold.len(), "where": pt(b.centre()), "bbox": b.json()}),
         );
     }
-    // 4. orientation: per shell, the faces wound against the majority
-    if !r.misoriented.is_empty() {
+
+    /// Check 4: per shell, the faces wound against the majority.
+    fn orientation(&mut self) {
+        let r = self.r;
+        if r.misoriented.is_empty() {
+            return;
+        }
+        let valid = &self.valid;
         let mut parity: Vec<Option<bool>> = vec![None; valid.len()];
         let dir_has = |j: usize, u: usize, v: usize| {
             let f = valid[j].1;
@@ -445,7 +541,7 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             while let Some(j) = stack.pop() {
                 let f = valid[j].1;
                 for (u, v) in [(f[0], f[1]), (f[1], f[2]), (f[2], f[0])] {
-                    let fs = edge_faces.faces(u, v);
+                    let fs = self.edge_faces.faces(u, v);
                     if fs.len() != 2 {
                         continue;
                     }
@@ -480,43 +576,46 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
         flipped.sort_unstable();
         let mut b = Bbox::empty();
         for k in &flipped {
-            b.add(centre_of(face_index(*k).unwrap()));
+            b.add(self.centre_of(self.face_index(*k).unwrap()));
         }
         if flipped.is_empty() {
-            add(
-                4,
-                "inconsistent_orientation",
-                format!(
-                    "{} the same way by two faces, and no consistent winding exists \
+            let message = format!(
+                "{} the same way by two faces, and no consistent winding exists \
                  (a one-sided surface such as a Möbius strip, or edges shared by 3+ faces)",
-                    count(r.misoriented.len(), "edge is walked", "edges are walked")
-                ),
-                json!({}),
+                count(r.misoriented.len(), "edge is walked", "edges are walked")
             );
+            self.add(4, "inconsistent_orientation", message, json!({}));
         } else {
-            add(
+            let message = format!(
+                "{}, around {}{}",
+                count(
+                    flipped.len(),
+                    "face is wound opposite to its neighbours",
+                    "faces are wound opposite to their neighbours"
+                ),
+                show(&pt(b.centre())),
+                self.nums("faces", &flipped)
+            );
+            self.add(
                 4,
                 "flipped_faces",
-                format!(
-                    "{}, around {}{}",
-                    count(
-                        flipped.len(),
-                        "face is wound opposite to its neighbours",
-                        "faces are wound opposite to their neighbours"
-                    ),
-                    show(&pt(b.centre())),
-                    nums("faces", &flipped)
-                ),
+                message,
                 json!({"faces": ids(&flipped), "count": flipped.len(), "where": pt(b.centre()), "bbox": b.json()}),
             );
         }
     }
-    // 6. self-intersections: one problem per pair of shells that meet, and per cluster of
-    // touching faces within one shell
-    if !r.self_intersections.is_empty() {
-        let mut d = Dsu::new(valid.len());
+
+    /// Check 6: one problem per pair of shells that meet, and per cluster of touching faces
+    /// within one shell.
+    fn self_intersections(&mut self, seam_vertices: &HashSet<usize>) {
+        let r = self.r;
+        if r.self_intersections.is_empty() {
+            return;
+        }
+        let shell_of = &self.shells.of;
+        let mut d = Dsu::new(self.valid.len());
         for &(a, b) in &r.self_intersections {
-            let (i, j) = (face_index(a).unwrap(), face_index(b).unwrap());
+            let (i, j) = (self.face_index(a).unwrap(), self.face_index(b).unwrap());
             if shell_of[i] == shell_of[j] {
                 d.join(i, j);
             }
@@ -524,17 +623,10 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
         // where: the faces of an intersecting pair meet inside both their boxes, so the union
         // of these overlaps bounds the intersection (closer than the faces' own boxes, which
         // for a large face span far beyond it)
-        let face_box = |j: usize| {
-            let mut b = Bbox::empty();
-            for q in fpts(j) {
-                b.add(q);
-            }
-            b
-        };
         let mut clusters: BTreeMap<usize, (usize, Vec<usize>, Bbox)> = BTreeMap::new();
         let mut order: HashMap<(usize, usize), usize> = HashMap::new();
         for &(a, b) in &r.self_intersections {
-            let (i, j) = (face_index(a).unwrap(), face_index(b).unwrap());
+            let (i, j) = (self.face_index(a).unwrap(), self.face_index(b).unwrap());
             let (si, sj) = (shell_of[i], shell_of[j]);
             // shells are numbered from 1, so (0, root) never equals a pair of shells
             let key = if si == sj {
@@ -548,7 +640,7 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             c.0 += 1;
             c.1.push(a);
             c.1.push(b);
-            let (bi, bj) = (face_box(i), face_box(j));
+            let (bi, bj) = (self.face_box(i), self.face_box(j));
             let mut lo = [0.0; 3];
             let mut hi = [0.0; 3];
             for k in 0..3 {
@@ -566,27 +658,29 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             c.2.add(hi);
         }
         let total = clusters.len();
+        let sh = &self.shells;
         let shell_text = |s: usize| {
             format!(
                 "shell {} has {} around {}",
                 s,
-                count(sh_faces[s], "face", "faces"),
-                show(&pt(sh_box[s].centre()))
+                count(sh.faces[s], "face", "faces"),
+                show(&pt(sh.bbox[s].centre()))
             )
         };
+        let mut found = Vec::new();
         for (k, (pairs, mut faces, b)) in clusters.into_values().enumerate() {
             faces.sort_unstable();
             faces.dedup();
             let mut shells: Vec<usize> = Vec::new();
             for f in &faces {
-                shells.push(shell_of[face_index(*f).unwrap()]);
+                shells.push(shell_of[self.face_index(*f).unwrap()]);
             }
             shells.sort_unstable();
             shells.dedup();
             // parts that only meet along an unwelded seam touch there, which counts as intersecting
             let seam = !seam_vertices.is_empty()
                 && faces.iter().all(|f| {
-                    valid[face_index(*f).unwrap()]
+                    self.valid[self.face_index(*f).unwrap()]
                         .1
                         .iter()
                         .any(|v| seam_vertices.contains(v))
@@ -612,54 +706,72 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             } else {
                 ""
             };
-            add(
-                6,
-                "self_intersection",
-                format!(
-                    "intersection {} of {}: {} ({}), around {}{}{}{}",
-                    k + 1,
-                    total,
-                    what,
-                    count(pairs, "face pair", "face pairs"),
-                    show(&pt(b.centre())),
-                    parts,
-                    hint,
-                    nums("faces", &faces)
-                ),
+            let message = format!(
+                "intersection {} of {}: {} ({}), around {}{}{}{}",
+                k + 1,
+                total,
+                what,
+                count(pairs, "face pair", "face pairs"),
+                show(&pt(b.centre())),
+                parts,
+                hint,
+                self.nums("faces", &faces)
+            );
+            found.push((
+                message,
                 json!({"shells": shells, "pairs": pairs, "faces": ids(&faces),
                        "where": pt(b.centre()), "bbox": b.json()}),
-            );
+            ));
+        }
+        for (message, extra) in found {
+            self.add(6, "self_intersection", message, extra);
         }
     }
-    // 7. pinched vertices
-    if !r.pinched.is_empty() {
+
+    /// Check 7: pinched vertices.
+    fn pinched(&mut self) {
+        let r = self.r;
+        if r.pinched.is_empty() {
+            return;
+        }
         let places: Vec<String> = r
             .pinched
             .iter()
             .take(LIST)
             .map(|&v| {
-                if numbers {
-                    format!("vertex {} at {}", v, show(&pt(vpos(v))))
+                if self.numbers {
+                    format!("vertex {} at {}", v, show(&pt(self.vpos(v))))
                 } else {
-                    format!("at {}", show(&pt(vpos(v))))
+                    format!("at {}", show(&pt(self.vpos(v))))
                 }
             })
             .collect();
-        add(
+        let message = format!(
+            "{} where the surface touches itself at a single point: {}",
+            count(r.pinched.len(), "vertex", "vertices"),
+            places.join("; ")
+        );
+        let places: Vec<Value> = r
+            .pinched
+            .iter()
+            .take(LIST)
+            .map(|&v| pt(self.vpos(v)))
+            .collect();
+        self.add(
             7,
             "pinched_vertex",
-            format!(
-                "{} where the surface touches itself at a single point: {}",
-                count(r.pinched.len(), "vertex", "vertices"),
-                places.join("; ")
-            ),
-            json!({"vertices": ids(&r.pinched),
-                   "where": r.pinched.iter().take(LIST).map(|&v| pt(vpos(v))).collect::<Vec<_>>()}),
+            message,
+            json!({"vertices": ids(&r.pinched), "where": places}),
         );
     }
-    // 8. outward
-    let closed = r.check5();
-    if !r.check8() && !valid.is_empty() {
+
+    /// Check 8: outward.
+    fn outward(&mut self) {
+        let r = self.r;
+        if r.check8() || self.valid.is_empty() {
+            return;
+        }
+        let total_volume = self.total_volume();
         let msg = if r.volume_sign < 0 {
             format!(
                 "the mesh is inside out: its enclosed volume is negative ({}); the faces are wound \
@@ -669,12 +781,12 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
         } else {
             "the mesh encloses no volume (it is flat or double-sided)".to_string()
         };
-        let msg = if closed {
+        let msg = if r.check5() {
             msg
         } else {
             msg + "; the surface is not closed, so this is only indicative"
         };
-        add(
+        self.add(
             8,
             if r.volume_sign < 0 {
                 "inside_out"
@@ -685,76 +797,117 @@ pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
             json!({"volume": num(total_volume)}),
         );
     }
-    // warnings
-    if closed && r.check8() {
-        for s in 1..=nshells {
-            if sh_vol[s] < 0.0 {
-                warnings.push(json!({"kind": "inverted_shell", "shell": s, "message": format!(
-                    "shell {} ({} faces, around {}) encloses a negative volume ({}): it is inside out, \
-                     unless it is meant as a cavity inside another shell",
-                    s, sh_faces[s], show(&pt(sh_box[s].centre())), num(sh_vol[s]))}));
+
+    fn warnings(&self) -> Vec<Value> {
+        let r = self.r;
+        let sh = &self.shells;
+        let nshells = sh.n;
+        let mut warnings: Vec<Value> = Vec::new();
+        if r.check5() && r.check8() {
+            for s in 1..=nshells {
+                if sh.volume[s] < 0.0 {
+                    warnings.push(json!({"kind": "inverted_shell", "shell": s, "message": format!(
+                        "shell {} ({} faces, around {}) encloses a negative volume ({}): it is inside out, \
+                         unless it is meant as a cavity inside another shell",
+                        s, sh.faces[s], show(&pt(sh.bbox[s].centre())), num(sh.volume[s]))}));
+                }
+            }
+            // an outward shell inside another one's box may be a solid within a solid (hidden inside)
+            let inside =
+                |a: &Bbox, b: &Bbox| (0..3).all(|i| b.lo[i] <= a.lo[i] && a.hi[i] <= b.hi[i]);
+            if nshells <= 2000 {
+                for k in 1..=nshells {
+                    let Some(j) = (1..=nshells).find(|&j| {
+                        j != k
+                            && sh.volume[k] > 0.0
+                            && sh.volume[j] > 0.0
+                            && inside(&sh.bbox[k], &sh.bbox[j])
+                            && !inside(&sh.bbox[j], &sh.bbox[k])
+                    }) else {
+                        continue;
+                    };
+                    warnings.push(json!({"kind": "nested_shell", "shell": k, "within": j, "message": format!(
+                        "shell {} ({} faces, around {}) lies within the bounding box of shell {}; if it is inside \
+                         that solid it is hidden internal geometry (a solid within a solid, not a cavity: both face \
+                         outward)",
+                        k, sh.faces[k], show(&pt(sh.bbox[k].centre())), j)}));
+                }
             }
         }
-        // an outward shell inside another one's box may be a solid within a solid (hidden inside)
-        let inside = |a: &Bbox, b: &Bbox| (0..3).all(|i| b.lo[i] <= a.lo[i] && a.hi[i] <= b.hi[i]);
-        if nshells <= 2000 {
-            for k in 1..=nshells {
-                let Some(j) = (1..=nshells).find(|&j| {
-                    j != k
-                        && sh_vol[k] > 0.0
-                        && sh_vol[j] > 0.0
-                        && inside(&sh_box[k], &sh_box[j])
-                        && !inside(&sh_box[j], &sh_box[k])
-                }) else {
-                    continue;
-                };
-                warnings.push(json!({"kind": "nested_shell", "shell": k, "within": j, "message": format!(
-                    "shell {} ({} faces, around {}) lies within the bounding box of shell {}; if it is inside \
-                     that solid it is hidden internal geometry (a solid within a solid, not a cavity: both face \
-                     outward)",
-                    k, sh_faces[k], show(&pt(sh_box[k].centre())), j)}));
-            }
+        if !r.isolated.is_empty() {
+            warnings.push(json!({"kind": "isolated_vertices", "vertices": ids(&r.isolated), "message": format!(
+                "{} to no face{}", count(r.isolated.len(), "vertex belongs", "vertices belong"), self.nums("vertices", &r.isolated))}));
         }
-    }
-    if !r.isolated.is_empty() {
-        warnings.push(json!({"kind": "isolated_vertices", "vertices": ids(&r.isolated), "message": format!(
-            "{} to no face{}", count(r.isolated.len(), "vertex belongs", "vertices belong"), nums("vertices", &r.isolated))}));
-    }
-    if r.faces == 0 {
-        warnings.push(json!({"kind": "no_faces", "message": "the mesh has no faces"}));
-    }
-    if let Some((n, true)) = r.max_pairs {
-        warnings.push(
-            json!({"kind": "pairs_truncated", "max_pairs": n, "message": format!(
-            "only the first {n} intersecting face pairs were looked for and there are more: the \
-             self-intersections above are some of them, not all")}),
-        );
+        if r.faces == 0 {
+            warnings.push(json!({"kind": "no_faces", "message": "the mesh has no faces"}));
+        }
+        if let Some((n, true)) = r.max_pairs {
+            warnings.push(
+                json!({"kind": "pairs_truncated", "max_pairs": n, "message": format!(
+                "only the first {n} intersecting face pairs were looked for and there are more: the \
+                 self-intersections above are some of them, not all")}),
+            );
+        }
+        warnings
     }
 
-    let shells: Vec<Value> = (1..=nshells)
-        .map(|s| {
-            json!({"shell": s, "faces": sh_faces[s], "closed": !sh_open[s],
-                        "volume": if sh_open[s] { Value::Null } else { num(sh_vol[s]) }, "bbox": sh_box[s].json()})
+    fn json(self, warnings: Vec<Value>) -> Value {
+        let r = self.r;
+        let sh = &self.shells;
+        let total_volume = self.total_volume();
+        let mut bbox = Bbox::empty();
+        for &p in &self.m.vertices {
+            bbox.add(p);
+        }
+        let shells: Vec<Value> = (1..=sh.n)
+            .map(|s| {
+                json!({"shell": s, "faces": sh.faces[s], "closed": !sh.open[s],
+                       "volume": if sh.open[s] { Value::Null } else { num(sh.volume[s]) }, "bbox": sh.bbox[s].json()})
+            })
+            .collect();
+        let message = if r.ok() {
+            format!(
+                "OK: closed, outward-facing, no self-intersections ({}, volume {})",
+                count(sh.n, "shell", "shells"),
+                num(total_volume)
+            )
+        } else {
+            format!("NG: {}", count(self.problems.len(), "problem", "problems"))
+        };
+        json!({
+            "ok": r.ok(),
+            "message": message,
+            "mesh": {"vertices": r.vertices, "faces": r.faces, "shells": sh.n,
+                     "bbox": bbox.json(), "volume": if r.check5() { num(total_volume) } else { Value::Null }},
+            "shells": shells,
+            "problems": self.problems,
+            "warnings": warnings,
         })
-        .collect();
-    let message = if r.ok() {
-        format!(
-            "OK: closed, outward-facing, no self-intersections ({}, volume {})",
-            count(nshells, "shell", "shells"),
-            num(total_volume)
-        )
-    } else {
-        format!("NG: {}", count(problems.len(), "problem", "problems"))
-    };
-    json!({
-        "ok": r.ok(),
-        "message": message,
-        "mesh": {"vertices": r.vertices, "faces": r.faces, "shells": nshells,
-                 "bbox": bbox.json(), "volume": if closed { num(total_volume) } else { Value::Null }},
-        "shells": shells,
-        "problems": problems,
-        "warnings": warnings,
-    })
+    }
+}
+
+/// The summary of `r`, the report of `m`, as JSON:
+/// `{"ok", "message", "mesh": {...}, "shells": [...], "problems": [...], "warnings": [...]}`.
+/// Each problem: `{"check": 1..8, "kind", "message", "where": [x, y, z], "bbox", ...numbers}`.
+/// Numbers of vertices and faces are 1-based, as in the report.
+pub fn summarize(m: &Mesh, r: &Report) -> Value {
+    summarize_with(m, r, true)
+}
+
+/// As `summarize`; with `numbers` false the messages name no vertex / face / edge numbers
+/// (for callers whose own numbering differs, such as Blender's polygons), only places.
+pub fn summarize_with(m: &Mesh, r: &Report, numbers: bool) -> Value {
+    let mut s = Summary::new(m, r, numbers);
+    s.indices();
+    s.degenerate();
+    let seam_vertices = s.open_edges();
+    s.non_manifold();
+    s.orientation();
+    s.self_intersections(&seam_vertices);
+    s.pinched();
+    s.outward();
+    let warnings = s.warnings();
+    s.json(warnings)
 }
 
 /// The summary as plain text, one problem per line.

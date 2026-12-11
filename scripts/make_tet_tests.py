@@ -2,21 +2,10 @@
 """Write the tetrahedral test meshes tests/*.msh. Expected results are hand-written in
 tests/expected.json. With --gmsh, also mesh a ball and a box with Gmsh (needs the gmsh Python
 package; its output is committed, so the tests do not need Gmsh)."""
+from common import num, vol6
 import os, sys
-from fractions import Fraction
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests")
-
-def num(x):
-    x = float(x)
-    return "0" if x == 0 else repr(x)
-
-def vol6(p, q, r, s):
-    u = [Fraction(q[i]) - Fraction(p[i]) for i in range(3)]
-    v = [Fraction(r[i]) - Fraction(p[i]) for i in range(3)]
-    w = [Fraction(s[i]) - Fraction(p[i]) for i in range(3)]
-    return (u[0] * (v[1] * w[2] - v[2] * w[1]) + u[1] * (v[2] * w[0] - v[0] * w[2])
-            + u[2] * (v[0] * w[1] - v[1] * w[0]))
 
 def positive(nodes, t):
     """The tet with its corners ordered for positive volume."""

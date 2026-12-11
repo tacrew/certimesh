@@ -52,12 +52,13 @@ for path in sys.argv[sys.argv.index("--") + 1:]:
 
     with tempfile.TemporaryDirectory() as d:
         t = tm()
-        obj = os.path.join(d, "m.ply")
-        ck.write_ply(obj, w, tris)
+        # as Check Mesh writes it: the stored coordinates
+        ply = os.path.join(d, "m.ply")
+        ck.write_ply(ply, co, tris)
         rec["write"] = round(tm() - t, 3)
         t = tm()
         p = subprocess.run(["/usr/bin/time", "-f", "MAXRSS %M", ck.lean_path(), "--json",
-                            "--max-pairs", str(ck.MAX_PAIRS), obj], capture_output=True, text=True)
+                            "--max-pairs", str(ck.MAX_PAIRS), ply], capture_output=True, text=True)
         rec["proved"] = round(tm() - t, 3)
         rec["proved_mb"] = round(int(p.stderr.split("MAXRSS ")[-1].split()[0]) / 1024, 1)
 

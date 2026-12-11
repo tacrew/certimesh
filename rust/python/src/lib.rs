@@ -6,14 +6,15 @@
 //! r = meshcheck.check_obj("model.obj")
 //! r = meshcheck.check_stl("model.stl")
 //! r = meshcheck.check_ply("model.ply")
+//! r = meshcheck.from_json(text, base=0)        # a report written by `meshcheck --json`
 //! r["ok"], r["checks"]["degenerate"]["faces"]
 //! ```
 //! The result is the dict of `meshcheck --json`. With `base=0`, vertex and face numbers in the
 //! result are 0-based too; otherwise they are 1-based as in OBJ.
 
 use meshcheck_core::{
-    Index, Mesh, check as check_mesh, check_capped, parse_obj, parse_ply, parse_stl, summarize,
-    summarize_with,
+    Mesh, check as check_mesh, check_capped, parse_obj_bytes, parse_ply, parse_stl, read_file,
+    summarize, summarize_with,
 };
 use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::PyValueError;
@@ -148,31 +149,9 @@ fn check(
     if base != 0 && base != 1 {
         return Err(PyValueError::new_err("base must be 0 or 1"));
     }
-    if let Some(i) = vertices
-        .iter()
-        .position(|p| p.iter().any(|x| !x.is_finite()))
-    {
-        return Err(PyValueError::new_err(format!(
-            "vertex {}: coordinate is not finite",
-            i as i64 + base
-        )));
-    }
     let shift = 1 - base;
-    let mesh = Mesh {
-        vertices: vertices.iter().map(|p| p.map(|x| x + 0.0)).collect(),
-        faces: faces
-            .iter()
-            .map(|f| {
-                Index::face_n(f.map(|i| {
-                    if i + shift < 0 {
-                        0
-                    } else {
-                        (i + shift) as u128
-                    }
-                }))
-            })
-            .collect(),
-    };
+    let mesh = Mesh::from_arrays(vertices, faces.iter().map(|f| f.map(i128::from)), base)
+        .map_err(PyValueError::new_err)?;
     let report = py.detach(|| match max_pairs {
         None => check_mesh(&mesh),
         Some(n) => check_capped(&mesh, n),
@@ -194,38 +173,52 @@ fn check(
     to_py(py, &v)
 }
 
-/// Check an OBJ file. Raises ValueError if it cannot be read. Numbers are 1-based.
-#[pyfunction]
-fn check_obj(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
-    let text = std::fs::read_to_string(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let mesh = parse_obj(&text).map_err(PyValueError::new_err)?;
+/// The report on the file at `path`, read by `parse`, with its summary. Numbers are 1-based.
+fn check_file(
+    py: Python<'_>,
+    path: &str,
+    parse: fn(&[u8]) -> Result<Mesh, String>,
+) -> PyResult<Py<PyAny>> {
+    let mesh = read_file(path)
+        .and_then(|b| parse(&b))
+        .map_err(PyValueError::new_err)?;
     let report = py.detach(|| check_mesh(&mesh));
     let mut v = report.to_json(path);
     v["summary"] = py.detach(|| summarize(&mesh, &report));
     to_py(py, &v)
+}
+
+/// Check an OBJ file. Raises ValueError if it cannot be read. Numbers are 1-based.
+#[pyfunction]
+fn check_obj(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
+    check_file(py, path, parse_obj_bytes)
 }
 
 /// Check an STL file (binary or ASCII). Raises ValueError if it cannot be read. Numbers are
 /// 1-based; vertices are the distinct corner positions, numbered by first appearance.
 #[pyfunction]
 fn check_stl(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
-    let bytes = std::fs::read(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let mesh = parse_stl(&bytes).map_err(PyValueError::new_err)?;
-    let report = py.detach(|| check_mesh(&mesh));
-    let mut v = report.to_json(path);
-    v["summary"] = py.detach(|| summarize(&mesh, &report));
-    to_py(py, &v)
+    check_file(py, path, parse_stl)
 }
 
 /// Check a PLY file (ASCII or binary). Raises ValueError if it cannot be read. Numbers are
 /// 1-based.
 #[pyfunction]
 fn check_ply(py: Python<'_>, path: &str) -> PyResult<Py<PyAny>> {
-    let bytes = std::fs::read(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let mesh = parse_ply(&bytes).map_err(PyValueError::new_err)?;
-    let report = py.detach(|| check_mesh(&mesh));
-    let mut v = report.to_json(path);
-    v["summary"] = py.detach(|| summarize(&mesh, &report));
+    check_file(py, path, parse_ply)
+}
+
+/// A report written by `meshcheck --json` (either program), as a dict, with its vertex and
+/// face numbers counted from `base` (0 or 1) instead of 1. Raises ValueError on bad JSON.
+#[pyfunction]
+#[pyo3(signature = (text, base = 0))]
+fn from_json(py: Python<'_>, text: &str, base: i64) -> PyResult<Py<PyAny>> {
+    if base != 0 && base != 1 {
+        return Err(PyValueError::new_err("base must be 0 or 1"));
+    }
+    let mut v: Value =
+        serde_json::from_str(text).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    rebase(&mut v, (1 - base) as u64);
     to_py(py, &v)
 }
 
@@ -236,5 +229,6 @@ fn meshcheck(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(check_obj, m)?)?;
     m.add_function(wrap_pyfunction!(check_stl, m)?)?;
     m.add_function(wrap_pyfunction!(check_ply, m)?)?;
+    m.add_function(wrap_pyfunction!(from_json, m)?)?;
     Ok(())
 }

@@ -95,7 +95,7 @@ class MESHCHECK_OT_stop(bpy.types.Operator):
     def execute(self, context):
         o = context.active_object
         if o is not None:
-            _stop_proving(o.name, note="stopped")
+            _stop_proving(o.name)
         _redraw()
         return {"FINISHED"}
 
@@ -111,12 +111,12 @@ def _redraw():
             area.tag_redraw()
 
 
-def _stop_proving(name, note=None):
+def _stop_proving(name):
     r = _results.get(name)
     run = r.pop("proved_run", None) if r else None
     if run is not None:
         run.cancel()
-        r["proved_note"] = note or "stopped"
+        r["proved_note"] = "stopped"
 
 
 def _poll_proved():
@@ -144,7 +144,16 @@ def _poll_proved():
     return POLL_SECONDS if running else None
 
 
-class MESHCHECK_OT_select(bpy.types.Operator):
+class _OnCheckedMesh:
+    """Operators on the active mesh object, once it has been checked."""
+
+    @classmethod
+    def poll(cls, context):
+        o = context.active_object
+        return o is not None and o.type == "MESH" and o.name in _results
+
+
+class MESHCHECK_OT_select(_OnCheckedMesh, bpy.types.Operator):
     """Select the elements that break this check (in Edit Mode)"""
 
     bl_idname = "mesh.meshcheck_select"
@@ -153,11 +162,6 @@ class MESHCHECK_OT_select(bpy.types.Operator):
 
     kind: bpy.props.EnumProperty(items=[(k, k, "") for k in checkers.KINDS])
 
-    @classmethod
-    def poll(cls, context):
-        o = context.active_object
-        return o is not None and o.type == "MESH" and o.name in _results
-
     def execute(self, context):
         o = context.active_object
         n = locate.select(o, _results[o.name], self.kind)
@@ -165,7 +169,7 @@ class MESHCHECK_OT_select(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class MESHCHECK_OT_show(bpy.types.Operator):
+class MESHCHECK_OT_show(_OnCheckedMesh, bpy.types.Operator):
     """Select this problem's elements and turn the 3D views to it"""
 
     bl_idname = "mesh.meshcheck_show"
@@ -173,11 +177,6 @@ class MESHCHECK_OT_show(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     index: bpy.props.IntProperty(min=0)
-
-    @classmethod
-    def poll(cls, context):
-        o = context.active_object
-        return o is not None and o.type == "MESH" and o.name in _results
 
     def execute(self, context):
         o = context.active_object

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Run the Lean checker on tests/*.obj, *.stl, *.ply and *.msh and compare with tests/expected.json.
-Usage: scripts/run_tests.py [--large]   (--large also times a 100 000-face torus)"""
+"""Run the Lean checker (or with --rust the Rust one) on tests/*.obj, *.stl, *.ply and *.msh and
+compare with tests/expected.json.
+Usage: scripts/run_tests.py [--rust] [--large]   (--large also times a 100 000-face torus)"""
 import json, os, subprocess, sys, tempfile, time
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-EXE = os.path.join(ROOT, "lean", ".lake", "build", "bin", "meshcheck")
-if "--rust" in sys.argv:
-    EXE = os.path.join(ROOT, "rust", "target", "release", "meshcheck-rs")
+from common import LEAN, ROOT, RUST
+EXE = RUST if "--rust" in sys.argv else LEAN
 CHECKS = ["indices", "degenerate", "edges", "orientation", "watertight", "self_intersection",
           "pinched_vertices", "outward"]
 TET_CHECKS = ["indices", "volume", "faces", "orientation", "boundary"]

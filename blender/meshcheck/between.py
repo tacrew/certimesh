@@ -189,24 +189,7 @@ def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
     parts = [_world_triangles(o, use_modifiers, dg) for o in objects]
     boxes = [(w[t.ravel()].min(axis=0), w[t.ravel()].max(axis=0)) if len(t) else None
              for w, t, _, _ in parts]
-    vparts, tparts, owner, nv = [], [], [], 0
-    for i, (w, t, _, _) in enumerate(parts):
-        if not len(t):
-            continue
-        lo, hi = w[t].min(axis=1), w[t].max(axis=1)
-        keep = np.zeros(len(t), dtype=bool)
-        for j, b in enumerate(boxes):
-            if j != i and b is not None:
-                keep |= np.all(lo <= b[1], axis=1) & np.all(hi >= b[0], axis=1)
-        ks = np.nonzero(keep)[0]
-        if not len(ks):
-            continue
-        vparts.append(w)
-        tparts.append(t[ks] + nv)
-        nv += len(w)
-        owner.extend((i, int(k)) for k in ks)
-    verts = np.concatenate(vparts) if vparts else np.zeros((0, 3))
-    tris = np.concatenate(tparts) if tparts else np.zeros((0, 3), dtype=np.int64)
+    verts, tris, owner = _near_triangles(parts, boxes)
 
     def cross(pairs):
         out = {}
@@ -232,27 +215,58 @@ def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
             proved = lean["checks"]["self_intersection"]["pairs"]
             r["proved"] = {"agrees": sorted(map(tuple, proved)) == sorted(map(tuple, fast))}
             r["pairs"] = cross(proved)
+    r["around"], r["bbox"], r["relation"], r["outer"] = _relations(parts, boxes, r["pairs"])
+    return r
+
+
+def _near_triangles(parts, boxes):
+    """One mesh of the objects' triangles whose boxes meet another object's box: its
+    vertices, its triangles, and for each triangle (object index, triangle number)."""
+    vparts, tparts, owner, nv = [], [], [], 0
+    for i, (w, t, _, _) in enumerate(parts):
+        if not len(t):
+            continue
+        lo, hi = w[t].min(axis=1), w[t].max(axis=1)
+        keep = np.zeros(len(t), dtype=bool)
+        for j, b in enumerate(boxes):
+            if j != i and b is not None:
+                keep |= np.all(lo <= b[1], axis=1) & np.all(hi >= b[0], axis=1)
+        ks = np.nonzero(keep)[0]
+        if not len(ks):
+            continue
+        vparts.append(w)
+        tparts.append(t[ks] + nv)
+        nv += len(w)
+        owner.extend((i, int(k)) for k in ks)
+    verts = np.concatenate(vparts) if vparts else np.zeros((0, 3))
+    tris = np.concatenate(tparts) if tparts else np.zeros((0, 3), dtype=np.int64)
+    return verts, tris, owner
+
+
+def _relations(parts, boxes, pairs):
+    """For the objects' meeting triangle pairs `pairs`: "around", "bbox", "relation" and
+    "outer" as `between_objects` gives them."""
     # where: two intersecting triangles meet inside both their boxes
-    r["around"], r["bbox"], r["relation"], r["outer"] = {}, {}, {}, {}
+    around, bbox, relation, outer_of = {}, {}, {}, {}
     meet = {}
-    for (i, j), tu in r["pairs"].items():
+    for (i, j), tu in pairs.items():
         (wa, ta, _, _), (wb, tb, _, _) = parts[i], parts[j]
         pa = wa[ta[[t for t, _ in tu]]]
         pb = wb[tb[[u for _, u in tu]]]
         lo = np.maximum(pa.min(axis=1), pb.min(axis=1))
         hi = np.minimum(pa.max(axis=1), pb.max(axis=1))
         lo, hi = lo.min(axis=0), hi.max(axis=0)
-        r["bbox"][(i, j)] = (tuple(map(float, lo)), tuple(map(float, hi)))
-        r["around"][(i, j)] = tuple(float(x) for x in (lo + hi) / 2)
+        bbox[(i, j)] = (tuple(map(float, lo)), tuple(map(float, hi)))
+        around[(i, j)] = tuple(float(x) for x in (lo + hi) / 2)
         meet[(i, j)] = _surfaces_cross(pa, pb)
-        r["relation"][(i, j)] = "cross" if meet[(i, j)] == "strict" else "touch"
+        relation[(i, j)] = "cross" if meet[(i, j)] == "strict" else "touch"
     # one closed object inside another: their surfaces touch without crossing, or do not meet
     closed = [_closed(t) for _, t, _, _ in parts]
     surface = {}
     within = lambda a, b: bool(np.all(a[0] >= b[0]) and np.all(a[1] <= b[1]))
     for i in range(len(parts)):
         for j in range(i + 1, len(parts)):
-            if boxes[i] is None or boxes[j] is None or r["relation"].get((i, j)) == "cross":
+            if boxes[i] is None or boxes[j] is None or relation.get((i, j)) == "cross":
                 continue
             for inner, outer in ((i, j), (j, i)):
                 if not (closed[outer] and within(boxes[inner], boxes[outer])):
@@ -261,13 +275,12 @@ def between_objects(objects, use_modifiers=True, depsgraph=None, verify=True):
                 if outer not in surface:
                     surface[outer] = _Surface(wo, to)
                 if _contains(surface[outer], wi, ti):
-                    r["relation"][(i, j)], r["outer"][(i, j)] = "inside", outer
-                    if (i, j) not in r["pairs"]:
+                    relation[(i, j)], outer_of[(i, j)] = "inside", outer
+                    if (i, j) not in pairs:
                         lo, hi = boxes[inner]
-                        r["bbox"][(i, j)] = (tuple(map(float, lo)), tuple(map(float, hi)))
-                        r["around"][(i, j)] = tuple(float(x) for x in (lo + hi) / 2)
+                        bbox[(i, j)] = (tuple(map(float, lo)), tuple(map(float, hi)))
+                        around[(i, j)] = tuple(float(x) for x in (lo + hi) / 2)
                     break
-            if meet.get((i, j)) == "flush" and r["relation"][(i, j)] == "touch":
-                r["relation"][(i, j)] = "cross"  # faces flush and facing alike: the solids overlap
-    r["relation"] = dict(sorted(r["relation"].items()))
-    return r
+            if meet.get((i, j)) == "flush" and relation[(i, j)] == "touch":
+                relation[(i, j)] = "cross"  # faces flush and facing alike: the solids overlap
+    return around, bbox, dict(sorted(relation.items())), outer_of

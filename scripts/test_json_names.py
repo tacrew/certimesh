@@ -4,9 +4,7 @@ characters. Both must write valid JSON naming the file exactly, and the same byt
 Usage: scripts/test_json_names.py"""
 import json, os, shutil, subprocess, sys, tempfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LEAN = os.path.join(ROOT, "lean", ".lake", "build", "bin", "meshcheck")
-RUST = os.path.join(ROOT, "rust", "target", "release", "meshcheck-rs")
+from common import LEAN, ROOT, RUST
 NAMES = ['plain.obj', 'quo"te.obj', 'back\\slash.obj', 'ünïcödé 立方体.obj', 'tab\there.obj',
          'new\nline.obj', 'ctrl\x01\x1f.obj', 'del\x7f.obj']
 

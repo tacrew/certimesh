@@ -1,10 +1,14 @@
-//! `meshcheck-rs [--json] model.obj|model.stl|model.ply|model.msh`: same output and exit codes as the Lean CLI.
+//! `meshcheck-rs [--json] [--summary] [--max-pairs N] model.obj|.stl|.ply|.msh`.
+//!
+//! Without `--summary`, the same output and exit codes as the Lean program, byte for byte
+//! (`scripts/difftest.py`). `--summary` (not in the Lean program) groups the report into
+//! problems with places, as the Blender extension's feedback does.
 
 use meshcheck_core::check::EdgeFaces;
 use meshcheck_core::tet::{Key, Names};
 use meshcheck_core::{
-    Msh, Report, TetReport, check, check_capped, parse_msh, parse_obj, parse_ply, parse_stl,
-    summarize, summary_text, tet_check,
+    Loaded, Msh, Report, TetReport, check, check_capped, load_file, summarize, summary_text,
+    tet_check,
 };
 use std::process::ExitCode;
 
@@ -66,6 +70,25 @@ fn verdict(b: bool) -> &'static str {
     if b { "OK" } else { "NG" }
 }
 
+/// `[OK] title` or `[NG] title`.
+fn head(out: &mut String, ok: bool, title: &str) {
+    *out += &format!("[{}] {title}\n", verdict(ok));
+}
+
+/// `warning: label` and the list, when the list is not empty.
+fn warning<T>(out: &mut String, label: &str, xs: &[T], f: impl Fn(&T) -> String) {
+    if !xs.is_empty() {
+        *out += &format!("warning: {label}{}\n", show_list(xs, f));
+    }
+}
+
+/// An indented `label` and the list, when the list is not empty.
+fn detail<T>(out: &mut String, label: &str, xs: &[T], f: impl Fn(&T) -> String) {
+    if !xs.is_empty() {
+        *out += &format!("       {label}{}\n", show_list(xs, f));
+    }
+}
+
 fn volume_note(sign: i32, closed: bool) -> String {
     let what = if sign < 0 {
         "inside out: the enclosed volume is negative (faces wound clockwise seen from outside)"
@@ -83,82 +106,60 @@ fn volume_note(sign: i32, closed: bool) -> String {
 fn report_text(path: &str, r: &Report) -> String {
     let mut out = format!("{path}: {} vertices, {} faces\n", r.vertices, r.faces);
     let num = |k: &usize| k.to_string();
-    out += &format!("[{}] 1. vertex numbers\n", verdict(r.check1()));
-    if !r.out_of_range.is_empty() {
-        out += &format!(
-            "       out of range: faces {}\n",
-            show_list(&r.out_of_range, num)
-        );
-    }
-    if !r.repeated_index.is_empty() {
-        out += &format!(
-            "       repeated vertex: faces {}\n",
-            show_list(&r.repeated_index, num)
-        );
-    }
-    out += &format!("[{}] 2. no degenerate faces\n", verdict(r.check2()));
-    if !r.degenerate.is_empty() {
-        out += &format!(
-            "       degenerate: faces {}\n",
-            show_list(&r.degenerate, num)
-        );
-    }
-    out += &format!(
-        "[{}] 3. every edge on exactly 2 faces\n",
-        verdict(r.check3())
+    head(&mut out, r.check1(), "1. vertex numbers");
+    detail(&mut out, "out of range: faces ", &r.out_of_range, num);
+    detail(&mut out, "repeated vertex: faces ", &r.repeated_index, num);
+    head(&mut out, r.check2(), "2. no degenerate faces");
+    detail(&mut out, "degenerate: faces ", &r.degenerate, num);
+    head(&mut out, r.check3(), "3. every edge on exactly 2 faces");
+    detail(
+        &mut out,
+        "boundary edges (1 face): ",
+        &r.boundary,
+        show_edge,
     );
-    if !r.boundary.is_empty() {
-        out += &format!(
-            "       boundary edges (1 face): {}\n",
-            show_list(&r.boundary, show_edge)
-        );
-    }
-    if !r.non_manifold.is_empty() {
-        out += &format!(
-            "       non-manifold edges (3+ faces): {}\n",
-            show_list(&r.non_manifold, show_edge)
-        );
-    }
-    out += &format!("[{}] 4. consistent orientation\n", verdict(r.check4()));
-    if !r.misoriented.is_empty() {
-        out += &format!(
-            "       directed edge walked by 2+ faces: {}\n",
-            show_list(&r.misoriented, show_edge)
-        );
-    }
-    out += &format!("[{}] 5. watertight\n", verdict(r.check5()));
-    out += &format!("[{}] 6. no self-intersections\n", verdict(r.check6()));
-    if !r.self_intersections.is_empty() {
-        out += &format!(
-            "       intersecting faces: {}\n",
-            show_list(&r.self_intersections, |d| format!("{} and {}", d.0, d.1))
-        );
-    }
+    detail(
+        &mut out,
+        "non-manifold edges (3+ faces): ",
+        &r.non_manifold,
+        show_edge,
+    );
+    head(&mut out, r.check4(), "4. consistent orientation");
+    detail(
+        &mut out,
+        "directed edge walked by 2+ faces: ",
+        &r.misoriented,
+        show_edge,
+    );
+    head(&mut out, r.check5(), "5. watertight");
+    head(&mut out, r.check6(), "6. no self-intersections");
+    detail(
+        &mut out,
+        "intersecting faces: ",
+        &r.self_intersections,
+        |d| format!("{} and {}", d.0, d.1),
+    );
     if let Some((n, true)) = r.max_pairs {
         out += &format!(
             "       only the first {n} intersecting pairs were looked for; there are more\n"
         );
     }
-    out += &format!("[{}] 7. no pinched vertices\n", verdict(r.check7()));
-    if !r.pinched.is_empty() {
-        out += &format!(
-            "       vertices where the surface meets itself at a point: {}\n",
-            show_list(&r.pinched, num)
-        );
-    }
-    out += &format!(
-        "[{}] 8. faces point outward (positive enclosed volume)\n",
-        verdict(r.check8())
+    head(&mut out, r.check7(), "7. no pinched vertices");
+    detail(
+        &mut out,
+        "vertices where the surface meets itself at a point: ",
+        &r.pinched,
+        num,
+    );
+    head(
+        &mut out,
+        r.check8(),
+        "8. faces point outward (positive enclosed volume)",
     );
     if !r.check8() {
         out += &volume_note(r.volume_sign, r.check5());
     }
-    if !r.isolated.is_empty() {
-        out += &format!(
-            "warning: isolated vertices: {}\n",
-            show_list(&r.isolated, num)
-        );
-    }
+    warning(&mut out, "isolated vertices: ", &r.isolated, num);
     if r.faces == 0 {
         out += "warning: the mesh has no faces\n";
     }
@@ -168,21 +169,14 @@ fn report_text(path: &str, r: &Report) -> String {
 
 fn tet_report_text(path: &str, msh: &Msh, nm: &Names, r: &TetReport) -> String {
     let s = &r.surface;
-    let tets = |l: &[usize]| show_list(l, |&k| nm.tet(k).to_string());
-    let face = |f: &Key| {
-        f.iter()
-            .map(|&i| nm.node(i).to_string())
-            .collect::<Vec<_>>()
-            .join("-")
-    };
+    let tet = |&k: &usize| nm.tet(k).to_string();
+    let node = |&i: &usize| nm.node(i).to_string();
+    let face = |f: &Key| f.iter().map(node).collect::<Vec<_>>().join("-");
     let face_tets = |x: &(Key, Vec<usize>)| {
         format!(
             "{} (tets [{}])",
             face(&x.0),
-            x.1.iter()
-                .map(|&k| nm.tet(k).to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
+            x.1.iter().map(tet).collect::<Vec<_>>().join(", ")
         )
     };
     let bf = |j: usize| {
@@ -206,118 +200,45 @@ fn tet_report_text(path: &str, msh: &Msh, nm: &Names, r: &TetReport) -> String {
         msh.vertices.len(),
         msh.tets.len()
     );
-    out += &format!("[{}] T1. node numbers\n", verdict(r.check1()));
-    if !r.out_of_range.is_empty() {
-        out += &format!("       unknown node: tets {}\n", tets(&r.out_of_range));
-    }
-    if !r.repeated_index.is_empty() {
-        out += &format!("       repeated node: tets {}\n", tets(&r.repeated_index));
-    }
-    out += &format!("[{}] T2. positive volumes\n", verdict(r.check2()));
-    if !r.flat.is_empty() {
-        out += &format!("       flat (volume 0): tets {}\n", tets(&r.flat));
-    }
-    if !r.inverted.is_empty() {
-        out += &format!("       inverted (volume < 0): tets {}\n", tets(&r.inverted));
-    }
-    out += &format!("[{}] T3. no face shared by 3+ tets\n", verdict(r.check3()));
-    if !r.non_conforming.is_empty() {
-        out += &format!(
-            "       faces: {}\n",
-            show_list(&r.non_conforming, face_tets)
-        );
-    }
-    out += &format!(
-        "[{}] T4. tets on a common face lie on opposite sides\n",
-        verdict(r.check4())
+    head(&mut out, r.check1(), "T1. node numbers");
+    detail(&mut out, "unknown node: tets ", &r.out_of_range, tet);
+    detail(&mut out, "repeated node: tets ", &r.repeated_index, tet);
+    head(&mut out, r.check2(), "T2. positive volumes");
+    detail(&mut out, "flat (volume 0): tets ", &r.flat, tet);
+    detail(&mut out, "inverted (volume < 0): tets ", &r.inverted, tet);
+    head(&mut out, r.check3(), "T3. no face shared by 3+ tets");
+    detail(&mut out, "faces: ", &r.non_conforming, face_tets);
+    head(
+        &mut out,
+        r.check4(),
+        "T4. tets on a common face lie on opposite sides",
     );
-    if !r.misoriented.is_empty() {
-        out += &format!("       faces: {}\n", show_list(&r.misoriented, face_tets));
-    }
-    out += &format!(
-        "[{}] T5. boundary surface ({} faces) closed, consistent, outward, no self-intersections or pinched nodes\n",
-        verdict(r.check5()),
+    detail(&mut out, "faces: ", &r.misoriented, face_tets);
+    let t5 = format!(
+        "T5. boundary surface ({} faces) closed, consistent, outward, no self-intersections or pinched nodes",
         r.boundary.len()
     );
-    if !s.degenerate.is_empty() {
-        out += &format!(
-            "       degenerate faces: {}\n",
-            show_list(&s.degenerate, |&j| bf(j))
-        );
-    }
-    if !s.boundary.is_empty() {
-        out += &format!("       open edges: {}\n", show_list(&s.boundary, edge));
-    }
-    if !s.non_manifold.is_empty() {
-        out += &format!(
-            "       non-manifold edges: {}\n",
-            show_list(&s.non_manifold, edge)
-        );
-    }
-    if !s.misoriented.is_empty() {
-        out += &format!(
-            "       misoriented edges: {}\n",
-            show_list(&s.misoriented, edge)
-        );
-    }
-    if !s.self_intersections.is_empty() {
-        out += &format!(
-            "       intersecting faces: {}\n",
-            show_list(&s.self_intersections, |d| format!(
-                "{} and {}",
-                bf(d.0),
-                bf(d.1)
-            ))
-        );
-    }
-    if !s.pinched.is_empty() {
-        out += &format!(
-            "       pinched nodes: {}\n",
-            show_list(&s.pinched, |&i| nm.node(i).to_string())
-        );
-    }
+    head(&mut out, r.check5(), &t5);
+    detail(&mut out, "degenerate faces: ", &s.degenerate, |&j| bf(j));
+    detail(&mut out, "open edges: ", &s.boundary, edge);
+    detail(&mut out, "non-manifold edges: ", &s.non_manifold, edge);
+    detail(&mut out, "misoriented edges: ", &s.misoriented, edge);
+    detail(
+        &mut out,
+        "intersecting faces: ",
+        &s.self_intersections,
+        |d| format!("{} and {}", bf(d.0), bf(d.1)),
+    );
+    detail(&mut out, "pinched nodes: ", &s.pinched, node);
     if !s.check8() {
         out += &volume_note(s.volume_sign, s.check5());
     }
-    if !r.isolated.is_empty() {
-        out += &format!(
-            "warning: unused nodes: {}\n",
-            show_list(&r.isolated, |&i| nm.node(i).to_string())
-        );
-    }
+    warning(&mut out, "unused nodes: ", &r.isolated, node);
     if msh.tets.is_empty() {
         out += "warning: the mesh has no tetrahedra\n";
     }
     out += &format!("result: {}\n", verdict(r.ok()));
     out
-}
-
-/// A parsed input file.
-enum Loaded {
-    Surface(meshcheck_core::Mesh),
-    Tet(Msh),
-}
-
-/// Read a mesh from `bytes`, the format chosen by the extension of `name` (case ignored):
-/// `.stl`, `.ply`, `.msh`, anything else OBJ.
-fn load_bytes(name: &str, bytes: Vec<u8>) -> Result<Loaded, String> {
-    let ext = name.to_lowercase();
-    if ext.ends_with(".stl") {
-        return parse_stl(&bytes).map(Loaded::Surface);
-    }
-    if ext.ends_with(".ply") {
-        return parse_ply(&bytes).map(Loaded::Surface);
-    }
-    let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
-    if ext.ends_with(".msh") {
-        parse_msh(&text).map(Loaded::Tet)
-    } else {
-        parse_obj(&text).map(Loaded::Surface)
-    }
-}
-
-fn load(path: &str) -> Result<Loaded, String> {
-    load_bytes(path, std::fs::read(path).map_err(|e| e.to_string())?)
 }
 
 fn main() -> ExitCode {
@@ -350,7 +271,7 @@ fn main() -> ExitCode {
         return usage();
     };
     let path = path.as_str();
-    match load(path) {
+    match load_file(path) {
         Err(msg) => {
             if json {
                 println!("{}", serde_json::json!({"file": path, "error": msg}));

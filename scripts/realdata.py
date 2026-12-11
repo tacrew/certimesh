@@ -28,9 +28,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import numpy as np
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-LEAN = os.path.join(ROOT, "lean", ".lake", "build", "bin", "meshcheck")
-RUST = os.path.join(ROOT, "rust", "target", "release", "meshcheck-rs")
+from common import LEAN, RUST
 
 
 def weld(corners):
@@ -133,7 +131,7 @@ def one(path, timeout):
         watertight=c["watertight"]["ok"])
     try:
         m = read_stl(path) if path.lower().endswith(".stl") else read_obj(path)
-    except (ValueError, IndexError, OSError) as e:
+    except (ValueError, IndexError, OSError):
         m = None
     if m is None or len(m[1]) != j["faces"] or (path.lower().endswith(".stl") and len(m[0]) != j["vertices"]):
         rec["reader"] = "differs"

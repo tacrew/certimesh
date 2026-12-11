@@ -280,7 +280,7 @@ assert run.poll()["ok"] is True
 # stopping a run: the fast checker's result stays, marked as such
 r = check_object(o, verify="later")
 mcb._results[o.name] = r
-mcb._stop_proving(o.name, note="stopped")
+mcb._stop_proving(o.name)
 assert "proved_run" not in r and r["proved"] is None and r["proved_note"] == "stopped"
 assert mcb._poll_proved() is None
 mcb._results.clear()

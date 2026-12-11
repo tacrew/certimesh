@@ -119,7 +119,7 @@ def _between_text(objects, use_modifiers, depsgraph, verify):
                    "more: objects that meet elsewhere may be missing above")
     p = r["proved"]
     if p is None:
-        out.append(f"  fast checker only ({r.get('proved_note') or 'the proved checker did not run'})")
+        out.append("  " + proved_line(r))
     elif p["agrees"]:
         out.append("  which surfaces meet: verified by the proved checker (Lean); the fast checker "
                    "agrees (overlap / inside / touch: worked out here with exact arithmetic, not proved)")

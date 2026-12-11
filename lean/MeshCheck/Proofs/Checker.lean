@@ -131,6 +131,17 @@ theorem mem_good_distinct {x : Face × ℕ}
 /-- The faces on the edge named by the sorted pair `e` (none if `e` is not sorted). -/
 def facesOnKey (e : ℕ × ℕ) : Set ℕ := {k | e.1 ≤ e.2 ∧ k ∈ m.facesOn s(e.1, e.2)}
 
+/-- `(e, k)` for each side `e` of each index-valid face `k` (`n` = number of vertices): the
+list the sorted array of packed sides stands for. -/
+def sides (n : ℕ) (m : Mesh) : List ((ℕ × ℕ) × ℕ) :=
+  ((numbered m).filter (fun x => indexValid n x.1)).flatMap
+    fun x => (edgeKeys x.1).map (·, x.2)
+
+/-- `(d, k)` for each directed side `d` of each index-valid face `k`, likewise. -/
+def directedSides (n : ℕ) (m : Mesh) : List ((ℕ × ℕ) × ℕ) :=
+  ((numbered m).filter (fun x => indexValid n x.1)).flatMap
+    fun x => x.1.directedEdges.map (·, x.2)
+
 theorem mem_sides {e : ℕ × ℕ} {k : ℕ} : (e, k) ∈ sides m.vertices.length m ↔ k ∈ facesOnKey m e := by
   simp only [sides, List.mem_flatMap, List.mem_map, Prod.mk.injEq, mem_good, facesOnKey,
     facesOn, Set.mem_ofPred_eq]

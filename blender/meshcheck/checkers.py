@@ -6,7 +6,6 @@ the definitions in its spec). The proved checker gives the verdict; the fast one
 summary and the locations, and must agree with it.
 """
 
-import json
 import os
 import shutil
 import subprocess
@@ -87,23 +86,6 @@ def lean_path():
     return dst
 
 
-def _rebase(v):
-    """Face and vertex numbers from 1-based (OBJ) to 0-based, as `mc.check(base=0)` gives."""
-    sh = lambda xs: [x - 1 for x in xs]
-    c = v["checks"]
-    c["indices"]["out_of_range_faces"] = sh(c["indices"]["out_of_range_faces"])
-    c["indices"]["repeated_index_faces"] = sh(c["indices"]["repeated_index_faces"])
-    c["degenerate"]["faces"] = sh(c["degenerate"]["faces"])
-    for a, b in (("edges", "boundary"), ("edges", "non_manifold"), ("orientation", "edges")):
-        for e in c[a][b]:
-            e["edge"] = sh(e["edge"])
-            e["faces"] = sh(e["faces"])
-    c["self_intersection"]["pairs"] = [sh(d) for d in c["self_intersection"]["pairs"]]
-    c["pinched_vertices"]["vertices"] = sh(c["pinched_vertices"]["vertices"])
-    v["warnings"]["isolated_vertices"] = sh(v["warnings"]["isolated_vertices"])
-    return v
-
-
 def write_ply(path, verts, tris):
     """The mesh as binary PLY: the doubles as they are (no decimal text to write and read back),
     0-based triangles."""
@@ -156,7 +138,8 @@ class ProvedRun:
         self._close()
         if code not in (0, 1):
             raise RuntimeError(f"the proved checker failed: {text.strip()}")
-        self._result = _rebase(json.loads(text))
+        # numbered from 0, as `mc.check(base=0)` gives
+        self._result = mc.from_json(text, base=0)
         return self._result
 
     def wait(self, timeout=None):

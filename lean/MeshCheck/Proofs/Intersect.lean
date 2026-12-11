@@ -555,9 +555,6 @@ theorem coarseBox_mk (k' : ℕ) (f : Face) (p q r : Point) (k : ℕ) :
     exact iboxOf_eq k a b c
   · rfl
 
-theorem mkGoodFace_box (k : ℕ) (f : Face) (p q r : Point) :
-    (mkGoodFace k f p q r).box = triBox p q r := rfl
-
 theorem selfIntersectionsOf_spec (m : Mesh) :
     ListsExactly (selfIntersectionsOf m) m.selfIntersections := by
   constructor

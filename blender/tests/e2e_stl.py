@@ -2,7 +2,7 @@
 own STL exporter writes for the same objects.
 
 The extension reads the mesh through the Python API (`loop_triangles`, the stored float32
-coordinates), writes its own OBJ for the Lean program and compares with the Rust wheel. Blender's
+coordinates), writes it as binary PLY for the Lean program and compares with the Rust wheel. Blender's
 binary STL exporter is an independent route to the same triangles: it applies the modifiers and
 triangulates in C++, and stores the float32 coordinates exactly. Objects get many shapes,
 modifiers, conversions and edits; their transforms are applied first, so that local coordinates
@@ -27,7 +27,7 @@ import time
 import bpy
 import numpy as np
 
-mcb = __import__("bl_ext.user_default.meshcheck", fromlist=["checkers"])
+mcb = __import__("bl_ext.user_default.meshcheck", fromlist=["checkers", "mesh"])
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 N = int(args[0]) if args else 200
@@ -181,21 +181,11 @@ def stl_check(o):
 
 def coincident(o):
     """Whether two distinct used vertices of the evaluated mesh share a position."""
-    dg = bpy.context.evaluated_depsgraph_get()
-    ev = o.evaluated_get(dg)
-    me = ev.to_mesh()
-    try:
-        me.calc_loop_triangles()
-        co = np.empty(len(me.vertices) * 3, dtype=np.float32)
-        me.vertices.foreach_get("co", co)
-        t = np.empty(len(me.loop_triangles) * 3, dtype=np.int64)
-        me.loop_triangles.foreach_get("vertices", t)
-        used = np.unique(t)
-        pts = co.reshape(-1, 3)[used]
-        pts = np.where(pts == 0, 0, pts)  # -0 and +0 are one position
-        return len(np.unique(pts, axis=0)) < len(pts)
-    finally:
-        ev.to_mesh_clear()
+    with mcb.mesh.evaluated(o, True) as me:
+        co, t, _ = mcb.mesh.read(me)
+    pts = co[np.unique(t)]
+    pts = np.where(pts == 0, 0, pts)  # -0 and +0 are one position
+    return len(np.unique(pts, axis=0)) < len(pts)
 
 
 def summary_of(j):
@@ -240,7 +230,7 @@ for case in range(N):
     print("start", desc, flush=True)
     try:
         res = mcb.check_object(o, use_modifiers=True, verify=True)
-    except ValueError as e:
+    except ValueError:
         stats["unreadable"] = stats.get("unreadable", 0) + 1
         continue
     if res["proved"] is None:  # the proved checker ran out of time: nothing to compare

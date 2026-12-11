@@ -19,7 +19,7 @@ python3 scripts/run_tests.py --rust
 echo "== decimal -> double rounding vs Python"
 python3 scripts/test_binary64.py 20000
 echo "== Rust"
-(cd rust && cargo build --release -q && cargo test -q --release 2>&1 | grep "test result" | grep -v " 0 passed" && cargo clippy -q --release --all-targets -- -D warnings)
+(cd rust && cargo test -q --release 2>&1 | grep "test result" | grep -v " 0 passed" && cargo clippy -q --release --all-targets -- -D warnings)
 echo "== Lean vs Rust"
 python3 scripts/difftest.py 2000 --seed "$(date +%s)"
 echo "== metamorphic: renumbered, reordered, moved, scaled, mirrored, reversed meshes"

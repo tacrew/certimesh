@@ -285,12 +285,6 @@ theorem listsWithFaces_runs (xs : List ((ℕ × ℕ) × ℕ)) (w f : ℕ)
 
 /-! ## The program's arrays -/
 
-theorem foldl_push {α : Type} (g : α → ℕ) (l : List α) (acc : Array ℕ) :
-    l.foldl (fun acc e => acc.push (g e)) acc = acc ++ (l.map g).toArray := by
-  induction l generalizing acc with
-  | nil => simp
-  | cons a l ih => simp [ih]
-
 theorem packedSides_eq (n : ℕ) (m : Mesh) (key : Face → List (ℕ × ℕ)) (w f : ℕ) :
     packedSides n m key w f = ((((numbered m).filter fun x => indexValid n x.1).flatMap
       fun x => (key x.1).map (·, x.2)).map (pack w f)).toArray := by

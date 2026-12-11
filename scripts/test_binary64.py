@@ -4,7 +4,7 @@ against Python's float(), which is correctly rounded."""
 import os, random, subprocess, struct, sys
 from fractions import Fraction
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+from common import ROOT
 EXE = os.path.join(ROOT, "lean", ".lake", "build", "bin", "binary64dump")
 
 def cases(n):

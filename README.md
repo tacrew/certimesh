@@ -175,7 +175,8 @@ Tetrahedra (`.msh`) are read by the CLI only; the C and Python interfaces take s
 - C: `rust/capi/include/meshcheck.h`, `libmeshcheck.so` / `.a`; example `rust/capi/examples/smoke.c`.
 - Python (3.11+): `cd rust/python && maturin build --release`; `meshcheck.check(vertices, faces)`
   (n×3 numpy arrays, read straight from their memory, or sequences), `meshcheck.check_obj(path)`,
-  `check_stl`, `check_ply`, returning the `--json` dict.
+  `check_stl`, `check_ply`, returning the `--json` dict; `meshcheck.from_json(text, base=0)` reads
+  a report written by either program's `--json`, renumbered from `base`.
 
 ## Why exact
 
@@ -197,6 +198,9 @@ both.
 | `tests/` | test meshes and their expected results |
 | `docs/` | what is checked, what is proved and trusted, the comparison with floating point |
 | `scripts/check_all.sh` | builds everything, prints the proofs' axioms, runs every test |
+| `scripts/bench_tools.py` | time and peak memory against CGAL, MeshLab and trimesh on real meshes |
+| `scripts/realdata.py` | real meshes through both checkers, compared with CGAL, MeshLab and trimesh |
+| `blender/tests/bench_blender.py`, `e2e_stl.py`, `crosscheck_between.py` | in Blender: where the time goes; verdicts against Blender's STL exporter; object relations against Blender's own geometry |
 
 ## Contributing
 

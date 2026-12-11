@@ -9,6 +9,7 @@
 pub mod check;
 pub mod exact;
 pub mod intersect;
+pub mod load;
 pub mod msh;
 pub mod parse;
 pub mod ply;
@@ -17,6 +18,7 @@ pub mod summary;
 pub mod tet;
 
 pub use check::{Report, check, check_capped};
+pub use load::{Loaded, load_bytes, load_file, parse_obj_bytes, read_file};
 pub use msh::{Msh, parse_msh};
 pub use parse::{Index, Mesh, Number, parse_obj};
 pub use ply::parse_ply;

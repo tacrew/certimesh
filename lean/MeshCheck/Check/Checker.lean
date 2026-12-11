@@ -76,16 +76,6 @@ def group {κ β : Type} [BEq κ] [Hashable κ] (xs : List (κ × β)) : Std.Has
 def groups {κ : Type} [BEq κ] [Hashable κ] (xs : List (κ × ℕ)) : List (κ × List ℕ) :=
   (group xs).toList.map fun x => (x.1, x.2.mergeSort)
 
-/-- `(e, k)` for each side `e` of each index-valid face `k` (`n` = number of vertices). -/
-def sides (n : ℕ) (m : Mesh) : List ((ℕ × ℕ) × ℕ) :=
-  ((numbered m).filter (fun x => indexValid n x.1)).flatMap
-    fun x => (edgeKeys x.1).map (·, x.2)
-
-/-- `(d, k)` for each directed side `d` of each index-valid face `k` (`n` = number of vertices). -/
-def directedSides (n : ℕ) (m : Mesh) : List ((ℕ × ℕ) × ℕ) :=
-  ((numbered m).filter (fun x => indexValid n x.1)).flatMap
-    fun x => x.1.directedEdges.map (·, x.2)
-
 /-- The side `x.1` of face `x.2` as one number, `(x.1.1 * w + x.1.2) * f + x.2`. When every
 `x.1.2 < w` and `x.2 < f`, numbers compare as their sides (then faces) do. -/
 def pack (w f : ℕ) (x : (ℕ × ℕ) × ℕ) : ℕ := (x.1.1 * w + x.1.2) * f + x.2

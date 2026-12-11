@@ -9,9 +9,7 @@ import json, os, random, struct, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-LEAN = os.path.join(ROOT, "lean", ".lake", "build", "bin", "meshcheck")
-RUST = os.path.join(ROOT, "rust", "target", "release", "meshcheck-rs")
+from common import LEAN, ROOT, RUST, vol6  # noqa: F401 (metamorphic.py takes them from here)
 
 def rand_double(r):
     while True:
@@ -75,13 +73,6 @@ def geometry(r):
         faces.append(f)
     lines += ["f %d %d %d" % tuple(f) for f in faces]
     return "\n".join(lines) + "\n"
-
-def vol6(p, q, r_, s_):
-    F = Fraction
-    u = [F(q[i]) - F(p[i]) for i in range(3)]
-    v = [F(r_[i]) - F(p[i]) for i in range(3)]
-    w = [F(s_[i]) - F(p[i]) for i in range(3)]
-    return u[0] * (v[1] * w[2] - v[2] * w[1]) + u[1] * (v[2] * w[0] - v[0] * w[2]) + u[2] * (v[0] * w[1] - v[1] * w[0])
 
 def msh(r):
     """Small tetrahedral meshes in MSH 2.2 or 4.1, mostly valid, with defects and bad lines."""

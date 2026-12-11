@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Write the test meshes in tests/. Expected results are hand-written in tests/expected.json."""
+from common import num
 import math, os, struct, sys
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests")
-
-def num(x):
-    x = float(x)
-    return "0" if x == 0 else repr(x)
 
 def write(name, verts, faces, header="", extra=""):
     with open(os.path.join(OUT, name + ".obj"), "w") as f:
@@ -268,7 +265,6 @@ def main():
     if "--large" in sys.argv:
         out = sys.argv[sys.argv.index("--large") + 1]
         v, f = torus(250, 200)
-        global OUT_SAVE
         with open(out, "w") as fh:
             for p in v: fh.write("v " + " ".join(num(c) for c in p) + "\n")
             for t in f: fh.write("f %d %d %d\n" % t)

@@ -5,7 +5,7 @@ import MeshCheck.Parse.Stl
 import MeshCheck.Parse.Ply
 
 /-!
-# CLI: `lake exe meshcheck [--json] model.obj|model.stl` (surface) or `model.msh` (tetrahedra)
+# CLI: `meshcheck [--json] [--max-pairs N] model.obj|.stl|.ply` (surface) or `model.msh` (tetrahedra)
 
 Exit code: 0 = OK, 1 = NG, 2 = the input could not be read.
 The verdicts and lists come straight from `check` / `tetCheck` (proved); this file only formats
