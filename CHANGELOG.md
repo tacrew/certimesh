@@ -17,4 +17,4 @@ First release.
   proved checker, run beside Blender; the fast checker gives the places and a summary of the
   problems; checks between objects (overlap, inside, touch); `bpy.ops.mesh.meshcheck_feedback`
   for assistants that model through Python.
-- A million faces: the proved checker about 15 s, the fast checker under 1 s.
+- A million faces: the proved checker about 12 s, the fast checker under 1 s.

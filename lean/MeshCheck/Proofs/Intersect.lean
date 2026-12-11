@@ -108,7 +108,7 @@ theorem planeApart_sound {k₁ k₂ : ℕ} {f₁ f₂ : Face} {p q r p' q' r' : 
     obtain ⟨rfl, rfl, rfl⟩ := mk_ints h2
     simp only [show (mkGoodFace k₂ f₂ a.toPoint b.toPoint c.toPoint).f = f₂ from rfl,
       show (mkGoodFace k₁ f₁ p₀.toPoint q₀.toPoint r₀.toPoint).f = f₁ from rfl,
-      Bool.or_eq_true, Bool.and_eq_true] at h
+      apartBy, Bool.or_eq_true, Bool.and_eq_true] at h
     obtain ⟨ha, hb, hc⟩ := idot_normal a b c
     set n := icross (b.sub a) (c.sub a)
     rcases h with ⟨⟨h₁, h₂⟩, h₃⟩ | ⟨⟨h₁, h₂⟩, h₃⟩
@@ -427,6 +427,73 @@ theorem goodFaces_k_nodup (m : Mesh) : ((goodFaces m).map GoodFace.k).Nodup := b
     exact Prod.ext (f1.symm.trans f2) (k1.symm.trans k2)
   exact hnd.map_on fun g hg g' hg' hk => goodFaces_k_inj m hg hg' hk
 
+/-! ## A face's own plane first -/
+
+theorem IPoint.toPoint_inj {a b : IPoint} (h : a.toPoint = b.toPoint) : a = b := by
+  cases a; cases b
+  simp only [IPoint.toPoint, pt_eq, Int.cast_inj] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  rfl
+
+/-- A corner of the other face at vertex `i` lies in the plane of `p₀ q₀ r₀` when `i` is a
+corner of `f` there, so `apartFrom` may take 0 for it. -/
+theorem shared_dot (m : Mesh) {f : Face} {p q r w : Point} {p₀ q₀ r₀ z : IPoint} {i : ℕ}
+    (hp : m.vertex f.a = some p) (hq : m.vertex f.b = some q) (hr : m.vertex f.c = some r)
+    (e₁ : p₀.toPoint = p) (e₂ : q₀.toPoint = q) (e₃ : r₀.toPoint = r)
+    (hi : m.vertex i = some w) (hz : z.toPoint = w) :
+    (if hasCorner f i = true then (0 : ℤ) else idot (icross (q₀.sub p₀) (r₀.sub p₀)) (z.sub p₀)) =
+      idot (icross (q₀.sub p₀) (r₀.sub p₀)) (z.sub p₀) := by
+  split
+  · rename_i hc
+    obtain ⟨d₁, d₂, d₃⟩ := idot_normal p₀ q₀ r₀
+    rcases (hasCorner_iff f i).mp hc with rfl | rfl | rfl
+    · rw [hp] at hi; cases hi
+      obtain rfl := IPoint.toPoint_inj (hz.trans e₁.symm); exact d₁.symm
+    · rw [hq] at hi; cases hi
+      obtain rfl := IPoint.toPoint_inj (hz.trans e₂.symm); exact d₂.symm
+    · rw [hr] at hi; cases hi
+      obtain rfl := IPoint.toPoint_inj (hz.trans e₃.symm); exact d₃.symm
+  · rfl
+
+/-- `apartFrom` rules a pair out only where `intersects` does. -/
+theorem apartFrom_sound (m : Mesh) {g₁ g₂ : GoodFace} (hg₁ : g₁ ∈ goodFaces m)
+    (hg₂ : g₂ ∈ goodFaces m) (h : apartFrom (planeOf g₁) g₁.f g₂ = true) :
+    intersects g₁ g₂ = false := by
+  obtain ⟨k, f, p, q, r, rfl, -, hpr, hp, hq, hr⟩ := (mem_goodFaces m).mp hg₁
+  obtain ⟨k', f', p', q', r', rfl, -, -, hp', hq', hr'⟩ := (mem_goodFaces m).mp hg₂
+  have hpa : planeApart (mkGoodFace k' f' p' q' r') (mkGoodFace k f p q r) = true := by
+    unfold apartFrom planeOf at h
+    unfold planeApart
+    cases h₁ : (mkGoodFace k f p q r).ints with
+    | none => simp [h₁] at h
+    | some t =>
+      obtain ⟨p₀, q₀, r₀⟩ := t
+      cases h₂ : (mkGoodFace k' f' p' q' r').ints with
+      | none => simp [h₂] at h
+      | some t' =>
+        obtain ⟨a, b, c⟩ := t'
+        obtain ⟨e₁, e₂, e₃⟩ := mk_ints h₁
+        obtain ⟨e₁', e₂', e₃'⟩ := mk_ints h₂
+        simp only [h₁, h₂, Option.map_some] at h
+        simp only [show (mkGoodFace k f p q r).f = f from rfl,
+          show (mkGoodFace k' f' p' q' r').f = f' from rfl] at h ⊢
+        rwa [shared_dot m hp hq hr e₁ e₂ e₃ hp' e₁', shared_dot m hp hq hr e₁ e₂ e₃ hq' e₂',
+          shared_dot m hp hq hr e₁ e₂ e₃ hr' e₃'] at h
+  have h1 := planeApart_sound hpa
+  rw [← intersect_iff m hp' hq' hr' hp hq hr] at h1
+  have h2 : ¬m.Intersect f f' := fun hI => h1 (intersect_comm m hI)
+  rw [intersect_iff m hp hq hr hp' hq' hr'] at h2
+  cases hi : intersects (mkGoodFace k f p q r) (mkGoodFace k' f' p' q' r')
+  · rfl
+  · exact absurd ((intersects_iff (not_degenerate_cross m hpr.2 hp hq hr)).mp hi) h2
+
+theorem intersectsNear_eq (m : Mesh) {g₁ g₂ : GoodFace} (hg₁ : g₁ ∈ goodFaces m)
+    (hg₂ : g₂ ∈ goodFaces m) : intersectsNear (planeOf g₁) g₁ g₂ = intersects g₁ g₂ := by
+  unfold intersectsNear
+  cases h : apartFrom (planeOf g₁) g₁.f g₂
+  · simp
+  · simp [apartFrom_sound m hg₁ hg₂ h]
+
 /-! ## The list of pairs -/
 
 theorem mem_query (m : Mesh) (bx : GoodFace → IBox) (g₁ g₂ : GoodFace) :
@@ -512,12 +579,13 @@ theorem selfIntersectionsOf_spec (m : Mesh) :
       obtain ⟨_, -, rfl⟩ := List.mem_map.mp hy
       exact hab (Prod.mk.inj hxy).1
   · rintro ⟨k₁, k₂⟩
-    simp only [selfIntersectionsOf, parFlatMap_eq, parMap_eq, List.mem_flatMap, List.mem_map, (List.mergeSort_perm _ _).mem_iff,
+    simp only [selfIntersectionsOf, pairsWith, parFlatMap_eq, parMap_eq, List.mem_flatMap, List.mem_map, (List.mergeSort_perm _ _).mem_iff,
       List.mem_filter, Bool.and_eq_true, decide_eq_true_eq, Prod.mk.injEq,
       Tree.queryOnto_eq, List.append_nil, mem_query m (fun g => g.coarseBox (coarseShift m)),
       Mesh.selfIntersections, Set.mem_ofPred_eq]
     constructor
     · rintro ⟨g₁, hg₁, _, ⟨g₂, ⟨⟨hg₂, -⟩, hlt, hint⟩, rfl⟩, rfl, rfl⟩
+      rw [intersectsNear_eq m hg₁ hg₂] at hint
       obtain ⟨k, f, p, q, r, rfl, hf, hpr, hp, hq, hr⟩ := (mem_goodFaces m).mp hg₁
       obtain ⟨k', f', p', q', r', rfl, hf', hpr', hp', hq', hr'⟩ := (mem_goodFaces m).mp hg₂
       refine ⟨hlt, f, f', hf, hf', hpr, hpr', ?_⟩
@@ -532,13 +600,15 @@ theorem selfIntersectionsOf_spec (m : Mesh) :
       obtain ⟨r', hr'⟩ := vertex_of_inRange m hpr'.1.2.2.1
       have hM := (intersect_iff m hp hq hr hp' hq' hr').mp hI
       obtain ⟨x, hx1, hx2, -⟩ := hM
-      refine ⟨mkGoodFace k₁ f p q r, (mem_goodFaces m).mpr ⟨_, _, _, _, _, rfl, hf, hpr, hp, hq, hr⟩,
-        _, ⟨mkGoodFace k₂ f' p' q' r', ⟨⟨(mem_goodFaces m).mpr ⟨_, _, _, _, _, rfl, hf', hpr', hp',
-          hq', hr'⟩, ?_⟩, hlt, ?_⟩, rfl⟩, rfl, rfl⟩
+      have hg₁ := (mem_goodFaces m).mpr ⟨_, _, _, _, _, rfl, hf, hpr, hp, hq, hr⟩
+      have hg₂ := (mem_goodFaces m).mpr ⟨_, _, _, _, _, rfl, hf', hpr', hp', hq', hr'⟩
+      refine ⟨mkGoodFace k₁ f p q r, hg₁, _, ⟨mkGoodFace k₂ f' p' q' r', ⟨⟨hg₂, ?_⟩, hlt, ?_⟩, rfl⟩,
+        rfl, rfl⟩
       · rw [coarseBox_mk, coarseBox_mk]
         exact Box.overlaps_coarse (by positivity)
           (Box.overlaps_of_contains (triBox_contains hx1) (triBox_contains hx2))
-      · exact (intersects_iff (not_degenerate_cross m hpr.2 hp hq hr)).mpr
+      · rw [intersectsNear_eq m hg₁ hg₂]
+        exact (intersects_iff (not_degenerate_cross m hpr.2 hp hq hr)).mpr
           ((intersect_iff m hp hq hr hp' hq' hr').mp hI)
 
 /-! ## Scaling changes nothing -/

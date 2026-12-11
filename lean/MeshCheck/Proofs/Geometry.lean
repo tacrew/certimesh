@@ -45,6 +45,64 @@ theorem intersect_iff (m : Mesh) {f₁ f₂ : Face} {p q r p' q' r' : Point}
     rintro ⟨_, _, _, a, b, c, rfl, rfl, rfl, h⟩
     exact hn ⟨a, b, c, h⟩
 
+/-! ## Faces meet as they do the other way round -/
+
+/-- A point at a corner `i` with weight `w`, written with the corners of `f` (`i` is one of
+them unless `w = 0`), each weight kept only where `i` is that corner. -/
+theorem corner_split (m : Mesh) {f : Face} {p q r : Point} (hp : m.vertex f.a = some p)
+    (hq : m.vertex f.b = some q) (hr : m.vertex f.c = some r) {i : ℕ} {z : Point}
+    (hz : m.vertex i = some z) {w : ℚ} (hw0 : 0 ≤ w) (hw : ¬f.Has i → w = 0) :
+    ∃ α β γ : ℚ, 0 ≤ α ∧ 0 ≤ β ∧ 0 ≤ γ ∧ α + β + γ = w ∧
+      α * p.x + β * q.x + γ * r.x = w * z.x ∧ α * p.y + β * q.y + γ * r.y = w * z.y ∧
+      α * p.z + β * q.z + γ * r.z = w * z.z ∧
+      (α ≠ 0 → i = f.a) ∧ (β ≠ 0 → i = f.b) ∧ (γ ≠ 0 → i = f.c) := by
+  by_cases ha : i = f.a
+  · subst ha; rw [hp] at hz; cases hz
+    exact ⟨w, 0, 0, hw0, le_refl _, le_refl _, by ring, by ring, by ring, by ring, fun _ => rfl,
+      fun h => absurd rfl h, fun h => absurd rfl h⟩
+  by_cases hb : i = f.b
+  · subst hb; rw [hq] at hz; cases hz
+    exact ⟨0, w, 0, le_refl _, hw0, le_refl _, by ring, by ring, by ring, by ring,
+      fun h => absurd rfl h, fun _ => rfl, fun h => absurd rfl h⟩
+  by_cases hc : i = f.c
+  · subst hc; rw [hr] at hz; cases hz
+    exact ⟨0, 0, w, le_refl _, le_refl _, hw0, by ring, by ring, by ring, by ring,
+      fun h => absurd rfl h, fun h => absurd rfl h, fun _ => rfl⟩
+  · obtain rfl := hw (by rintro (h | h | h) <;> contradiction)
+    exact ⟨0, 0, 0, le_refl _, le_refl _, le_refl _, by ring, by ring, by ring, by ring,
+      fun h => absurd rfl h, fun h => absurd rfl h, fun h => absurd rfl h⟩
+
+/-- The part of `f₂` that `f₁` shares is the part of `f₁` that `f₂` shares: written with
+`f₂`'s corners, each weight moves to the corner of `f₁` with the same number. -/
+theorem inSharedPart_swap (m : Mesh) {f₁ f₂ : Face} {x : Point} (h1 : m.InFace f₁ x)
+    (h : m.InSharedPart f₂ f₁ x) : m.InSharedPart f₁ f₂ x := by
+  obtain ⟨p, q, r, -, -, -, hp, hq, hr, -⟩ := h1
+  obtain ⟨p', q', r', a, b, c, hp', hq', hr', ⟨ha0, hb0, hc0, hsum, rfl⟩, za, zb, zc⟩ := h
+  obtain ⟨α₁, β₁, γ₁, a1, b1, c1, s1, x1, y1, z1, ia1, ib1, ic1⟩ := corner_split m hp hq hr hp' ha0 za
+  obtain ⟨α₂, β₂, γ₂, a2, b2, c2, s2, x2, y2, z2, ia2, ib2, ic2⟩ := corner_split m hp hq hr hq' hb0 zb
+  obtain ⟨α₃, β₃, γ₃, a3, b3, c3, s3, x3, y3, z3, ia3, ib3, ic3⟩ := corner_split m hp hq hr hr' hc0 zc
+  have zero {u v w : ℚ} {i : ℕ} (P : Prop) (hP : ¬P) (hu : u ≠ 0 → f₂.a = i)
+      (hv : v ≠ 0 → f₂.b = i) (hw : w ≠ 0 → f₂.c = i) (e : f₂.Has i → P) : u + v + w = 0 := by
+    have k (t : ℚ) (j : ℕ) (ht : t ≠ 0 → j = i) (hj : j = f₂.a ∨ j = f₂.b ∨ j = f₂.c) : t = 0 := by
+      by_contra h0
+      obtain rfl := ht h0
+      exact hP (e hj)
+    rw [k u f₂.a hu (Or.inl rfl), k v f₂.b hv (Or.inr (Or.inl rfl)), k w f₂.c hw (Or.inr (Or.inr rfl))]
+    ring
+  refine ⟨p, q, r, α₁ + α₂ + α₃, β₁ + β₂ + β₃, γ₁ + γ₂ + γ₃, hp, hq, hr,
+    ⟨by linarith, by linarith, by linarith, by linarith, ?_⟩, ?_, ?_, ?_⟩
+  · simp only [comb, pt_eq]
+    exact ⟨by linear_combination -x1 - x2 - x3, by linear_combination -y1 - y2 - y3,
+      by linear_combination -z1 - z2 - z3⟩
+  · exact fun hn => zero _ hn ia1 ia2 ia3 id
+  · exact fun hn => zero _ hn ib1 ib2 ib3 id
+  · exact fun hn => zero _ hn ic1 ic2 ic3 id
+
+/-- Faces meet as they do the other way round. -/
+theorem intersect_comm (m : Mesh) {f₁ f₂ : Face} (h : m.Intersect f₁ f₂) : m.Intersect f₂ f₁ := by
+  obtain ⟨x, h1, h2, hn⟩ := h
+  exact ⟨x, h2, h1, fun hs => hn (inSharedPart_swap m h1 hs)⟩
+
 /-! ## Barycentric coordinates are unique -/
 
 theorem lin_indep {u v : Point} (h : cross u v ≠ Point.zero) {s t : ℚ}

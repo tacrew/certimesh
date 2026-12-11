@@ -259,6 +259,13 @@ def edgeDirs (p q r a b c : IPoint) : List IPoint :=
   let fs := [b.sub a, c.sub b, a.sub c]
   es.flatMap fun e => fs.flatMap fun f => let y := icross e f; [y, y.neg]
 
+/-- The values `dp dq dr` of a plane at the corners of a face numbered by `f₁` are all ≤ 0 or all
+≥ 0, strictly at the corners the plane's face (numbered by `f₂`) does not have. -/
+def apartBy (f₂ : Face) (dp dq dr : ℤ) (f₁ : Face) : Bool :=
+  let below (d : ℤ) (i : ℕ) : Bool := if hasCorner f₂ i then d ≤ 0 else d < 0
+  let above (d : ℤ) (i : ℕ) : Bool := if hasCorner f₂ i then 0 ≤ d else 0 < d
+  (below dp f₁.a && below dq f₁.b && below dr f₁.c) || (above dp f₁.a && above dq f₁.b && above dr f₁.c)
+
 /-- `g₁` lies on one side of the plane of `g₂ = abc`, strictly at the corners `g₂` does not
 share: `g₂`'s normal `n` (either way, with the offset `∓ n · a`) is a certificate. The commonest
 case (most pairs are neighbours), so it is tried first, by the signs of `n · (z - a)`: one
@@ -267,13 +274,21 @@ def planeApart (g₁ g₂ : GoodFace) : Bool :=
   match g₁.ints, g₂.ints with
   | some (p, q, r), some (a, b, c) =>
     let n := icross (b.sub a) (c.sub a)
-    let dp := idot n (p.sub a)
-    let dq := idot n (q.sub a)
-    let dr := idot n (r.sub a)
-    let below (d : ℤ) (i : ℕ) : Bool := if hasCorner g₂.f i then d ≤ 0 else d < 0
-    let above (d : ℤ) (i : ℕ) : Bool := if hasCorner g₂.f i then 0 ≤ d else 0 < d
-    (below dp g₁.f.a && below dq g₁.f.b && below dr g₁.f.c) ||
-      (above dp g₁.f.a && above dq g₁.f.b && above dr g₁.f.c)
+    apartBy g₂.f (idot n (p.sub a)) (idot n (q.sub a)) (idot n (r.sub a)) g₁.f
+  | _, _ => false
+
+/-- The plane of a face: its normal and a corner. -/
+def planeOf (g : GoodFace) : Option (IPoint × IPoint) :=
+  g.ints.map fun (a, b, c) => (icross (b.sub a) (c.sub a), a)
+
+/-- `planeApart g₂ g₁`, with `pl = planeOf g₁` worked out once for all the faces `g₂` compared
+with `g₁`, and the corners of `g₂` that `g₁` has taken as 0 (they lie in the plane) instead of
+worked out. -/
+def apartFrom (pl : Option (IPoint × IPoint)) (f₁ : Face) (g₂ : GoodFace) : Bool :=
+  match pl, g₂.ints with
+  | some (n, o), some (a, b, c) =>
+    let d (z : IPoint) (i : ℕ) : ℤ := if hasCorner f₁ i then 0 else idot n (z.sub o)
+    apartBy f₁ (d a g₂.f.a) (d b g₂.f.b) (d c g₂.f.c) g₂.f
   | _, _ => false
 
 /-- A direction `y` with offset `c` is a certificate when `y · z + c` is ≥ 0 on `g₂`, ≤ 0 at
@@ -342,6 +357,12 @@ def intersects (g₁ g₂ : GoodFace) : Bool :=
     (!hasCorner g₂.f g₁.f.b && Lin.feasible (lp g₁ g₂ 1)) ||
     (!hasCorner g₂.f g₁.f.c && Lin.feasible (lp g₁ g₂ 2))
 
+/-- `intersects g₁ g₂`, first trying `g₁`'s plane `pl = planeOf g₁` (the faces meet as they do
+the other way round): one to three dot products where `intersects` starts with a cross product
+and three. -/
+def intersectsNear (pl : Option (IPoint × IPoint)) (g₁ g₂ : GoodFace) : Bool :=
+  !apartFrom pl g₁.f g₂ && intersects g₁ g₂
+
 /-! ## All pairs -/
 
 /-- `k` such that `2^k` brings the coordinates of the mesh below about `2^29` (0 if they are
@@ -363,23 +384,25 @@ def GoodFace.coarseBox (k : ℕ) (g : GoodFace) : IBox :=
   | some (a, b, c) => iboxOf k a b c
   | none => g.box.coarse (2 ^ k)
 
+/-- The pairs `(g₁.k, k₂)`, `g₁.k < k₂`, of `g₁` and the faces in the tree that it meets, sorted. -/
+def pairsWith (tree : Tree GoodFace) (s : ℕ) (g₁ : GoodFace) : List (ℕ × ℕ) :=
+  let pl := planeOf g₁
+  (((tree.queryOnto (g₁.coarseBox s) []).filter fun g₂ => decide (g₁.k < g₂.k) && intersectsNear pl g₁ g₂).map
+    GoodFace.k).mergeSort.map (g₁.k, ·)
+
 /-- Pairs `(k₁, k₂)`, `k₁ < k₂`, of intersecting proper faces, sorted. -/
 def selfIntersectionsOf (m : Mesh) : List (ℕ × ℕ) :=
   let gs := goodFaces m
   let s := coarseShift m
   let tree := Tree.build (gs |> parMap fun g => (g.coarseBox s, g))
-  gs |> parFlatMap fun g₁ =>
-    (((tree.queryOnto (g₁.coarseBox s) []).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
-      GoodFace.k).mergeSort.map (g₁.k, ·)
+  gs |> parFlatMap (pairsWith tree s)
 
 /-- The first `n` of `selfIntersectionsOf m`, without looking for the rest. -/
 def selfIntersectionsTakeOf (m : Mesh) (n : ℕ) : List (ℕ × ℕ) :=
   let gs := goodFaces m
   let s := coarseShift m
   let tree := Tree.build (gs |> parMap fun g => (g.coarseBox s, g))
-  gs |> flatMapTake (n := n) fun g₁ =>
-    (((tree.queryOnto (g₁.coarseBox s) []).filter fun g₂ => decide (g₁.k < g₂.k) && intersects g₁ g₂).map
-      GoodFace.k).mergeSort.map (g₁.k, ·)
+  gs |> flatMapTake (n := n) (pairsWith tree s)
 
 /-- Check 6. Coordinates are first scaled to integers (scaling changes no answer). -/
 def selfIntersections (m : Mesh) : List (ℕ × ℕ) := selfIntersectionsOf (scaleMesh (intScale m) m)

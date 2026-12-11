@@ -71,7 +71,8 @@ ASCII (`Parse/Msh.lean`, trusted). The Rust version (not proved) agrees in the d
   Uniqueness of barycentric coordinates (non-degenerate faces), soundness of "do not meet"
   certificates given by separating linear functions (`not_meets_of_cert`), and "meet outside
   what they share ⇔ one of the linear programs per unshared corner is feasible"
-  (`meets_iff_lp`).
+  (`meets_iff_lp`). Faces meet as they do the other way round (`intersect_comm`: a point of the
+  part one face shares is, weight for weight, a point of the part the other shares).
 - `Proofs/Tree.lean`: bounding boxes and the BVH. For a tree of any shape, querying a consistent
   tree returns exactly the items whose boxes overlap (`query_eq`), and `build` makes a
   consistent tree and only reorders the items (`build_wf`, `build_items_perm`). A triangle lies
@@ -83,7 +84,9 @@ ASCII (`Parse/Msh.lean`, trusted). The Rust version (not proved) agrees in the d
 (`sideMeets_sound`: when a side of one passes through the other by integer volume signs, the
 volumes themselves are weights of a common point, by two polynomial identities `vol_sum`,
 `vol_point`; it is asked first and only its "they meet" answer is used), correctness of one
-pair's verdict (`intersects_iff`), the first `n` pairs computed without the rest
+pair's verdict (`intersects_iff`), the first face's own plane tried first, worked out once for
+all its pairs and with the shared corners taken as 0 (`apartFrom_sound`, by `intersect_comm`;
+`intersectsNear_eq`), the first `n` pairs computed without the rest
 (`selfIntersectionsCapped_eq`, via `flatMapTake_eq`: pieces in order, stopping early), the set
   of faces compared (`mem_goodFaces`), the list of pairs exactly and without repeats
   (`selfIntersectionsOf_spec`; the tree compares boxes rounded outward to coarse integer units,

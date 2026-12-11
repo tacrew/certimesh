@@ -76,7 +76,7 @@ checks it as exported.
 
 The fast checker's result shows at once; the proved checker runs beside Blender, which stays
 usable, and the panel says "proving… N s" with a button to stop it until its verdict replaces
-the fast one (about 9 s for 180 000 faces, 15 s for a million). It can be switched off in the
+the fast one (about 7 s for 180 000 faces, 12 s for a million). It can be switched off in the
 panel ("Proved Checker"). Scripts and the feedback functions wait for it, up to
 `checkers.PROVED_TIME_LIMIT` seconds.
 

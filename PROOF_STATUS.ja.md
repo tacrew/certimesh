@@ -64,6 +64,8 @@ T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検�
 - `Proofs/Geometry.lean`：交差の仕様を座標の言葉に直す（`intersect_iff`）。重心座標の一意性
   （非退化な面）、分離する一次関数による「交わらない」証明書の健全性（`not_meets_of_cert`）、
   「共有部分の外で交わる ⇔ 共有していない角ごとの線形計画のどれかが実行可能」（`meets_iff_lp`）。
+  面の交わりは逆向きに見ても同じ（`intersect_comm`。一方の面の共有部分の点は、重みを同じ番号の角に
+  移せばもう一方の面の共有部分の点になる）。
 - `Proofs/Tree.lean`：包含ボックスと BVH。どんな形の木でも、整合した木への問い合わせは箱が重なる
   要素をちょうど返し（`query_eq`）、`build` は整合した木を作り要素を並べ替えるだけ
   （`build_wf`, `build_items_perm`）。三角形はその包含ボックスに入る（`triBox_contains`）。
@@ -74,7 +76,8 @@ T4 共有面の両側に分かれる、T5 境界面（外向き）が曲面検�
 整数の体積の符号で貫くとき、その体積自体が共通点の重みになる。2つの多項式恒等式 `vol_sum`・`vol_point` による。
 最初に試し、「交わる」という答えだけを使う）、残りを求めずに先頭 `n` 組だけを求めること
 （`selfIntersectionsCapped_eq`。`flatMapTake_eq`：順に区切って途中でやめる）、1組の判定の正しさ
-  （`intersects_iff`）、比べる面の集合（`mem_goodFaces`）、組の一覧の完全一致と重複なし
+  （`intersects_iff`）、先の面の平面を組ごとでなく一度だけ求めて先に試し、共有する角は 0 とすること
+  （`apartFrom_sound`。`intersect_comm` による。`intersectsNear_eq`）、比べる面の集合（`mem_goodFaces`）、組の一覧の完全一致と重複なし
   （`selfIntersectionsOf_spec`。木は箱を粗い整数単位に外向きに丸めて比べ、重なる箱は丸めても重なる：
   `Box.overlaps_coarse`）、座標を2の冪倍しても答えが変わらないこと
   （`scale_selfIntersections`）、それらをまとめた `selfIntersections_spec`。
