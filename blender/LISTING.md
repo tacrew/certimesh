@@ -1,5 +1,5 @@
 <!-- The description for the extensions.blender.org listing (paste it there when publishing).
-     The tagline is in blender_manifest.toml; the icon (256 px), featured image (1920x1080) and screenshots are in
+     The tagline is in blender_manifest.toml; the icon (256 px), featured image and 16:9 previews (1920x1080, preview-*) are in
      blender/screenshots/. -->
 
 Is this mesh closed, consistently oriented, free of self-intersections and facing outward?
