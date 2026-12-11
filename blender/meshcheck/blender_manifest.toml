@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "meshcheck"
-version = "0.3.0"
+version = "1.0.0"
 name = "Mesh Check (exact)"
 tagline = "Exact, proved checks for holes, flips and self-intersections"
 maintainer = "tacrew"
