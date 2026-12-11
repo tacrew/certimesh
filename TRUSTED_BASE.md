@@ -101,7 +101,7 @@ LLM や人に向けて、報告を「穴」「溶接されていない継ぎ目�
 中心・大きさ・体積は浮動小数点の近似値で、表示用。判定（OK / NG）には使っていない。
 差分テストでは、全ての入力で要約が失敗せず、判定が報告と一致することを確かめる。
 
-## 8. Blender 拡張での受け渡し（`blender/meshcheck/core.py`）
+## 8. Blender 拡張での受け渡し（`blender/meshcheck/mesh.py`・`checkers.py`）
 
 Blender の判定は証明済みの Lean のプログラムが出す。そこへ渡す部分は証明していない：
 三角形分割（Blender の `loop_triangles`）、座標を最短の往復可能な10進数（Python の `repr`）で

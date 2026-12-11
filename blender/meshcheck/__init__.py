@@ -22,12 +22,12 @@ this module, whose name depends on the repository the extension came from, e.g.
 
 import bpy
 
-from . import core
+from . import checkers, locate
+from .between import between_objects
+from .checkers import check_object
+from .feedback import feedback, feedback_all
 
-check_object = core.check_object
-feedback = core.feedback
-feedback_all = core.feedback_all
-between_objects = core.between_objects
+__all__ = ["check_object", "feedback", "feedback_all", "between_objects"]
 
 # Results per object name, for the panel and the select operators.
 _results: dict[str, dict] = {}
@@ -63,15 +63,15 @@ class MESHCHECK_OT_check(bpy.types.Operator):
         if o.mode == "EDIT":
             o.update_from_editmode()
         try:
-            r = core.check_object(o, use_modifiers=self.use_modifiers,
+            r = checkers.check_object(o, use_modifiers=self.use_modifiers,
                                   depsgraph=context.evaluated_depsgraph_get(), verify=self.verify)
         except (ValueError, RuntimeError, OSError) as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
         _results[o.name] = r
         if r["proved"] and not r["proved"]["agrees"]:
-            print(f"meshcheck: {o.name}: {core.proved_line(r)}")
-        self.report({"INFO"} if core.ok(r) else {"WARNING"}, core.summary(r))
+            print(f"meshcheck: {o.name}: {checkers.proved_line(r)}")
+        self.report({"INFO"} if checkers.ok(r) else {"WARNING"}, checkers.summary(r))
         for area in context.screen.areas if context.screen else []:
             area.tag_redraw()
         return {"FINISHED"}
@@ -84,7 +84,7 @@ class MESHCHECK_OT_select(bpy.types.Operator):
     bl_label = "Select"
     bl_options = {"REGISTER", "UNDO"}
 
-    kind: bpy.props.EnumProperty(items=[(k, k, "") for k in core.KINDS])
+    kind: bpy.props.EnumProperty(items=[(k, k, "") for k in checkers.KINDS])
 
     @classmethod
     def poll(cls, context):
@@ -93,7 +93,7 @@ class MESHCHECK_OT_select(bpy.types.Operator):
 
     def execute(self, context):
         o = context.active_object
-        n = core.select(o, _results[o.name], self.kind)
+        n = locate.select(o, _results[o.name], self.kind)
         self.report({"INFO"}, f"selected {n}")
         return {"FINISHED"}
 
@@ -118,7 +118,7 @@ class MESHCHECK_OT_show(bpy.types.Operator):
         problems = r["summary"]["problems"]
         if self.index >= len(problems):
             return {"CANCELLED"}
-        core.show_problem(context, o, r, self.index)
+        locate.show_problem(context, o, r, self.index)
         self.report({"INFO"}, problems[self.index]["message"])
         return {"FINISHED"}
 
@@ -137,9 +137,9 @@ class MESHCHECK_OT_feedback(bpy.types.Operator):
 
     def execute(self, context):
         if self.all:
-            text = core.feedback_all(use_modifiers=self.use_modifiers, verify=self.verify)
+            text = feedback_all(use_modifiers=self.use_modifiers, verify=self.verify)
         else:
-            text = core.feedback(use_modifiers=self.use_modifiers, verify=self.verify)
+            text = feedback(use_modifiers=self.use_modifiers, verify=self.verify)
         print(text)
         self.report({"INFO"}, text.split("\n")[0])
         return {"FINISHED"}
@@ -158,7 +158,7 @@ class MESHCHECK_PT_panel(bpy.types.Panel):
         if o is None or o.name not in _results:
             return
         r = _results[o.name]
-        layout.label(text=core.summary(r), icon="CHECKMARK" if core.ok(r) else "ERROR")
+        layout.label(text=checkers.summary(r), icon="CHECKMARK" if checkers.ok(r) else "ERROR")
         p = r["proved"]
         if p is None:
             layout.label(text="Fast checker only", icon="INFO")
@@ -167,7 +167,7 @@ class MESHCHECK_PT_panel(bpy.types.Panel):
         else:
             layout.label(text="Checkers disagree: trust the proved one", icon="CANCEL")
         col = layout.column(align=True)
-        for kind, label, count in core.rows(r):
+        for kind, label, count in checkers.rows(r):
             row = col.row(align=True)
             row.label(text=f"{label}: {count}", icon="CHECKMARK" if count == 0 else "X")
             if count:
@@ -179,7 +179,7 @@ class MESHCHECK_PT_panel(bpy.types.Panel):
             col = box.column(align=True)
             for i, p in enumerate(problems[:PANEL_PROBLEMS]):
                 row = col.row(align=True)
-                row.label(text=f"{p['check']}. {core.problem_label(p)}")
+                row.label(text=f"{p['check']}. {locate.problem_label(p)}")
                 row.operator(MESHCHECK_OT_show.bl_idname, text="", icon="ZOOM_SELECTED").index = i
             if len(problems) > PANEL_PROBLEMS:
                 col.label(text=f"… {len(problems) - PANEL_PROBLEMS} more (see Mesh Check Feedback)")

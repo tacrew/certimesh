@@ -115,7 +115,7 @@ assert r["ok"] and counts(r) == {"isolated": 1}
 import sys
 import bl_ext.user_default.meshcheck as mcb
 assert "meshcheck_blender" not in sys.modules  # no names outside the extension's own
-assert mcb.core.lean_path() is not None
+assert mcb.checkers.lean_path() is not None
 for x in bpy.context.scene.objects:
     if x.type == "MESH":
         for mods in (False, True):
@@ -158,7 +158,7 @@ D.location = (22.0, 0.0, 0.0)                              # touches C at x = 21
 E = fresh("E", cube)
 E.location = (24.0 + 2.0 ** -18, 0.0, 0.0)  # just apart from D (float32 keeps 2^-18 at 24)
 bpy.context.view_layer.update()
-r = mcb.core.between_objects([A, B, C, D, E])
+r = mcb.between_objects([A, B, C, D, E])
 assert set(r["pairs"]) == {(0, 1), (2, 3)} and r["proved"]["agrees"], r["pairs"].keys()
 assert all(t < 12 and u < 12 for tu in r["pairs"].values() for t, u in tu)
 assert abs(r["around"][(2, 3)][0] - 21.0) < 1e-9, r["around"]
@@ -206,10 +206,10 @@ assert "ZOOM_SELECTED" in used  # the list of problems, each with a button that 
 # show one problem: its elements selected
 r = mcb._results["overlap"]
 p = r["summary"]["problems"][0]
-assert mcb.core.problem_elements(r, p)[0] == "FACE" and mcb.core.problem_label(p)
+assert mcb.locate.problem_elements(r, p)[0] == "FACE" and mcb.locate.problem_label(p)
 assert bpy.ops.mesh.meshcheck_show(index=0) == {"FINISHED"} and o.mode == "EDIT"
 bpy.ops.object.mode_set(mode="OBJECT")
-assert sorted(f.index for f in o.data.polygons if f.select) == mcb.core.problem_elements(r, p)[1]
+assert sorted(f.index for f in o.data.polygons if f.select) == mcb.locate.problem_elements(r, p)[1]
 o = bpy.data.objects["holed"]
 bpy.context.view_layer.objects.active = o
 bpy.ops.mesh.meshcheck_check()
@@ -221,7 +221,7 @@ assert bpy.ops.mesh.meshcheck_show(index=5) == {"CANCELLED"}
 rv3d = types.SimpleNamespace(view_location=None, view_distance=None)
 area = types.SimpleNamespace(type="VIEW_3D", spaces=types.SimpleNamespace(
     active=types.SimpleNamespace(region_3d=rv3d)), tag_redraw=lambda: None)
-mcb.core.show_problem(types.SimpleNamespace(screen=types.SimpleNamespace(areas=[area])), o,
+mcb.locate.show_problem(types.SimpleNamespace(screen=types.SimpleNamespace(areas=[area])), o,
                       mcb._results["holed"], 0)
 bpy.ops.object.mode_set(mode="OBJECT")
 assert rv3d.view_location == [9.0, 0.0, 0.0] and rv3d.view_distance == 5.0, vars(rv3d)
