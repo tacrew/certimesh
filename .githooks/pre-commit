@@ -1,0 +1,5 @@
+#!/bin/sh
+# Enable once after cloning with git config core.hooksPath .githooks
+set -eu
+scanner=$(mise which gitleaks)
+exec "$scanner" git --pre-commit --staged --redact --no-banner
