@@ -8,10 +8,6 @@ on:
 
 permissions: {}
 
-env:
-  # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.*)$
-  MISE_VERSION: 2026.12.5
-
 jobs:
   gitleaks:
     runs-on: ubuntu-latest
@@ -22,9 +18,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-        with:
-          version: ${{ env.MISE_VERSION }}
-          install_args: --locked gitleaks
-          cache: false
-      - run: gitleaks dir --no-banner --redact .
+      # Only GitHub-owned actions are allowed here. Use the same asset as local mise.
+      - name: Verify and install Gitleaks from mise.lock
+        shell: python3 {0}
+        run: |
+          import hashlib
+          import os
+          import subprocess
+          import tomllib
+          from urllib.request import urlopen
+
+          with open("mise.lock", "rb") as lock:
+              tool, = tomllib.load(lock)["tools"]["gitleaks"]
+          asset = tool["platforms.linux-x64"]
+          if not asset["url"].startswith("https://github.com/gitleaks/gitleaks/releases/download/"):
+              raise SystemExit("Unexpected Gitleaks download URL")
+          with urlopen(asset["url"], timeout=60) as response:
+              archive = response.read()
+          if "sha256:" + hashlib.sha256(archive).hexdigest() != asset["checksum"]:
+              raise SystemExit("Gitleaks checksum mismatch")
+          subprocess.run(["tar", "-xz", "-C", os.environ["RUNNER_TEMP"], "gitleaks"],
+                         input=archive, check=True)
+      - run: '"$RUNNER_TEMP/gitleaks" dir --no-banner --redact .'
