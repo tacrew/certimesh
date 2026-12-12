@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       # Only GitHub-owned actions are allowed here. Use the same asset as local mise.
       - name: Verify and install Gitleaks from mise.lock
         shell: python3 {0}
@@ -40,3 +41,4 @@ jobs:
           subprocess.run(["tar", "-xz", "-C", os.environ["RUNNER_TEMP"], "gitleaks"],
                          input=archive, check=True)
       - run: '"$RUNNER_TEMP/gitleaks" dir --no-banner --redact .'
+      - run: '"$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-opts="--diff-merges=first-parent HEAD"'
