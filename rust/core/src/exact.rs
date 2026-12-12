@@ -453,7 +453,7 @@ mod tests {
         assert_eq!(orient3d(o, x, y, [0.3, 0.3, 1.0]), 1);
         assert_eq!(orient3d(o, x, y, [0.3, 0.3, -1e-300]), -1);
         assert_eq!(orient3d(o, x, y, [5.0, 7.0, 0.0]), 0);
-        assert_eq!(orient3d(o, x, y, [0.3, 0.3, f64::powi(2.0, -1074)]), 1);
+        assert_eq!(orient3d(o, x, y, [0.3, 0.3, f64::from_bits(1)]), 1);
         assert_eq!(
             orient3d(
                 [0.1, 0.2, 0.3],
