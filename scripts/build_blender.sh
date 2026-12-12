@@ -17,8 +17,7 @@ BLENDERS=${BLENDERS:-$(ls -d "$CACHE"/blender-*/blender "$CACHE"/windows/blender
 BUILDER=$(for b in $BLENDERS; do case "$b" in *.exe) ;; *) echo "$b" ;; esac; done | sort -V | tail -1)
 BUILDER=${BUILDER:-$(command -v blender || true)}
 [ -x "$BUILDER" ] || { echo "no Linux Blender to build with: set BLENDERS"; exit 1; }
-if [ ! -x .venv/bin/maturin ]; then python3 -m venv .venv && .venv/bin/pip -q install maturin numpy; fi
-[ -x .venv/bin/python-zig ] || .venv/bin/pip -q install ziglang
+scripts/setup_python.sh -r scripts/requirements-zig.txt
 export PATH="$ROOT/.venv/bin:$PATH"
 BUILD=$(mktemp -d)
 trap 'rm -rf "$BUILD"' EXIT
@@ -66,11 +65,16 @@ for B in $BLENDERS; do
       cp "$ZIP" "$W/addon.zip" && cp blender/tests/test_addon.py "$W/"
       WIN=$(wslpath -w "$W")
       export BLENDER_USER_RESOURCES="$WIN\\user" WSLENV=BLENDER_USER_RESOURCES
-      "$B" -b --command extension install-file -r user_default -e "$WIN\\addon.zip" | tr -d '\r'
-      OUT=$("$B" -b --python-exit-code 1 --python "$WIN\\test_addon.py" 2>&1 | tr -d '\r')
-      rm -rf "$W"
-      echo "$OUT"
-      echo "$OUT" | grep -q "blender add-on tests ok" || { echo "FAILED on $B"; exit 1; }
+      (
+        trap 'rm -rf "$W"' EXIT
+        # Preserve Blender's exit status even if it printed the success marker.
+        "$B" -b --command extension install-file -r user_default -e "$WIN\\addon.zip"
+        log="$BUILD/windows-test.log"
+        "$B" -b --python-exit-code 1 --python "$WIN\\test_addon.py" >"$log" 2>&1 ||
+          { status=$?; cat "$log" >&2; exit "$status"; }
+        tr -d '\r' <"$log"
+        grep -Fq "blender add-on tests ok" "$log" || { echo "FAILED on $B"; exit 1; }
+      )
       ;;
     *)
       export BLENDER_USER_RESOURCES="$BUILD/user-$(basename "$(dirname "$B")")"

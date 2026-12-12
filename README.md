@@ -84,6 +84,10 @@ Build: `scripts/build_blender.sh` writes `blender/dist/certimesh-<version>-{linu
 (about 2 MB each; install with Preferences › Extensions › Install from Disk).
 `scripts/build_blender.sh --test` also runs `blender/tests/` in every Blender it finds.
 
+When changing `lean/lean-toolchain`, update `lean/lean-windows.sha256` with the SHA-256
+and filename of the matching Windows archive from the [Lean releases](https://github.com/leanprover/lean4/releases).
+The Windows build checks the archive before extraction and keys its cache by that digest.
+
 ### For language models working in Blender
 
 A model that builds meshes through a Blender MCP server (any tool that runs Python in Blender)
@@ -175,10 +179,16 @@ target/release/certimesh-rs [--json] [--summary] model.obj
 Tetrahedra (`.msh`) are read by the CLI only; the C and Python interfaces take surfaces.
 
 - C: `rust/capi/include/certimesh.h`, `libcertimesh.so` / `.a`; example `rust/capi/examples/smoke.c`.
-- Python (3.11+): `cd rust/python && maturin build --release`; `certimesh.check(vertices, faces)`
+- Python (3.11+): run `scripts/setup_python.sh` from the repository root, then
+  `cd rust/python && ../../.venv/bin/maturin build --release`. Use `certimesh.check(vertices, faces)`
   (n×3 numpy arrays, read straight from their memory, or sequences), `certimesh.check_obj(path)`,
   `check_stl`, `check_ply`, returning the `--json` dict; `certimesh.from_json(text, base=0)` reads
   a report written by either program's `--json`, renumbered from `base`.
+
+The test and Blender scripts install pinned Python wheels with hash checks.
+To update them, edit the corresponding `scripts/requirements*.in` and rerun the
+command at the top of its `.txt` file from `scripts/`. Keep the maturin version
+in `rust/python/pyproject.toml` in sync. Only the Blender build needs Zig.
 
 ## Why exact
 

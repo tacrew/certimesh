@@ -32,7 +32,7 @@ echo "== C API"
 cc -Wall -o rust/target/smoke rust/capi/examples/smoke.c -Irust/capi/include -Lrust/target/release -l:libcertimesh.a -lm -lpthread -ldl
 (cd rust/capi/examples && "$ROOT/rust/target/smoke")
 echo "== Python"
-if [ ! -x .venv/bin/maturin ]; then python3 -m venv .venv && .venv/bin/pip -q install maturin numpy; fi
+scripts/setup_python.sh
 rm -f rust/target/wheels/certimesh-*.whl
 (cd rust/python && "$ROOT/.venv/bin/maturin" build -q --release -o "$ROOT/rust/target/wheels" >/dev/null)
 .venv/bin/pip -q install --force-reinstall --no-deps rust/target/wheels/certimesh-*.whl

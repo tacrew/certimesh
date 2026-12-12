@@ -12,16 +12,23 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 export PATH="$HOME/.elan/bin:$PATH"
 VER=$(sed 's/.*:v//' lean/lean-toolchain)
+ARCHIVE="lean-$VER-windows.tar.zst"
+SHA=$(awk -v name="$ARCHIVE" '$2 == name {print $1}' lean/lean-windows.sha256)
+if [ "${#SHA}" -ne 64 ] || ! printf '%s\n' "$SHA" | grep -Eq '^[0-9a-f]{64}$'; then
+  echo "Missing or invalid SHA-256 for $ARCHIVE in lean/lean-windows.sha256" >&2
+  exit 1
+fi
 OUT=${OUT:-$HOME/.cache/certimesh-blender/lean-windows/certimesh-lean.exe}
 WINTEMP=$(wslpath "$(cd /mnt/c && cmd.exe /c 'echo %TEMP%' | tr -d '\r')")
 W="$WINTEMP/certimesh-leanwin"
-R="$W/lean-$VER-windows"
+# Only reuse an installation published after archive verification.
+R="$W/$SHA/lean-$VER-windows"
 
 (cd lean && lake build certimesh >/dev/null)
 RSP="$ROOT/lean/.lake/build/bin/certimesh.rsp"
 # the C file behind every object the Linux link used
 SRCS=$(tr ' ' '\n' < "$RSP" | grep '\.o\.export"\?$' | tr -d '"' | sed 's/\.o\.export$//')
-STAMP=$( (echo "$VER"; for f in $SRCS; do cat "$f"; done) | sha256sum | cut -c1-16)
+STAMP=$( (echo "$VER $SHA"; for f in $SRCS; do cat "$f"; done) | sha256sum | cut -c1-16)
 if [ -f "$OUT" ] && [ "$(cat "$OUT.stamp" 2>/dev/null)" = "$STAMP" ]; then
   echo "$OUT is up to date"
   exit 0
@@ -30,9 +37,18 @@ fi
 mkdir -p "$W"
 if [ ! -x "$R/bin/leanc.exe" ]; then
   echo "downloading Lean $VER for Windows"
-  curl -sSfL -o "$W/lean.tar.zst" \
-    "https://github.com/leanprover/lean4/releases/download/v$VER/lean-$VER-windows.tar.zst"
-  (cd "$W" && tar --zstd -xf lean.tar.zst && rm lean.tar.zst)
+  (
+    stage=$(mktemp -d "$W/download.XXXXXXXX")
+    trap 'rm -rf "$stage"' EXIT
+    cd "$stage"
+    curl -sSfL --proto '=https' -o "$ARCHIVE" \
+      "https://github.com/leanprover/lean4/releases/download/v$VER/$ARCHIVE"
+    printf '%s  %s\n' "$SHA" "$ARCHIVE" | sha256sum -c -
+    tar --zstd -xf "$ARCHIVE"
+    test -x "lean-$VER-windows/bin/leanc.exe"
+    mkdir -p "$W/$SHA"
+    mv -T "lean-$VER-windows" "$R"
+  )
 fi
 
 rm -rf "$W/src" "$W/obj" && mkdir -p "$W/src" "$W/obj"
