@@ -9,9 +9,5 @@ run = [
 ]
 
 [tasks.check]
-description = "Check the Rust implementation and mesh fixtures. Full suite: scripts/check_all.sh"
-run = [
-  "cargo build --locked --release --manifest-path rust/Cargo.toml",
-  "cargo test --locked --release --manifest-path rust/Cargo.toml",
-  "python3 scripts/run_tests.py --rust",
-]
+description = "Check Rust formatting, Clippy, both test profiles and mesh fixtures. Full suite: scripts/check_all.sh"
+run = "scripts/check_rust.sh"

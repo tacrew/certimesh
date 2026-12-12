@@ -75,7 +75,10 @@ pub unsafe extern "C" fn certimesh_check_ply_file(path: *const c_char) -> *mut C
 /// # Safety
 /// `text` must point to `len` readable bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn certimesh_check_obj_text(text: *const c_char, len: usize) -> *mut CertimeshReport {
+pub unsafe extern "C" fn certimesh_check_obj_text(
+    text: *const c_char,
+    len: usize,
+) -> *mut CertimeshReport {
     if text.is_null() && len > 0 {
         return finish("", Err("null text".into()));
     }

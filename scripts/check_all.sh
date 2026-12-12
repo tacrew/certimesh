@@ -14,13 +14,10 @@ echo "== axioms (expect only propext, Classical.choice, Quot.sound)"
 if grep -rnw "sorry\|admit\|axiom" lean/Certimesh; then echo "found sorry/admit/axiom"; exit 1; fi
 echo "== mesh tests (Lean)"
 python3 scripts/run_tests.py "$@"
-echo "== mesh tests (Rust)"
-(cd rust && cargo build --release -q)
-python3 scripts/run_tests.py --rust
+echo "== Rust and mesh tests"
+scripts/check_rust.sh
 echo "== decimal -> double rounding vs Python"
 python3 scripts/test_binary64.py 20000
-echo "== Rust"
-(cd rust && cargo test -q --release 2>&1 | grep "test result" | grep -v " 0 passed" && cargo clippy -q --release --all-targets -- -D warnings)
 echo "== Lean vs Rust"
 python3 scripts/difftest.py 2000 --seed "$(date +%s)"
 echo "== metamorphic: renumbered, reordered, moved, scaled, mirrored, reversed meshes"
