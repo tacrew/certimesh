@@ -10,4 +10,4 @@ run = [
 
 [tasks.check]
 description = "Check Rust formatting, Clippy, both test profiles and mesh fixtures. Full suite: scripts/check_all.sh"
-run = "scripts/check_rust.sh"
+run = ["cargo fetch --locked --manifest-path rust/Cargo.toml", "scripts/box.sh scripts/check_rust.sh"]
